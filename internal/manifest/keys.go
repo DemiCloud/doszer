@@ -30,7 +30,7 @@ func leaves(keys ...string) map[string]bool {
 var schema = &node{
 	leaves: leaves("format", "name", "notes"),
 	tables: map[string]*node{
-		"boot": {leaves: leaves("exec", "shell", "os", "parent", "disc", "skip")},
+		"boot": {leaves: leaves("exec", "shell", "os", "parent", "disc", "skip", "input")},
 		"layout": {
 			leaves: leaves("trim", "flatten"),
 			tables: map[string]*node{

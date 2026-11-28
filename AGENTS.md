@@ -534,14 +534,16 @@ waits on a game that needs it.
    a fresh install (Background unset): black desktop, against Windows'
    teal with `--no-reg`; the boot leaves only `C:\COMMAND.PIF`, which the
    report lists.
-7. A 16-bit PRESSKEY for Windows 3.x launchers, only once a game needs
-   one. Open Watcom v2 builds Win16 programs from Linux and publishes
-   dated builds to pin (`2026-11-01-Build`'s `ow-snapshot.tar.xz`, 150
-   MB, SHA-256 `89e90b75...bb48`). The hard part is pressing keys:
-   Windows 3.1's `USER` exports `KEYBD_EVENT`, but as the keyboard
-   driver's register-based callback (no prototype in `win16.h`), and a
-   `WH_JOURNALPLAYBACK` hook must live in a DLL; `PostMessage` reaches
-   only programs reading their message queue.
+7. (Resolved 2026-11-28.) A 16-bit PRESSKEY for Windows 3.x launchers is
+   unneeded: `[boot]` `input` (DOS.YML `run_input`) types keys at the
+   emulator level under every boot model. Probed: DOS (a command typed at
+   a nested COMMAND.COM), a Windows 3.1 shell through RunExit and the
+   prepared Windows 98 image (Notepad given text, saved through its close
+   prompt, then the session closed by itself - 3.6 s and 7.6 s of real
+   time, since nothing is drawn while it types). A plain space stops
+   `run_input`; it is written `(space)`, which manifest validation
+   enforces. PRESSKEY remains for launchers whose timing varies: it waits
+   for a window, `input` for a fixed time.
 
 `internal/config` is implemented (README "Configuration"); `build` and
 `repack` consume `build.ogg_quality`, `install` and `run` the rest. With the OS image

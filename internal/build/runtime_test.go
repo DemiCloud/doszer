@@ -222,3 +222,17 @@ func TestMachineDOSYML(t *testing.T) {
 		t.Error("no [machine] and no pad: DOS.YML should be left alone")
 	}
 }
+
+// TestInputDOSYML: boot.input (§5.3) is DOS.YML's run_input, first, and
+// replaces the build's own.
+func TestInputDOSYML(t *testing.T) {
+	m, err := manifest.Parse([]byte("format = 1\n[boot]\nos = \"a/Win98\"\ninput = \"(wait:1000)(enter)\"\n[machine]\nmem_ems = false\n"), "Example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := BuildDOSYML(m, []byte("run_input: (esc)\nsound_card: sb16\n"))
+	want := "sound_card: sb16\r\nrun_input: (wait:1000)(enter)\r\nmem_ems: false\r\n"
+	if string(got) != want {
+		t.Errorf("DOS.YML = %q, want %q", got, want)
+	}
+}

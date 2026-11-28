@@ -397,3 +397,10 @@ func Warnings(pads []Pad) []string {
 	}
 	return out
 }
+
+// IsKeyName reports whether name (lower case) is a keyboard action's name
+// (DBP_YMLKeyCommands): what DOS.YML's run_input takes in parentheses.
+func IsKeyName(name string) bool {
+	c, ok := codes[name]
+	return ok && int(c) < len(keyNames)
+}

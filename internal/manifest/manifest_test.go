@@ -155,6 +155,13 @@ func TestParseInvalid(t *testing.T) {
 		{"icon backslash", "format = 1\n[icon]\npath = 'GAME\\A.ICO'", "icon.path: must use / as separator"},
 		{"icon unknown key", "format = 1\n[icon]\npath = \"A.ICO\"\nfile = \"x\"", `unknown key "icon.file"`},
 		{"too many pads", "format = 1" + strings.Repeat("\n[[input.pad]]", 9), "input.pad: at most 8 entries"},
+		{"input without startup", "format = 1\n[boot]\ninput = \"(enter)\"", "boot.input: requires one of exec, shell or os"},
+		{"input with skip", "format = 1\n[boot]\nos = \"a/Win98\"\nskip = 10\ninput = \"(enter)\"", "boot.input: must not be combined with skip"},
+		{"input with a space", "format = 1\n[boot]\nexec = 'C:\\G.EXE'\ninput = \"echo hi\"", "a space is typed as (space)"},
+		{"input unknown key", "format = 1\n[boot]\nexec = 'C:\\G.EXE'\ninput = \"(entr)\"", "(entr): not a key name"},
+		{"input wait without time", "format = 1\n[boot]\nexec = 'C:\\G.EXE'\ninput = \"(wait)\"", "(wait): needs milliseconds"},
+		{"input unclosed", "format = 1\n[boot]\nexec = 'C:\\G.EXE'\ninput = \"(enter\"", "unclosed"},
+		{"input untypable", "format = 1\n[boot]\nexec = 'C:\\G.EXE'\ninput = \"é\"", "can't be typed"},
 		{"machine unknown key", "format = 1\n[machine]\ncpu_speed = 1", `unknown key "machine.cpu_speed"`},
 		{"machine bad enum", "format = 1\n[machine]\nsound_card = \"sb64\"", "machine.sound_card: must be one of"},
 		{"machine int as string", "format = 1\n[machine]\ncpu_year = \"1995\"", "machine.cpu_year: must be an integer"},
@@ -247,5 +254,18 @@ x-note = "ignored"
 	want := []string{"cpu_max_year: 1995", "mem_size: 32768", "mem_ems: false", "sound_port: 220", "sound_midi: SoundFont GeneralUser GS", "volume_sb: 80"}
 	if got := m.Machine.YMLLines(); !reflect.DeepEqual(got, want) {
 		t.Errorf("YMLLines = %q, want %q", got, want)
+	}
+}
+
+func TestParseInputValid(t *testing.T) {
+	for _, in := range []string{
+		"(wait:45000)RUNINPUTMARKER(leftalt:down)(f4)(leftalt:up)(wait:2000)(enter)",
+		"(WAITMODECHANGE)(Enter)",
+		"echo(space)HI>C:\\OUT.TXT(enter)",
+		"((1)(delay:100)y",
+	} {
+		if _, err := Parse([]byte("format = 1\n[boot]\nos = \"a/Win98\"\ninput = '"+in+"'"), "g"); err != nil {
+			t.Errorf("input %q: %v", in, err)
+		}
 	}
 }

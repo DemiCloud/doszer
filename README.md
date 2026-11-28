@@ -1598,8 +1598,30 @@ convert one). Under "Discard" a dynamic VHD is fine.
 
 #### Getting past a launcher
 
+`[boot]` `input` (spec §5.3) types keys from startup, under every boot
+model - DOS, a Windows 3.x shell, a Windows 9x image - written to
+`DOS.YML`, so it works in RetroArch too. Waits count emulated time, and
+while the keys are typed DOSBox Pure draws nothing and runs as fast as it
+can, so a launcher a minute into Windows' boot is passed in seconds:
+
+```toml
+[boot]
+os    = "dosbox_pure/Windows 98 (games)"
+input = "(wait:45000)(enter)"             # Windows booted: press the launcher's Play
+```
+
+Characters are typed as on a US keyboard; anything else is a command in
+parentheses: a key (`(enter)`, `(space)` - a space can't be typed as
+itself -, `(f4)`), held and released (`(leftalt:down)(f4)(leftalt:up)`),
+`(wait:MS)`, `(waitmodechange)` (the game switched video mode) and
+`(delay:MS)` between keys. The keys are typed blind, so the waits must
+cover the slowest boot; `input` can't be combined with `skip`. Checked
+with a probe in each boot model (Notepad given text and saved, Windows
+then shutting down by itself).
+
 Windows 98 ships Windows Script Host 1.0, which has no `SendKeys`, so a
-script can't press a launcher's Start button. PRESSKEY can: a prepared
+script can't press a launcher's Start button. PRESSKEY can, watching for
+the launcher's window rather than waiting a fixed time: a prepared
 image has it in `C:\WINDOWS`. Start it from `WINDOWS.BAT` before the game
 (`%` is written `%%` there), only if it's there, so the archive still
 runs on an unprepared image (the player presses the button):

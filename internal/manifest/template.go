@@ -59,6 +59,11 @@ func Template(o TemplateOptions) string {
 # Frames to skip at startup. Requires exec, shell or os.
 # skip = 0
 
+# Keys to type from startup, e.g. past a launcher (spec §5.3): characters,
+# (enter), (space), (wait:MS), (leftalt:down)(f4)(leftalt:up). Requires
+# exec, shell or os; not with skip.
+# input = "(wait:45000)(enter)"
+
 [layout]
 # Removed before flattening. ** matches any number of directories.
 # trim = ["**/*.HLP"]

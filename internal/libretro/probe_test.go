@@ -54,8 +54,9 @@ func TestProbe(t *testing.T) {
 		}
 		probeSwapAt, probeDisc = 0, ""
 	}()
+	closed := false
 	err = Run(Config{Core: corePath, SDL: sdlLibs, Content: content, SystemDir: os.Getenv("DOSZER_PROBE_SYSTEM"),
-		SaveDir: saves, Title: "probe", Frames: frames, Paced: os.Getenv("DOSZER_PROBE_PACED") != "",
+		SaveDir: saves, Title: "probe", Frames: frames, Paced: os.Getenv("DOSZER_PROBE_PACED") != "", Closed: &closed,
 		Options: map[string]string{"dosbox_pure_menu_time": "0", "dosbox_pure_bootos_ramdisk": ramdisk},
 		OnFrame: func(frame int, pix []byte, w, h, pitch int) {
 			last = frame
@@ -70,8 +71,10 @@ func TestProbe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if last < frames {
-		t.Logf("the core closed the session at frame %d", last)
+	// The core's own shutdown, not the last frame drawn: nothing is
+	// drawn while DOS.YML's run_input types (ProcessAutoInput).
+	if closed {
+		t.Logf("the core closed the session (last frame drawn: %d)", last)
 	} else {
 		t.Logf("still running after %d frames", frames)
 	}

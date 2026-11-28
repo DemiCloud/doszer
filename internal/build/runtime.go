@@ -51,17 +51,24 @@ func BuildPadmap(m *manifest.Manifest) []byte {
 }
 
 // BuildDOSYML renders DOS.YML (§6.8.3) over existing (the build's DOS.YML,
-// or nil), or returns nil if [machine] is empty and the first
-// [[input.pad]] entry has no binding DOS.YML can express.
+// or nil), or returns nil if neither boot.input nor [machine] is set and
+// the first [[input.pad]] entry has no binding DOS.YML can express.
 func BuildDOSYML(m *manifest.Manifest, existing []byte) []byte {
-	lines := m.Machine.YMLLines()
+	var lines []string
+	if m.Boot.Input != "" {
+		lines = append(lines, "run_input: "+m.Boot.Input)
+	}
+	lines = append(lines, m.Machine.YMLLines()...)
 	if len(m.Input.Pad) > 0 {
 		lines = append(lines, padmap.YMLLines(m.Input.Pad[0].Padmap())...)
 	}
 	if len(lines) == 0 {
 		return nil
 	}
-	return padmap.MergeDOSYML(existing, lines, m.Machine.Sets)
+	replace := func(key string) bool {
+		return m.Machine.Sets(key) || key == "run_input" && m.Boot.Input != ""
+	}
+	return padmap.MergeDOSYML(existing, lines, replace)
 }
 
 // effectiveManifest re-serializes m with the effective name set (§8.3).

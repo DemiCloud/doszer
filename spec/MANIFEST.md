@@ -94,10 +94,34 @@ UTF-8, named `DOSZ.TOML`, at the root of the source.
 | `parent` | string | File name, with extension, of an archive layered beneath this one. Resolved in the archive's directory. |
 | `disc` | string | Label of the disc image to mount at startup. |
 | `skip` | integer | Number of frames to skip at startup. |
+| `input` | string | Keys to type from startup, e.g. to get past a game's launcher or setup screen. Written to `DOS.YML` (§6.8.3). |
 
 At most one of `exec`, `shell` and `os` MUST be set. `parent` MAY be combined
 with any of them. `skip` requires one of `exec`, `shell` or `os`; DOSBox Pure
-ignores it otherwise. `disc` MAY be used alone.
+ignores it otherwise. `disc` MAY be used alone. `input` requires one of
+`exec`, `shell` or `os`, and MUST NOT be combined with `skip`, which DOSBox
+Pure applies in its place.
+
+`input` is a sequence of keys, typed one after another in order: a
+character, typed as on a US keyboard - a letter (upper case with Shift),
+a digit, or one of ``-=[];'`\,./!@#$%^&*)_+{}:"~|<>?`` (`((` types `(`) -
+or a command in parentheses:
+
+| Command | Meaning |
+|---|---|
+| `(KEY)` | Press and release a key, named as a §5.9 keyboard action, e.g. `(enter)`, `(space)`, `(f4)` |
+| `(KEY:down)`, `(KEY:up)` | Hold or release a key, for combinations, e.g. `(leftalt:down)(f4)(leftalt:up)` |
+| `(wait:N)` | Wait N milliseconds of emulated time |
+| `(waitmodechange)` | Wait until the video mode changes, at most 30 seconds |
+| `(delay:N)` | Wait N milliseconds between the keys that follow (70 until set) |
+
+Command names are matched case-insensitively. A space is typed as
+`(space)`: `input` contains no space characters.
+
+> While keys are typed, DOSBox Pure draws nothing, drops the sound and
+> runs as fast as it can, so a launcher passed this way takes moments.
+> Times count emulated time. Typing stops early if the program started
+> ends.
 
 `skip` depends on emulation timing. A manifest that sets `skip` SHOULD record
 the frontend options it was measured with in `notes`.
@@ -393,7 +417,7 @@ The following files are generated at the archive root:
 | `AUTOBOOT.DBP` | Any of `exec`, `shell`, `os`, `disc`, `skip` set | §6.8.1 |
 | `<parent>.parent` | `parent` set | Empty |
 | `PADMAP.DBP` | `[[input.pad]]` present | §6.8.2 |
-| `DOS.YML` | `[machine]` has a key set, or the first `[[input.pad]]` entry has a binding §6.8.3 can express | §6.8.3 |
+| `DOS.YML` | `input` set, `[machine]` has a key set, or the first `[[input.pad]]` entry has a binding §6.8.3 can express | §6.8.3 |
 | `DOSZ.ICO` | `[icon]` present | §6.8.4 |
 | `DOSZ.TOML` | Always | The manifest (§8.3) |
 
@@ -454,7 +478,8 @@ then the right or down direction's, or `0` where a direction has fewer.
 
 #### 6.8.3 `DOS.YML`
 
-One line per `[machine]` key set, in the order of §5.12's table (a row
+A line `run_input: ` followed by `[boot]` `input`, if set. Then one line
+per `[machine]` key set, in the order of §5.12's table (a row
 naming several keys in the order it names them): the key, `: `, and its
 value - an integer in decimal, a boolean as `true` or `false`, a string
 as it is. Then one line per binding of the first `[[input.pad]]` entry whose actions are
@@ -467,8 +492,8 @@ in lowercase, joined by `+`, and its label, if any, after one space. Lines
 end with CRLF.
 
 If the build already contains a `DOS.YML` at its root, its lines (separated
-by CRLF, LF or CR) whose key begins with `input_pad_` or `input_wheel_`, or
-is a key `[machine]` sets, are removed. Its other lines are kept in order, each ending with CRLF, followed
+by CRLF, LF or CR) whose key begins with `input_pad_` or `input_wheel_`, is
+a key `[machine]` sets, or is `run_input` when `input` is set, are removed. Its other lines are kept in order, each ending with CRLF, followed
 by the generated lines.
 
 #### 6.8.4 `DOSZ.ICO`
@@ -641,6 +666,7 @@ An implementation MUST reject a manifest that violates any of the following:
 | `format` is `1`. |
 | At most one of `exec`, `shell`, `os` is set. |
 | `skip` is set only if one of `exec`, `shell`, `os` is set, and is not negative. |
+| `input` is set only if one of `exec`, `shell`, `os` is set and `skip` is not, and is a sequence of characters and commands §5.3 defines. |
 | `shell` and `os` contain no extension, no leading `/` and no `\`. |
 | `parent` contains an extension and no `/`. |
 | Paths are relative and have no empty, `.` or `..` component and no `\` (§2). |

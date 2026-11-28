@@ -58,6 +58,7 @@ type Boot struct {
 	Parent string `toml:"parent,omitempty" json:"parent,omitempty" yaml:"parent,omitempty"`
 	Disc   string `toml:"disc,omitempty" json:"disc,omitempty" yaml:"disc,omitempty"`
 	Skip   *int   `toml:"skip,omitempty" json:"skip,omitempty" yaml:"skip,omitempty"`
+	Input  string `toml:"input,omitempty" json:"input,omitempty" yaml:"input,omitempty"`
 }
 
 // Layout controls trimming, flattening and rewriting (spec §5.4).
@@ -339,6 +340,17 @@ func (m *Manifest) validate() []error {
 		}
 		if startups == 0 {
 			add("boot.skip: requires one of exec, shell or os")
+		}
+	}
+	if m.Boot.Input != "" {
+		if startups == 0 {
+			add("boot.input: requires one of exec, shell or os")
+		}
+		if m.Boot.Skip != nil {
+			add("boot.input: must not be combined with skip, which DOSBox Pure applies in its place")
+		}
+		if err := checkInput(m.Boot.Input); err != nil {
+			add("boot.input: %v", err)
 		}
 	}
 
