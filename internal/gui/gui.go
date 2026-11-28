@@ -192,16 +192,24 @@ func Run(o Options) error {
 			dpi = float64(hd) / 96
 		}
 	}
-	w, h := int32(1120*dpi), int32(720*dpi)
+	// Tall enough for the dashboard without scrolling (menu, toolbar and
+	// status bar around it), unless the screen isn't: a Steam Deck's is
+	// 800 pixels, less the taskbar.
+	minH := int32((dashboardHeight() + menuBarH + toolbarH + statusH) * dpi)
+	var usable sdl.Rect
+	if sdl.GetDisplayUsableBounds(0, &usable) == 0 && usable.H > 0 {
+		minH = min(minH, usable.H-int32(40*dpi)) // and a title bar
+	}
+	w, h := int32(1120*dpi), max(int32(720*dpi), minH)
 	if st.Width > 0 && o.Screenshot == "" {
-		w, h = st.Width, st.Height
+		w, h = st.Width, max(st.Height, minH)
 	}
 	win := sdl.CreateWindow("doszer", sdl.WindowPosCentered, sdl.WindowPosCentered, w, h, sdl.WindowHidden|sdl.WindowResizable|sdl.WindowAllowHighDPI)
 	if win == 0 {
 		return sdl.Error("SDL_CreateWindow")
 	}
 	defer sdl.DestroyWindow(win)
-	sdl.SetWindowMinimumSize(win, int32(640*dpi), int32(420*dpi))
+	sdl.SetWindowMinimumSize(win, int32(640*dpi), minH)
 	libretro.SetIcon(win)
 	ren := sdl.CreateRenderer(win, -1, sdl.RendererAccelerated)
 	if ren == 0 {
@@ -402,11 +410,19 @@ func (a *app) screenshot(path string) error {
 }
 
 // Layout, in pixels.
-func (a *app) toolbarH() int32 { return a.px(56) }
-func (a *app) statusH() int32  { return a.px(30) }
-func (a *app) pad() int32      { return a.px(14) }
+// The window's bars and the pages' padding, in logical pixels.
+const (
+	menuBarH = 30
+	toolbarH = 56
+	statusH  = 30
+	pagePad  = 14
+)
 
-func (a *app) menuH() int32 { return a.px(30) }
+func (a *app) toolbarH() int32 { return a.px(toolbarH) }
+func (a *app) statusH() int32  { return a.px(statusH) }
+func (a *app) pad() int32      { return a.px(pagePad) }
+
+func (a *app) menuH() int32 { return a.px(menuBarH) }
 
 // area is the page's scrolled rectangle.
 func (a *app) area() (x, y, w, h int32) {

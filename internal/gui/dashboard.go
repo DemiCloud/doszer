@@ -78,11 +78,29 @@ func (a *app) dashboardStatus() string {
 	return plural(n, "problem")
 }
 
+// The dashboard's layout, in logical pixels: a row of tiles over two rows
+// of cards, each card a heading and a row per problem (and failed builds).
+// Its height is fixed, whatever the library holds, so the window's
+// minimum size can fit it (dashboardHeight).
+const (
+	dashGap   = 12
+	dashTileH = 84
+	dashHead  = 48 // a card's heading
+	dashRowH  = 36
+)
+
+// dashboardHeight is the dashboard's height in logical pixels, padding
+// included.
+func dashboardHeight() float64 {
+	card := dashHead + float64(len(problems)+1)*dashRowH
+	return 2*pagePad + dashTileH + 2*dashGap + 2*card
+}
+
 func (a *app) drawDashboard() {
 	ax, ay, aw, _ := a.area()
 	p := a.pad()
 	x, y, w := ax+p, ay+p-a.scroll[pageDashboard], aw-2*p
-	gap := a.px(12)
+	gap := a.px(dashGap)
 
 	// Tiles: the totals, each opening its page.
 	var total int64
@@ -111,7 +129,7 @@ func (a *app) drawDashboard() {
 		tiles[4].value = "-"
 	}
 	tw := (w - gap*int32(len(tiles)-1)) / int32(len(tiles))
-	th := a.px(84)
+	th := a.px(dashTileH)
 	for i, t := range tiles {
 		tx := x + int32(i)*(tw+gap)
 		a.card(tx, y, tw, th, false, a.hovered(tx, y, tw, th))
@@ -124,15 +142,15 @@ func (a *app) drawDashboard() {
 
 	// Below: problems on the left, recent games on the right.
 	cw := (w - gap) / 2
-	lh := a.px(36)
+	lh := a.px(dashRowH)
 	rows := len(problems) + 1 // and failed builds
-	ch := a.px(48) + int32(rows)*lh
+	ch := a.px(dashHead) + int32(rows)*lh
 	left, right := x, x+cw+gap
 
 	// Problems: each kind with its count, opening the games it applies to.
 	a.card(left, y, cw, ch, false, false)
 	a.text("Problems", left+a.px(16), y+a.px(14), 15, true, colText)
-	ry := y + a.px(48)
+	ry := y + a.px(dashHead)
 	for _, f := range problems {
 		n := 0
 		for i := range a.list {
@@ -186,7 +204,7 @@ func (a *app) drawDashboard() {
 			}
 		}
 		sort.SliceStable(gs, func(i, j int) bool { return less(gs[i], gs[j]) })
-		ry := y + a.px(48)
+		ry := y + a.px(dashHead)
 		if len(gs) == 0 {
 			a.text("None", x+a.px(16), ry+(lh-a.lineHeight(13, false))/2, 13, false, colFaint)
 		}
@@ -237,7 +255,7 @@ func (a *app) drawDashboard() {
 		}
 		return labels[i] < labels[j]
 	})
-	ry = y + a.px(48)
+	ry = y + a.px(dashHead)
 	if len(labels) == 0 {
 		a.text("None", right+a.px(16), ry+(lh-a.lineHeight(13, false))/2, 13, false, colFaint)
 	}
@@ -259,7 +277,7 @@ func (a *app) drawDashboard() {
 func (a *app) recentBuilds(runs []*runlog.Report, x, y, cw, ch, lh int32, rows int) {
 	a.card(x, y, cw, ch, false, false)
 	a.text("Recently built", x+a.px(16), y+a.px(14), 15, true, colText)
-	ry := y + a.px(48)
+	ry := y + a.px(dashHead)
 	for _, r := range runs[:min(rows, len(runs))] {
 		rx, rw := x+a.px(8), cw-a.px(16)
 		if a.hovered(rx, ry, rw, lh) {
