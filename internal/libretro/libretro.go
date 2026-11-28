@@ -14,8 +14,8 @@ package libretro
 import (
 	"errors"
 	"fmt"
-	"os"
 	"math"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
