@@ -243,3 +243,30 @@ func TestLabel(t *testing.T) {
 		t.Errorf("labelled %+v", got[0])
 	}
 }
+
+func TestWarnings(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		pads []Pad
+		want []string
+	}{
+		{"default l3", []Pad{{Controls: map[string]string{"a": "enter Use"}}}, nil},
+		{"l3 rebound", []Pad{{Controls: map[string]string{"l3": "f1 Map"}}},
+			[]string{"port 1: l3 is bound and no control binds menu, so the gamepad can't open DOSBox Pure's menu"}},
+		{"menu moved", []Pad{{Controls: map[string]string{"l3": "f1 Map", "select": "menu"}}}, nil},
+		{"menu in the wheel", []Pad{{Controls: map[string]string{"l3": "f1 Map", "r": "wheel"}, Wheel: []string{"menu"}}}, nil},
+		{"port 2 l3", []Pad{{}, {Controls: map[string]string{"l3": "f1 Map"}}}, nil},
+		{"wheel unreachable", []Pad{{Wheel: []string{"f1 Map"}}}, []string{"port 1: 1 wheel item and no control binds wheel"}},
+		{"wheel empty", []Pad{{Controls: map[string]string{"r": "wheel"}}}, []string{"port 1: a control binds wheel and the wheel has no items"}},
+		{"unlabeled", []Pad{{Controls: map[string]string{"a": "enter", "b": "mouse_left_click", "x": "leftshift+f1"}, Wheel: []string{"f2", "f3 Map"}}},
+			[]string{"port 1: 2 wheel items and no control binds wheel", "port 1: keyboard bindings without a label: a, x, wheel 1"}},
+		{"many unlabeled", []Pad{{Controls: map[string]string{"a": "enter", "b": "esc", "x": "f1", "y": "f2", "l": "f3"}}},
+			[]string{"port 1: 5 keyboard bindings without a label: b, y, a, ..."}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Warnings(tt.pads); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

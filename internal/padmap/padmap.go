@@ -333,3 +333,65 @@ func splitLines(data []byte) []string {
 	}
 	return strings.Split(s, "\n")
 }
+
+// menuCode is the code of the menu action (DBPET_TOGGLEOSD).
+const menuCode = 225
+
+// Warnings returns what makes pads worse to play with without making them
+// wrong (lint):
+//   - Port 1 binds l3 and nothing binds menu: DOSBox Pure gives L3 the
+//     menu only while PADMAP.DBP leaves it unbound (dosbox_pure_pad.h,
+//     DBP_PadMapping::Apply, bind_osd), so without a keyboard (a Steam
+//     Deck) its menu - disc swapping, the mapper - is out of reach.
+//   - Wheel items no control opens, or a wheel control with no items.
+//   - Keyboard bindings without a label: DOSBox Pure's mapper and wheel
+//     show their key names instead. Mouse, joystick, menu and wheel
+//     actions name themselves.
+//
+// pads must have been validated.
+func Warnings(pads []Pad) []string {
+	var out []string
+	for i, p := range pads {
+		port := fmt.Sprintf("port %d", i+1)
+		menu, wheel := false, false
+		var unlabeled []string
+		check := func(name string, b Binding) {
+			for _, c := range b.Actions {
+				menu = menu || c == menuCode
+				wheel = wheel || c == wheelCode
+			}
+			if b.Label == "" && int(b.Actions[0]) < len(keyNames) {
+				unlabeled = append(unlabeled, name)
+			}
+		}
+		for _, c := range Controls {
+			if b := p.binding(c); b != nil {
+				check(c, *b)
+			}
+		}
+		for n, w := range p.Wheel {
+			b, _ := ParseBinding(w)
+			check(fmt.Sprintf("wheel %d", n+1), b)
+		}
+		if i == 0 && p.binding("l3") != nil && !menu {
+			out = append(out, port+": l3 is bound and no control binds menu, so the gamepad can't open DOSBox Pure's menu")
+		}
+		switch {
+		case len(p.Wheel) > 0 && !wheel:
+			items := "1 wheel item"
+			if len(p.Wheel) > 1 {
+				items = fmt.Sprintf("%d wheel items", len(p.Wheel))
+			}
+			out = append(out, fmt.Sprintf("%s: %s and no control binds wheel", port, items))
+		case len(p.Wheel) == 0 && wheel:
+			out = append(out, port+": a control binds wheel and the wheel has no items")
+		}
+		switch n := len(unlabeled); {
+		case n > 4:
+			out = append(out, fmt.Sprintf("%s: %d keyboard bindings without a label: %s, ...", port, n, strings.Join(unlabeled[:3], ", ")))
+		case n > 0:
+			out = append(out, fmt.Sprintf("%s: keyboard bindings without a label: %s", port, strings.Join(unlabeled, ", ")))
+		}
+	}
+	return out
+}

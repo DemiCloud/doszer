@@ -38,6 +38,15 @@ func TestCheck(t *testing.T) {
 		{name: "Windows game boots DOS", chain: &chain.Chain{Links: []chain.Link{{Found: true}}, BootFrom: -1, Kind: chain.KindDOS}, want: []string{"os", "start"}},
 		{name: "broken chain", chain: &chain.Chain{Links: []chain.Link{{Found: true}, {Name: "Base.dosp"}}, BootFrom: 0, Kind: chain.KindOS, Boot: "Win98"}, want: []string{"chain"}},
 		{name: "files-only parent as .dosz", report: func(r *info.Report) { r.Programs, r.Need = 0, platform.Need{} }, chain: osChain("Win98"), users: 3, want: []string{"type"}},
+		{name: "pad strands the menu", report: func(r *info.Report) {
+			r.Manifest.Input.Pad = []manifest.Pad{{L3: "f1 Map", A: "mouse_left_click"}}
+		}, chain: osChain("Win98"), want: []string{"pad"}},
+		{name: "pad keeps the menu", report: func(r *info.Report) {
+			r.Manifest.Input.Pad = []manifest.Pad{{L3: "f1 Map", Select: "menu"}}
+		}, chain: osChain("Win98")},
+		{name: "invalid pad left to verify", report: func(r *info.Report) {
+			r.Manifest.Input.Pad = []manifest.Pad{{L3: "nosuchkey"}}
+		}, chain: osChain("Win98")},
 		{name: "unused .dosp", report: func(r *info.Report) { r.Path, r.Icon = "/roms/Base.dosp", "" }, chain: osChain("Win98"), want: []string{"type"}},
 	}
 	for _, tt := range tests {

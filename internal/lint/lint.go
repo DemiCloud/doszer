@@ -1,7 +1,8 @@
 // Package lint finds what makes an archive worse without making it
 // wrong: verify checks it against the specification, lint against
 // good practice (an icon, identified discs, a boot system new enough
-// for its programs, the right extension).
+// for its programs, the right extension, a gamepad mapping that keeps the
+// menu in reach).
 package lint
 
 import (
@@ -12,17 +13,18 @@ import (
 	"github.com/DemiCloud/doszer/internal/chain"
 	"github.com/DemiCloud/doszer/internal/info"
 	"github.com/DemiCloud/doszer/internal/install"
+	"github.com/DemiCloud/doszer/internal/padmap"
 	"github.com/DemiCloud/doszer/internal/platform"
 )
 
 // Finding is one thing lint found.
 type Finding struct {
-	Check   string `json:"check" yaml:"check" toml:"check"` // the check's name: manifest, icon, media, audio, chain, os, type, start
+	Check   string `json:"check" yaml:"check" toml:"check"` // the check's name: manifest, icon, media, audio, chain, os, type, start, pad
 	Message string `json:"message" yaml:"message" toml:"message"`
 }
 
 // Checks are the checks' names, in the order they run.
-var Checks = []string{"manifest", "icon", "media", "audio", "chain", "os", "type", "start"}
+var Checks = []string{"manifest", "icon", "media", "audio", "chain", "os", "type", "start", "pad"}
 
 // Check lints the archive at path; systemDir is where shells and OS
 // images are (empty: the chain's system isn't looked for).
@@ -94,6 +96,18 @@ func check(r *info.Report, c *chain.Chain, users int, located bool) []Finding {
 	}
 	if !parent && c.Kind == chain.KindDOS && c.Boot == "" && r.Programs > 0 {
 		add("start", "no program to start (boot.exec): it opens DOSBox Pure's start menu")
+	}
+	if r.Manifest != nil {
+		pads := r.Manifest.Pads()
+		valid := true
+		for _, p := range pads {
+			valid = valid && len(p.Validate()) == 0 // verify reports an invalid one
+		}
+		if valid {
+			for _, w := range padmap.Warnings(pads) {
+				add("pad", "%s", w)
+			}
+		}
 	}
 	return out
 }

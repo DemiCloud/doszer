@@ -120,7 +120,10 @@ in WAV the manifest didn't ask for, where Ogg Vorbis is smaller), `chain` (a par
 image missing), `os` (its programs need a newer Windows than the one it
 boots, judged by the image's name), `type` (a `.dosz` other archives use
 as a parent with no programs of its own, or a `.dosp` nothing uses) and
-`start` (no program to start: DOSBox Pure's start menu opens). It exits
+`start` (no program to start: DOSBox Pure's start menu opens) and `pad`
+(port 1 rebinds `l3` and binds `menu` nowhere, leaving DOSBox Pure's menu
+out of the gamepad's reach; wheel items nothing opens, or a `wheel`
+binding with no items; keyboard bindings without a label). It exits
 0 whatever it finds.
 
 | Command | Purpose |
