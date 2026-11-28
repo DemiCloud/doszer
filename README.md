@@ -1238,8 +1238,9 @@ Tools > Settings (Ctrl+,) is a dialog:
 A right click on a game opens its menu, submenus cascading: Play, Play
 fresh (`run --fresh`: no saves read or kept, as a new player starts it), Info
 (what `doszer info` reports, laid out: the icon, the archive, what it
-runs on, each disc with its SHA-1 and Redump match; links to the disc's
-Redump page and a MobyGames search for the game's name), Edit, Gamepad,
+runs on, each disc with its SHA-1 and Redump match, linking the disc's
+Redump page; MobyGames, PCGamingWiki and IGDB searches for the game's
+name), Edit, Gamepad,
 Saves, Tools (Dependencies, Verify, Lint, Build log - its newest run in
 Logs, when one was recorded -, Repack, Export, Convert to parent, Advanced:
 edit WINDOWS.BAT or DOSZ.TOML as text), Change (Parent - the `.dosp`

@@ -101,10 +101,18 @@ func (a *app) infoKey(sc int32) {
 	}
 }
 
-// mobyGamesURL is a MobyGames search for a game's name: archives record
-// no MobyGames ID, and its search finds a title by name.
+// mobyGamesURL, pcGamingWikiURL and igdbURL search those sites for a
+// game's name: archives record none of their IDs.
 func mobyGamesURL(name string) string {
 	return "https://www.mobygames.com/search/?q=" + url.QueryEscape(name)
+}
+
+func pcGamingWikiURL(name string) string {
+	return "https://www.pcgamingwiki.com/w/index.php?search=" + url.QueryEscape(name)
+}
+
+func igdbURL(name string) string {
+	return "https://www.igdb.com/search?type=1&q=" + url.QueryEscape(name)
 }
 
 func (a *app) drawInfo() {
@@ -164,12 +172,11 @@ func (a *app) drawInfo() {
 			a.clipHit(lx, ty, lw, a.lineHeight(13, false)+a.px(4), func(bool) { open() })
 			lx += lw + a.px(18)
 		}
-		if g.Redump != "" {
-			rn, rl := g.Redump, g.RedumpLink
-			link("Redump", func() { a.openRedump(rn, rl) })
-		}
+		// Each disc links its own Redump page below; these find the game.
 		name := g.Name
 		link("MobyGames", func() { a.open(mobyGamesURL(name)) })
+		link("PCGamingWiki", func() { a.open(pcGamingWikiURL(name)) })
+		link("IGDB", func() { a.open(igdbURL(name)) })
 	}
 
 	// Body: the report, scrolled.
