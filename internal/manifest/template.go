@@ -133,6 +133,13 @@ func Template(o TemplateOptions) string {
 # mem_size     = 32768
 # mem_ems      = false
 # sound_card   = "sb16"
+
+# The game in outside databases (spec §5.13), for frontends to link.
+# [ids]
+# wikidata     = "Q389138"
+# mobygames    = 695
+# pcgamingwiki = "Betrayal_in_Antara"
+# igdb         = "betrayal-in-antara"
 `)
 
 	b.WriteString(`

@@ -325,6 +325,23 @@ space.
 > A frontend that changes a setting needing a restart restarts the
 > machine once, at startup.
 
+### 5.13 `[ids]`
+
+The game's identifiers in outside databases, for a frontend to link to or
+look the game up by. Every key is OPTIONAL.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `wikidata` | string | Wikidata item, `Q` and digits, e.g. `"Q389138"` |
+| `mobygames` | integer | MobyGames game ID, the number in its game page's address, at least 1 |
+| `pcgamingwiki` | string | PCGamingWiki page name, e.g. `"Betrayal_in_Antara"` |
+| `igdb` | string | IGDB game slug: lower-case letters, digits and `-`, e.g. `"betrayal-in-antara"` |
+
+A string MUST NOT contain a space or a control character.
+
+> Wikidata records the others for many games (MobyGames game ID P11688,
+> PCGamingWiki ID P6337, IGDB game ID P5794).
+
 ## 6. Processing model
 
 An implementation MUST produce output equivalent (§9) to performing the
@@ -679,6 +696,7 @@ An implementation MUST reject a manifest that violates any of the following:
 | A `wheel` item does not contain the action `wheel`. |
 | `[icon]` has a `path`; `[icon]` `media`, if set, refers to an existing `id`; `index` is not negative. |
 | Every `[machine]` value has §5.12's type and is one it allows; at most one CPU speed key is set. |
+| Every `[ids]` value has §5.13's type and form. |
 
 An implementation MUST reject an archive build that would contain, under the
 shell model, `WINDOWS/WIN.INI`, `WINDOWS/SYSTEM.INI`, `WINDOWS/PROGMAN.INI` or

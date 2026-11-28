@@ -482,6 +482,23 @@ below; `mem_size`, `video_memory` (KB, multiples of 1024), `mem_xms`,
 `DOS.YML` keeps its other lines; the keys `[machine]` sets replace its
 own. Settings that need it restart the machine once at startup.
 
+## Game identifiers
+
+`[ids]` (spec §5.13) records the game in outside databases, so a frontend
+links straight to its pages - doszer's Info does - instead of searching
+by name:
+
+```toml
+[ids]
+wikidata     = "Q389138"
+mobygames    = 695                  # mobygames.com/game/695/
+pcgamingwiki = "Betrayal_in_Antara"
+igdb         = "betrayal-in-antara"
+```
+
+Wikidata records the other three for many games (properties P11688,
+P6337 and P5794).
+
 ## Gamepad mappings
 
 An archive can ship its own controller mapping, so a game is playable on a

@@ -172,11 +172,25 @@ func (a *app) drawInfo() {
 			a.clipHit(lx, ty, lw, a.lineHeight(13, false)+a.px(4), func(bool) { open() })
 			lx += lw + a.px(18)
 		}
-		// Each disc links its own Redump page below; these find the game.
+		// Each disc links its own Redump page below; these find the game:
+		// its page where the manifest has its [ids], else a search.
 		name := g.Name
-		link("MobyGames", func() { a.open(mobyGamesURL(name)) })
-		link("PCGamingWiki", func() { a.open(pcGamingWikiURL(name)) })
-		link("IGDB", func() { a.open(igdbURL(name)) })
+		var direct map[string]string
+		if d.rep != nil && d.rep.Manifest != nil {
+			direct = d.rep.Manifest.IDs.URLs()
+		}
+		for _, site := range []struct {
+			name   string
+			search func(string) string
+		}{{"MobyGames", mobyGamesURL}, {"PCGamingWiki", pcGamingWikiURL}, {"IGDB", igdbURL}, {"Wikidata", nil}} {
+			u := direct[site.name]
+			if u == "" && site.search != nil {
+				u = site.search(name)
+			}
+			if u != "" {
+				link(site.name, func() { a.open(u) })
+			}
+		}
 	}
 
 	// Body: the report, scrolled.

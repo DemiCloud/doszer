@@ -48,6 +48,7 @@ type Manifest struct {
 	Input   Input      `toml:"input,omitempty"`
 	Icon    *Icon      `toml:"icon,omitempty"`
 	Machine Machine    `toml:"machine,omitempty"`
+	IDs     IDs        `toml:"ids,omitempty"`
 }
 
 // Boot selects the boot model and startup behaviour (spec §5.3).
@@ -460,8 +461,9 @@ func (m *Manifest) validate() []error {
 		}
 	}
 
-	// [machine]
+	// [machine], [ids]
 	errs = append(errs, m.Machine.validate()...)
+	errs = append(errs, m.IDs.validate()...)
 
 	return errs
 }

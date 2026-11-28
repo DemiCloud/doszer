@@ -162,6 +162,11 @@ func TestParseInvalid(t *testing.T) {
 		{"input wait without time", "format = 1\n[boot]\nexec = 'C:\\G.EXE'\ninput = \"(wait)\"", "(wait): needs milliseconds"},
 		{"input unclosed", "format = 1\n[boot]\nexec = 'C:\\G.EXE'\ninput = \"(enter\"", "unclosed"},
 		{"input untypable", "format = 1\n[boot]\nexec = 'C:\\G.EXE'\ninput = \"é\"", "can't be typed"},
+		{"ids bad wikidata", "format = 1\n[ids]\nwikidata = \"389138\"", "ids.wikidata: must be Q and digits"},
+		{"ids negative moby", "format = 1\n[ids]\nmobygames = -1", "ids.mobygames: must be at least 1"},
+		{"ids pcgw space", "format = 1\n[ids]\npcgamingwiki = \"Betrayal in Antara\"", "ids.pcgamingwiki: must not contain spaces"},
+		{"ids igdb upper", "format = 1\n[ids]\nigdb = \"Betrayal\"", "ids.igdb: must be lower-case"},
+		{"ids unknown key", "format = 1\n[ids]\nsteam = 1", `unknown key "ids.steam"`},
 		{"machine unknown key", "format = 1\n[machine]\ncpu_speed = 1", `unknown key "machine.cpu_speed"`},
 		{"machine bad enum", "format = 1\n[machine]\nsound_card = \"sb64\"", "machine.sound_card: must be one of"},
 		{"machine int as string", "format = 1\n[machine]\ncpu_year = \"1995\"", "machine.cpu_year: must be an integer"},
@@ -267,5 +272,21 @@ func TestParseInputValid(t *testing.T) {
 		if _, err := Parse([]byte("format = 1\n[boot]\nos = \"a/Win98\"\ninput = '"+in+"'"), "g"); err != nil {
 			t.Errorf("input %q: %v", in, err)
 		}
+	}
+}
+
+func TestIDsURLs(t *testing.T) {
+	m, err := Parse([]byte("format = 1\n[ids]\nwikidata = \"Q389138\"\nmobygames = 695\npcgamingwiki = \"Betrayal_in_Antara\"\nigdb = \"betrayal-in-antara\"\n"), "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"Wikidata":     "https://www.wikidata.org/wiki/Q389138",
+		"MobyGames":    "https://www.mobygames.com/game/695/",
+		"PCGamingWiki": "https://www.pcgamingwiki.com/wiki/Betrayal_in_Antara",
+		"IGDB":         "https://www.igdb.com/games/betrayal-in-antara",
+	}
+	if got := m.IDs.URLs(); !reflect.DeepEqual(got, want) {
+		t.Errorf("URLs = %v", got)
 	}
 }

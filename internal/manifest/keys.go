@@ -52,6 +52,7 @@ var schema = &node{
 		"file":    {leaves: leaves("path", "text")},
 		"icon":    {leaves: leaves("path", "media", "index")},
 		"machine": {leaves: leaves(machineKeyNames()...)},
+		"ids":     {leaves: leaves("wikidata", "mobygames", "pcgamingwiki", "igdb")},
 		"input": {
 			tables: map[string]*node{
 				"pad": {leaves: leaves(append(append([]string{}, padmap.Controls...), "wheel")...)},
