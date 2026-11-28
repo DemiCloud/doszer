@@ -30,7 +30,8 @@ type padEditor struct {
 	port       int
 	sel        string // the control being edited, or "wheel" (wheelSel its item)
 	wheelSel   int
-	binding    field // the selected binding's text
+	binding    field // the selected binding's actions, "+"-joined
+	label      field // and its label
 	saved      []padmap.Pad
 	savedFrom  string // where the save's mapping is, "" if there's none
 	changed    bool
@@ -292,16 +293,22 @@ func (a *app) selectPadControl(e *padEditor, key string) {
 	} else {
 		text = e.cur().Controls[key]
 	}
-	e.binding = field{placeholder: "action+action Label", onChange: func() { a.padBindingChanged(e) }}
-	e.binding.set(text)
+	keys, label, _ := strings.Cut(strings.TrimSpace(text), " ")
+	e.binding = field{placeholder: "action+action", onChange: func() { a.padBindingChanged(e) }}
+	e.binding.set(keys)
+	e.label = field{placeholder: "Label", onChange: func() { a.padBindingChanged(e) }}
+	e.label.set(strings.TrimSpace(label))
 	a.focus = &e.binding
 }
 
-// padBindingChanged stores the binding field's text as the selected
-// control's (or wheel item's) binding: none when empty.
+// padBindingChanged stores the binding's fields as the selected
+// control's (or wheel item's) binding: none without actions.
 func (a *app) padBindingChanged(e *padEditor) {
 	e.changed = true
 	t := strings.TrimSpace(e.binding.text)
+	if label := strings.TrimSpace(e.label.text); t != "" && label != "" {
+		t += " " + label
+	}
 	p := e.cur()
 	if e.sel == "wheel" {
 		if e.wheelSel < len(p.Wheel) {
@@ -316,10 +323,9 @@ func (a *app) padBindingChanged(e *padEditor) {
 	}
 }
 
-// addAction adds an action to the selected binding, before its label.
+// addAction adds an action to the selected binding.
 func (a *app) addAction(e *padEditor, action string) {
-	t := strings.TrimSpace(e.binding.text)
-	keys, label, _ := strings.Cut(t, " ")
+	keys := strings.TrimSpace(e.binding.text)
 	switch {
 	case keys == "":
 		keys = action
@@ -327,9 +333,6 @@ func (a *app) addAction(e *padEditor, action string) {
 		return // at most four actions: the binding error says so
 	default:
 		keys += "+" + action
-	}
-	if label != "" {
-		keys += " " + label
 	}
 	e.binding.set(keys)
 	a.padBindingChanged(e)
@@ -387,6 +390,14 @@ func (a *app) padKey(sc int32, ctrl bool) {
 		// Focus comes back at the next draw, once the key's text input
 		// event (right behind this one) has gone nowhere.
 		e.capture, e.refocus = false, true
+		return
+	}
+	if e := a.padEd; sc == scTab && (a.focus == &e.binding || a.focus == &e.label) {
+		if a.focus == &e.binding {
+			a.focus = &e.label
+		} else {
+			a.focus = &e.binding
+		}
 		return
 	}
 	if a.focus != nil && sc != scEscape && a.focus.key(sc, ctrl) {
@@ -540,7 +551,7 @@ func (a *app) drawPadEditor() {
 	// Centre: the controller, the binding being edited, the wheel.
 	// The controller takes what the binding editor and two rows of
 	// wheel items leave.
-	editH := a.px(106)
+	editH := a.px(124)
 	wheelH := a.px(118)
 	drawH := max(a.px(160), bottom-top-editH-wheelH-2*gap)
 	a.drawController(e, l, cx, top, cw, drawH)
@@ -570,8 +581,17 @@ func (a *app) drawPadEditor() {
 		}) + a.px(8)
 	}
 	errs := e.padErrors()
+	note, nc := "", colError
 	if len(errs) > 0 {
-		a.text(a.ellipsize(errs[0], x+w-p-a.px(200)-fx-a.px(8), 12, false), fx+a.px(8), by+a.px(8), 12, false, colError)
+		note = errs[0]
+	} else if ws := padmap.Warnings(e.pads); len(ws) > 0 {
+		note, nc = "P"+strings.TrimPrefix(ws[0], "p"), colMuted // lint's pad check
+		if len(ws) > 1 {
+			note += " (+" + itoa(len(ws)-1) + ")"
+		}
+	}
+	if note != "" {
+		a.text(a.ellipsize(note, x+w-p-a.px(200)-fx-a.px(8), 12, false), fx+a.px(8), by+a.px(8), 12, false, nc)
 	}
 	sx := x + w - p - a.buttonW("Save")
 	var save func()
@@ -681,13 +701,21 @@ func (a *app) drawPadPanel(e *padEditor, l *padLayout, groups []struct {
 	}
 }
 
-// bindingShown is what a binding shows: its label, else its actions.
+// bindingShown is what a binding shows: its label, else its actions
+// (actionShown), e.g. "Left Shift+F1".
 func bindingShown(binding string) string {
 	if b, err := padmap.ParseBinding(binding); err == nil && b.Label != "" {
 		return b.Label
 	}
 	keys, _, _ := strings.Cut(strings.TrimSpace(binding), " ")
-	return keys
+	if keys == "" {
+		return ""
+	}
+	parts := strings.Split(keys, "+")
+	for i, k := range parts {
+		parts[i] = actionShown(k)
+	}
+	return strings.Join(parts, "+")
 }
 
 // drawController draws the controller and its controls, in a box of the
@@ -799,12 +827,28 @@ func (a *app) drawBindingEditor(e *padEditor, l *padLayout, x, y, w, h int32) {
 	})
 	a.button("Clear", ix+iw-clrW, fy, btnNormal, func() {
 		e.binding.set("")
+		e.label.set("")
 		a.padBindingChanged(e)
 	})
-	if t := strings.TrimSpace(e.binding.text); t != "" {
+	ly := fy + a.px(40)
+	lw := a.textWidth("Label", 13, false)
+	a.text("Label", ix, ly+(a.px(32)-a.lineHeight(13, false))/2, 13, false, colMuted)
+	a.drawField(&e.label, ix+lw+a.px(12), ly, iw-addW-clrW-keyW-a.px(24)-lw-a.px(12))
+	msg := ""
+	t := strings.TrimSpace(e.binding.text)
+	if label := strings.TrimSpace(e.label.text); label != "" {
+		t += " " + label
+	}
+	switch {
+	case strings.TrimSpace(e.binding.text) == "" && strings.TrimSpace(e.label.text) != "":
+		msg = "needs an action"
+	case strings.TrimSpace(e.binding.text) != "":
 		if _, err := padmap.ParseBinding(t); err != nil {
-			a.text(a.ellipsize(err.Error(), iw, 12, false), ix, fy+a.px(44), 12, false, colError)
+			msg = err.Error()
 		}
+	}
+	if msg != "" {
+		a.text(a.ellipsize(msg, addW+clrW+keyW+a.px(4), 12, false), kx, ly+(a.px(32)-a.lineHeight(12, false))/2, 12, false, colError)
 	}
 }
 

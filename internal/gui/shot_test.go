@@ -299,7 +299,8 @@ func TestScreenshot(t *testing.T) {
 			for i := range a.list {
 				if strings.Contains(a.list[i].Name, "Pad") {
 					a.openPadEditor(&a.list[i])
-					a.padEd.binding.set("enter Go")
+					a.padEd.binding.set("enter")
+					a.padEd.label.set("Go")
 					a.padBindingChanged(a.padEd)
 					a.savePadEditor()
 					break

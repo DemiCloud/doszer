@@ -1,5 +1,7 @@
 package gui
 
+import "strings"
+
 // scancodeActions are DOSBox Pure's keyboard actions (spec §5.9) by the
 // SDL scancode of the key that types them on a PC keyboard: what the
 // gamepad editor's Press key adds.
@@ -28,3 +30,41 @@ var scancodeActions = func() map[int32]string {
 	}
 	return m
 }()
+
+// actionNames are how the gamepad editor shows actions (spec §5.9) in a
+// binding with no label: keys as their keycaps read, the rest in words.
+// An action not here (a letter, a digit, f1-f12) shows uppercased.
+var actionNames = map[string]string{
+	"esc": "Esc", "tab": "Tab", "backspace": "Backspace", "enter": "Enter", "space": "Space",
+	"leftalt": "Left Alt", "rightalt": "Right Alt", "leftctrl": "Left Ctrl", "rightctrl": "Right Ctrl",
+	"leftshift": "Left Shift", "rightshift": "Right Shift",
+	"capslock": "Caps Lock", "scrolllock": "Scroll Lock", "numlock": "Num Lock",
+	"grave": "`", "minus": "-", "equals": "=", "backslash": `\`, "leftbracket": "[", "rightbracket": "]",
+	"semicolon": ";", "quote": "'", "period": ".", "comma": ",", "slash": "/", "extra_lt_gt": "<>",
+	"printscreen": "Print Screen", "pause": "Pause",
+	"insert": "Insert", "home": "Home", "pageup": "Page Up", "delete": "Delete", "end": "End", "pagedown": "Page Down",
+	"left": "←", "up": "↑", "down": "↓", "right": "→",
+	"kpdivide": "Keypad /", "kpmultiply": "Keypad *", "kpminus": "Keypad -", "kpplus": "Keypad +",
+	"kpenter": "Keypad Enter", "kpperiod": "Keypad .",
+	"mouse_move_up": "Mouse ↑", "mouse_move_down": "Mouse ↓", "mouse_move_left": "Mouse ←", "mouse_move_right": "Mouse →",
+	"mouse_left_click": "Left click", "mouse_right_click": "Right click", "mouse_middle_click": "Middle click",
+	"mouse_speed_up": "Mouse faster", "mouse_speed_down": "Mouse slower",
+	"joy_up": "Joystick ↑", "joy_down": "Joystick ↓", "joy_left": "Joystick ←", "joy_right": "Joystick →",
+	"joy_button1": "Joystick 1", "joy_button2": "Joystick 2", "joy_button3": "Joystick 3", "joy_button4": "Joystick 4",
+	"joy_hat_up": "Hat ↑", "joy_hat_down": "Hat ↓", "joy_hat_left": "Hat ←", "joy_hat_right": "Hat →",
+	"joy_2_up": "Joystick 2 ↑", "joy_2_down": "Joystick 2 ↓", "joy_2_left": "Joystick 2 ←", "joy_2_right": "Joystick 2 →",
+	"menu": "Menu", "wheel": "Wheel",
+	"hold_port1": "Hold port 1", "hold_port2": "Hold port 2", "hold_port3": "Hold port 3", "hold_port4": "Hold port 4",
+}
+
+// actionShown is how an action shows in a binding with no label.
+func actionShown(action string) string {
+	a := strings.ToLower(action)
+	if n, ok := actionNames[a]; ok {
+		return n
+	}
+	if strings.HasPrefix(a, "kp") && len(a) == 3 {
+		return "Keypad " + a[2:]
+	}
+	return strings.ToUpper(a)
+}
