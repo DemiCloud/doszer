@@ -21,9 +21,10 @@ import (
 
 // OSOptions configures OS.
 type OSOptions struct {
-	Input  string   // a Windows 9x OS image: VHD (fixed or dynamic) or raw .img
-	Output string   // the image to write: a fixed VHD, or raw for raw input
-	Add    []string // directories whose files are laid over C:, in order
+	Input  string    // a Windows 9x OS image: VHD (fixed or dynamic) or raw .img
+	Output string    // the image to write: a fixed VHD, or raw for raw input
+	Add    []string  // directories whose files are laid over C:, in order
+	Reg    []RegFile // REGEDIT4 files imported in one boot of the result (BlackDesktop by default)
 	DryRun bool
 	Force  bool // overwrite Output if it exists
 }
@@ -133,61 +134,16 @@ func OS(opts OSOptions) (*Report, error) {
 		return nil, fmt.Errorf("%s: an installation is waiting to finish (WINDOWS\\WININIT.INI): boot the image once first", opts.Input)
 	}
 
+	values, err := regValues(opts.Reg)
+	if err != nil {
+		return nil, err
+	}
 	rep := &Report{Output: opts.Output}
 	changed := func(action, name, why string) {
 		rep.Changes = append(rep.Changes, Change{action, name, why})
 	}
 
-	// Leftovers of past sessions, each rule reported once.
-	type rule struct {
-		where string // directory, "" for the root
-		match func(n *fat.Node) bool
-		label string
-		why   string
-	}
-	all := func(*fat.Node) bool { return true }
-	rules := []rule{
-		{"RECYCLED", func(n *fat.Node) bool { return !n.Is("desktop.ini") }, `RECYCLED\*`, "Recycle Bin"},
-		{"WINDOWS/TEMP", all, `WINDOWS\TEMP\*`, "temporary files"},
-		{"WINDOWS/Recent", all, `WINDOWS\Recent\*`, "recent documents list"},
-		{"WINDOWS", func(n *fat.Node) bool { return n.Is("WIN386.SWP") }, `WINDOWS\WIN386.SWP`, "swap file"},
-		{"", func(n *fat.Node) bool {
-			s := strings.ToUpper(n.ShortName())
-			return s == "BOOTLOG.PRV" || s == "SCANDISK.LOG" || (n.IsDir() && len(s) == 9 && strings.HasPrefix(s, "FOUND.") && strings.Trim(s[6:], "0123456789") == "")
-		}, `BOOTLOG.PRV, SCANDISK.LOG, FOUND.*`, "boot log and ScanDisk leftovers"},
-	}
-	for _, r := range rules {
-		dir := lookup(root, r.where)
-		if dir == nil || !dir.IsDir() {
-			continue
-		}
-		files, bytes := 0, int64(0)
-		dir.Children = filter(dir.Children, func(n *fat.Node) bool {
-			if n.IsLabel() || !r.match(n) {
-				return true
-			}
-			f, b := count(n)
-			files, bytes = files+f, bytes+b
-			return false
-		})
-		if files > 0 {
-			changed("removed", r.label, fmt.Sprintf("%s: %d files, %s", r.why, files, sizeString(bytes)))
-		}
-	}
-	tmpFiles, tmpBytes := 0, int64(0)
-	walk(root, func(dir *fat.Node) {
-		dir.Children = filter(dir.Children, func(n *fat.Node) bool {
-			s := strings.ToUpper(n.ShortName())
-			if n.IsDir() || n.IsLabel() || !strings.HasPrefix(s, "~") || !strings.HasSuffix(s, ".TMP") {
-				return true
-			}
-			tmpFiles, tmpBytes = tmpFiles+1, tmpBytes+n.Size
-			return false
-		})
-	})
-	if tmpFiles > 0 {
-		changed("removed", `~*.TMP`, fmt.Sprintf("temporary files: %d files, %s", tmpFiles, sizeString(tmpBytes)))
-	}
+	clean(root, changed)
 
 	// Settings.
 	type edit struct {
@@ -271,19 +227,53 @@ func OS(opts OSOptions) (*Report, error) {
 	}
 	slices.SortStableFunc(root.Children, func(a, b *fat.Node) int { return rank(a) - rank(b) })
 
-	walk(root, func(dir *fat.Node) {
-		for _, c := range dir.Children {
-			if !c.IsLabel() {
-				rep.Entries++
-			}
-		}
-	})
+	rep.Entries = entries(root)
+	for _, r := range opts.Reg {
+		vs, _ := regValues([]RegFile{r})
+		changed("imported", r.Name, fmt.Sprintf("%d registry values, in one boot of the result", len(vs)))
+	}
 	if opts.DryRun {
 		return rep, nil
 	}
+	if len(opts.Reg) == 0 {
+		status.Step("Writing %s", filepath.Base(opts.Output))
+		return rep, writeImage(opts.Output, img, vol.Layout(), root)
+	}
 
+	// Written to a system directory of its own, booted there once to
+	// import the registry settings (Windows 98 keeps the desktop's colour
+	// in USER.DAT, which doszer can read but not write), cleaned again
+	// and rebuilt into the output, every file contiguous.
+	dir, err := os.MkdirTemp(filepath.Dir(opts.Output), ".doszer-prepare-")
+	if err != nil {
+		return nil, err
+	}
+	defer interrupt.Remove(dir)()
+	defer os.RemoveAll(dir)
+	sysDir := filepath.Join(dir, "system")
+	if err := os.Mkdir(sysDir, 0o755); err != nil {
+		return nil, err
+	}
+	booted := filepath.Join(sysDir, "prepare"+filepath.Ext(opts.Output))
 	status.Step("Writing %s", filepath.Base(opts.Output))
-	return rep, writeImage(opts.Output, img, vol.Layout(), root)
+	if err := writeImage(booted, img, vol.Layout(), root); err != nil {
+		return nil, err
+	}
+	if err := bootRegistry(booted, opts.Reg); err != nil {
+		return nil, err
+	}
+	img2, vol2, root2, err := readImageTree(booted)
+	if err != nil {
+		return nil, err
+	}
+	defer img2.close()
+	clean(root2, func(string, string, string) {})
+	rep.Entries = entries(root2)
+	if err := checkRegistry(root2, values); err != nil {
+		return nil, err
+	}
+	status.Step("Writing %s", filepath.Base(opts.Output))
+	return rep, writeImage(opts.Output, img2, vol2.Layout(), root2)
 }
 
 // listedName refuses an output name DOSBox Pure wouldn't list in its
@@ -524,4 +514,74 @@ func sizeString(n int64) string {
 		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
 	}
 	return fmt.Sprintf("%d bytes", n)
+}
+
+// clean removes the leftovers of past sessions from an image's C:, each
+// rule reported once through changed: run on the input, and again after
+// the registry boot, which leaves a swap file and temporary files.
+func clean(root *fat.Node, changed func(action, name, why string)) {
+	// Leftovers of past sessions, each rule reported once.
+	type rule struct {
+		where string // directory, "" for the root
+		match func(n *fat.Node) bool
+		label string
+		why   string
+	}
+	all := func(*fat.Node) bool { return true }
+	rules := []rule{
+		{"RECYCLED", func(n *fat.Node) bool { return !n.Is("desktop.ini") }, `RECYCLED\*`, "Recycle Bin"},
+		{"WINDOWS/TEMP", all, `WINDOWS\TEMP\*`, "temporary files"},
+		{"WINDOWS/Recent", all, `WINDOWS\Recent\*`, "recent documents list"},
+		{"WINDOWS", func(n *fat.Node) bool { return n.Is("WIN386.SWP") }, `WINDOWS\WIN386.SWP`, "swap file"},
+		{"", func(n *fat.Node) bool {
+			s := strings.ToUpper(n.ShortName())
+			return s == "BOOTLOG.PRV" || s == "SCANDISK.LOG" || (n.IsDir() && len(s) == 9 && strings.HasPrefix(s, "FOUND.") && strings.Trim(s[6:], "0123456789") == "")
+		}, `BOOTLOG.PRV, SCANDISK.LOG, FOUND.*`, "boot log and ScanDisk leftovers"},
+	}
+	for _, r := range rules {
+		dir := lookup(root, r.where)
+		if dir == nil || !dir.IsDir() {
+			continue
+		}
+		files, bytes := 0, int64(0)
+		dir.Children = filter(dir.Children, func(n *fat.Node) bool {
+			if n.IsLabel() || !r.match(n) {
+				return true
+			}
+			f, b := count(n)
+			files, bytes = files+f, bytes+b
+			return false
+		})
+		if files > 0 {
+			changed("removed", r.label, fmt.Sprintf("%s: %d files, %s", r.why, files, sizeString(bytes)))
+		}
+	}
+	tmpFiles, tmpBytes := 0, int64(0)
+	walk(root, func(dir *fat.Node) {
+		dir.Children = filter(dir.Children, func(n *fat.Node) bool {
+			s := strings.ToUpper(n.ShortName())
+			if n.IsDir() || n.IsLabel() || !strings.HasPrefix(s, "~") || !strings.HasSuffix(s, ".TMP") {
+				return true
+			}
+			tmpFiles, tmpBytes = tmpFiles+1, tmpBytes+n.Size
+			return false
+		})
+	})
+	if tmpFiles > 0 {
+		changed("removed", `~*.TMP`, fmt.Sprintf("temporary files: %d files, %s", tmpFiles, sizeString(tmpBytes)))
+	}
+
+}
+
+// entries counts a tree's entries, directories included.
+func entries(root *fat.Node) int {
+	n := 0
+	walk(root, func(dir *fat.Node) {
+		for _, c := range dir.Children {
+			if !c.IsLabel() {
+				n++
+			}
+		}
+	})
+	return n
 }

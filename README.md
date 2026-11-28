@@ -65,7 +65,7 @@ doszer lint    FILE... | --all [DIR...] [--system-dir DIR]
 doszer info    FILE.dosz|SOURCE...
 doszer deps    FILE... [--used-by] [--system-dir DIR]
 doszer prepare shell SHELL OUTPUT [--add DIR...] [-n] [-f]
-doszer prepare os    IMAGE OUTPUT [--add DIR...] [-n] [-f]
+doszer prepare os    IMAGE OUTPUT [--add DIR...] [--reg FILE... | --no-reg] [-n] [-f]
 doszer export  FILE... | --all [DIR...] [--to retrodeck|zip] [--dir DIR] [--systems LIST] [--overwrite] [--flat] [-n] [--system-dir DIR]
 doszer logs    [RUN|SESSION|PATH...] [--transcript] [--export FILE.zip [--no-redact] [-f]] [--delete]
 doszer env     [--system-dir DIR] [--save-dir DIR] [--rom-dir DIR]
@@ -1500,11 +1500,24 @@ long name, attributes and dates. The changes:
   `WINDOWS\Recent`'s, the swap file (`WIN386.SWP`), `~*.TMP` files,
   `BOOTLOG.PRV`, `SCANDISK.LOG` and `FOUND.*` directories;
 - lays each `--add DIR`'s files over C: (new long names get Windows-style
-  `~N` short names).
+  `~N` short names);
+- imports registry settings: a black desktop without wallpaper or pattern
+  (`HKEY_CURRENT_USER\Control Panel\Colors` `Background`, `Desktop`
+  `Wallpaper`, `Pattern`, `TileWallpaper`; Windows 98 ignores `WIN.INI`'s
+  `[colors]`), then each `--reg FILE`, a REGEDIT4 file (no deletions).
+  doszer reads the registry but doesn't write it, so Windows imports them:
+  the new image is booted once, without a window, under "Keep", with a
+  `WINDOWS.BAT` running `REGEDIT /S` on each file; `STARTRUN.VBS` then
+  shuts Windows down, which writes `USER.DAT` and `SYSTEM.DAT`. doszer
+  checks every value is there (`HKEY_CURRENT_USER` is `USER.DAT`'s
+  `.DEFAULT`, so an image with user profiles fails), removes the boot's
+  leftovers (swap file, temporary files) and rebuilds the image, every
+  file contiguous. A few seconds on a Windows 98 image. `--no-reg` skips
+  the boot and the black desktop.
 
 It refuses an image without Windows Script Host (`WSCRIPT.EXE`) or with an
 installation waiting to finish (`WINDOWS\WININIT.INI`: boot it once
-first). The desktop colour lives in the registry, which it doesn't change.
+first).
 
 `STARTRUN.VBS`:
 

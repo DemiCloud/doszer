@@ -1688,6 +1688,8 @@ func runPrepare(args []string) error {
 	dryRun := fs.BoolP("dry-run", "n", false, "")
 	force := fs.BoolP("force", "f", false, "")
 	add := fs.StringArray("add", nil, "")
+	regs := fs.StringArray("reg", nil, "")
+	noReg := fs.Bool("no-reg", false, "")
 	const help = `doszer prepare - make a game-ready copy of a Windows shell or OS image
 
 Usage: doszer prepare shell [options] SHELL OUTPUT
@@ -1695,6 +1697,8 @@ Usage: doszer prepare shell [options] SHELL OUTPUT
 
 Options:
       --add DIR           lay DIR's files over the result (repeatable)
+      --reg FILE          os: import FILE, a REGEDIT4 file (repeatable)
+      --no-reg            os: no black desktop, and no boot to import settings
   -n, --dry-run           print the changes without writing OUTPUT
   -f, --force             overwrite OUTPUT
 ` + flagNoLog + flagFormatText + flagHelp
@@ -1703,14 +1707,30 @@ Options:
 	}
 	var rep *prepare.Report
 	var err error
+	if fs.Arg(0) != "os" && (len(*regs) > 0 || *noReg) {
+		return errors.New("--reg and --no-reg apply to prepare os")
+	}
 	switch fs.Arg(0) {
 	case "shell":
 		rep, err = prepare.Shell(prepare.ShellOptions{
 			Input: fs.Arg(1), Output: fs.Arg(2), Add: *add, DryRun: *dryRun, Force: *force,
 		})
 	case "os":
+		var reg []prepare.RegFile
+		if !*noReg {
+			reg = append(reg, prepare.RegFile{Name: "black desktop", Data: []byte(prepare.BlackDesktop)})
+		} else if len(*regs) > 0 {
+			return errors.New("--reg and --no-reg: choose one")
+		}
+		for _, p := range *regs {
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			reg = append(reg, prepare.RegFile{Name: filepath.Base(p), Data: data})
+		}
 		rep, err = prepare.OS(prepare.OSOptions{
-			Input: fs.Arg(1), Output: fs.Arg(2), Add: *add, DryRun: *dryRun, Force: *force,
+			Input: fs.Arg(1), Output: fs.Arg(2), Add: *add, Reg: reg, DryRun: *dryRun, Force: *force,
 		})
 	default:
 		fmt.Fprint(stderr, help)

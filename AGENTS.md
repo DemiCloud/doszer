@@ -42,9 +42,9 @@ internal/platform/   AUTORUN.INF/program icon suggestion for init; what a progra
 internal/env/        doszer env: this machine's config files, system/save directories and where they came from, shells and images (fixed/dynamic), configured names, Redump datfiles, ffmpeg
 internal/info/       doszer info: an archive's hashes, boot, parents, programs by platform (MZ/NE/PE headers), compression, discs
 internal/repack/     doszer repack: rebuild an archive from its own embedded manifest; doszer set: change boot settings in place (build.Refresh)
-internal/prepare/    doszer prepare: game-ready copy of a Windows 3.x shell (RunExit) or Windows 9x image (STARTRUN.VBS, PRESSKEY, Program Manager .GRP writer, line-preserving INI editor)
+internal/prepare/    doszer prepare: game-ready copy of a Windows 3.x shell (RunExit) or Windows 9x image (STARTRUN.VBS, PRESSKEY, Program Manager .GRP writer, line-preserving INI editor; registry presets imported in one hidden boot, registry.go)
 internal/vhd/        VHD reader (fixed, dynamic), for install
-internal/w9xreg/     Windows 9x registry (SYSTEM.DAT/USER.DAT) reader, diff, REGEDIT4 writer, for install
+internal/w9xreg/     Windows 9x registry (SYSTEM.DAT/USER.DAT) reader, diff, REGEDIT4 writer and reader, for install and prepare os
 internal/fat/        FAT12/16/32 reader with long names, as an io/fs.FS, for install; Tree/Write rebuild a volume in its own geometry, for prepare os
 internal/vdisk/      DOSBox Pure's synthesized D: disk + .sav diffs (D: and -CDRIVE), for install
 internal/install/    doszer install and run: session content, launching the built-in DOSBox Pure, directory discovery, diffing, extraction
@@ -342,7 +342,7 @@ emulated CPU must not use CMOV/SSE (zig's default x86 CPU does).
 | `verify` | Implemented |
 | `lint` | Implemented |
 | `export` | Implemented (RetroDECK); checked into a scratch folder, not yet onto a Steam Deck |
-| `prepare` | Implemented. `shell`: a prepared real Win3.1 shell ran a program through RunExit and closed DOSBox Pure (headless probe). `os`: a prepared real Win98 image booted to Program Manager's generated Tools group (icons re-extracted) and ran a `WINDOWS.BAT` with PRESSKEY (headless probe); its shutdown didn't close the probe session, as with the hand-made reference image (Next steps) |
+| `prepare` | Implemented. `shell`: a prepared real Win3.1 shell ran a program through RunExit and closed DOSBox Pure (headless probe). `os`: a prepared real Win98 image booted to Program Manager's generated Tools group (icons re-extracted) and ran a `WINDOWS.BAT` with PRESSKEY (headless probe); registry presets imported in a hidden boot and checked in the hives (2026-11-28) |
 | `info` | Implemented |
 | `deps` | Implemented; checked on a real parent chain (RetroDECK windows3x: games over BOWEP.shell over the Win31 shell) |
 | `env` | Implemented |
@@ -519,16 +519,12 @@ waits on a game that needs it.
    close too. The earlier probes hung because their `WINDOWS.BAT` printed
    output (DOSBox Pure facts, below the table); `prepare os` now
    redirects it.
-6. `prepare os` follow-up: a black desktop needs the registry
-   (`HKCU\Control Panel\Colors`, `Background`; Windows 98 ignores
-   `WIN.INI [colors]`). Now unblocked: a session that applies a `.REG`
-   and shuts down closes by itself (item 5), so `prepare os` could boot
-   the new image once under Keep, headless, without risking Windows'
-   unclean-shutdown marker. Writing `USER.DAT`
-   directly would need `w9xreg` to rewrite a real registry, not just
-   encode test fixtures. (Done: `install.os` keeps a clean image for
-   `install`; `init` picks the boot model and image.) Other registry
-   presets would follow the same path.
+6. (Done 2026-11-28.) `prepare os` registry presets: the new image is
+   booted once, hidden, under Keep, with a `WINDOWS.BAT` running
+   `REGEDIT /S` (`prepare/registry.go`); a black desktop by default,
+   `--reg FILE` for more, every value checked in `USER.DAT`/`SYSTEM.DAT`
+   afterwards. On the test Win98 image: 7s, a marker key in both hives
+   imported, the result booted to Program Manager without Safe Mode.
 7. A 16-bit PRESSKEY for Windows 3.x launchers, only once a game needs
    one. Open Watcom v2 builds Win16 programs from Linux and publishes
    dated builds to pin (`2026-11-01-Build`'s `ow-snapshot.tar.xz`, 150

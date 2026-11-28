@@ -40,6 +40,14 @@ type Config struct {
 	Title     string            // window title
 	Frames    int               // stop after this many frames, unpaced unless Paced (tests); 0 runs until closed
 	Paced     bool              // with Frames: run in real time, as a window does
+	// Hidden runs without showing the window or opening audio: a session
+	// nobody watches (prepare os's registry boot), with Frames as its
+	// time limit.
+	Hidden bool
+	// Closed, if set, is set to whether the core asked to close
+	// (RETRO_ENVIRONMENT_SHUTDOWN): the session ended by itself, not at
+	// Frames or by the window being closed.
+	Closed *bool
 	// ScreenshotDir is where Ctrl+F5 saves screenshots; empty for
 	// Pictures/doszer in the home directory.
 	ScreenshotDir string
@@ -137,6 +145,7 @@ type host struct {
 
 	keyboard func(down bool, keycode, character uint32, mods uint16)
 	quit     bool
+	shutdown bool         // the core asked to close
 	pads     *gamepad.Set // controllers: port 1 the first connected
 
 	av       avInfo
@@ -278,8 +287,10 @@ func Run(cfg Config) error {
 	}
 	h.defaultCursor = sdl.GetDefaultCursor()
 	h.draw()
-	sdl.ShowWindow(window)
-	h.openAudio()
+	if !cfg.Hidden {
+		sdl.ShowWindow(window)
+		h.openAudio()
+	}
 	defer func() {
 		if h.audio != 0 {
 			sdl.CloseAudioDevice(h.audio)
@@ -335,6 +346,9 @@ func Run(cfg Config) error {
 			continue
 		}
 		next = h.pace(next)
+	}
+	if cfg.Closed != nil {
+		*cfg.Closed = h.shutdown
 	}
 	return nil
 }
@@ -554,7 +568,7 @@ func environment(cmd uint32, data unsafe.Pointer) uintptr {
 		fn := *(*uintptr)(data) // struct retro_keyboard_callback { callback }
 		purego.RegisterFunc(&h.keyboard, fn)
 	case envShutdown:
-		h.quit = true
+		h.quit, h.shutdown = true, true
 	case envGetLogInterface:
 		*(*uintptr)(data) = callbacks.log
 	case envGetVFSInterface:
