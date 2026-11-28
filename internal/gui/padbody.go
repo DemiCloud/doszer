@@ -136,7 +136,7 @@ func padArt(l *padLayout, w, h int, button float32) *image.NRGBA {
 		fill(img, color.NRGBA{30, 30, 34, 255}, func(r *vector.Rasterizer) {
 			// A thin bar the bumper button sits on, its lower edge under
 			// the body.
-			roundRect(r, x0, ly-button*0.62, x1-x0, button*1.5, button*0.5)
+			roundRect(r, x0, ly-button*0.62, x1-x0, button*2.4, button*0.5)
 		})
 	}
 	fill(img, color.NRGBA{86, 86, 94, 255}, func(r *vector.Rasterizer) { shape.path(r, fw, fh, 0) })
