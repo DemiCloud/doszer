@@ -1,0 +1,295 @@
+package gui
+
+import (
+	"fmt"
+	"net/url"
+	"path"
+	"strings"
+
+	"github.com/DemiCloud/doszer/internal/info"
+	"github.com/DemiCloud/doszer/internal/library"
+)
+
+// The Info dialog: what a game's archive holds (info.Read, the same
+// report as doszer info), with its icon, and links to its disc's Redump
+// page and a MobyGames search for its name. info.Read hashes the whole
+// archive, so it reads in the background; the dialog opens at once with
+// what the game list already knows.
+
+const infoRegion = "info"
+
+type infoView struct {
+	info   *infoDialog
+	infoCh chan infoResult
+}
+
+type infoDialog struct {
+	g       library.Game
+	rep     *info.Report
+	err     error
+	reading bool
+	scroll  int32
+	bodyH   int32 // the body's content height, last drawn
+}
+
+type infoResult struct {
+	path string
+	rep  *info.Report
+	err  error
+}
+
+// openInfo opens the Info dialog on g.
+func (a *app) openInfo(g *library.Game) {
+	a.info = &infoDialog{g: *g, reading: true}
+	p := g.Path
+	go func() {
+		r, err := info.Read(p)
+		a.infoCh <- infoResult{p, r, err}
+	}()
+}
+
+// infoRead takes a finished read, if it is for the dialog still open.
+func (a *app) infoRead(r infoResult) {
+	if a.info != nil && a.info.g.Path == r.path {
+		a.info.rep, a.info.err, a.info.reading = r.rep, r.err, false
+	}
+}
+
+func (a *app) infoKey(sc int32) {
+	if sc == scEscape || sc == scReturn || sc == scKPEnter {
+		a.info = nil
+	}
+}
+
+// mobyGamesURL is a MobyGames search for a game's name: archives record
+// no MobyGames ID, and its search finds a title by name.
+func mobyGamesURL(name string) string {
+	return "https://www.mobygames.com/search/?q=" + url.QueryEscape(name)
+}
+
+func (a *app) drawInfo() {
+	d := a.info
+	if d == nil {
+		return
+	}
+	a.layer = layerModal
+	defer func() { a.layer = layerPage }()
+	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 160})
+	a.onClick(0, 0, a.w, a.h, func(bool) {})
+	w, h := min(a.w-a.px(40), a.px(760)), min(a.h-a.px(40), a.px(620))
+	x, y := (a.w-w)/2, (a.h-h)/2
+	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
+	a.round(x, y, w, h, a.px(14), colPopup)
+	p := a.px(22)
+	g := &d.g
+
+	// Header: the icon, the name, how it boots, the links.
+	is := a.px(96)
+	a.drawIcon(g, x+p, y+p, is)
+	tx, tw := x+p+is+a.px(18), w-2*p-is-a.px(18)
+	ty := y + p
+	a.stext(infoRegion, sepLine, a.ellipsize(g.Name, tw, 18, true), tx, ty, 18, true, colText)
+	ty += a.lineHeight(18, true) + a.px(2)
+	a.stext(infoRegion, sepLine, a.ellipsize(g.Rel, tw, 13, false), tx, ty, 13, false, colMuted)
+	ty += a.lineHeight(13, false) + a.px(8)
+	bx := tx
+	label, c := kindLabel(g)
+	bx += a.badge(label, c, bx, ty) + a.px(6)
+	if osl, bad := a.needBadge(g); osl != "" {
+		nc := colMuted
+		if bad {
+			nc = colError
+		}
+		bx += a.badge(osl, nc, bx, ty) + a.px(6)
+	}
+	if g.Verified {
+		a.badge("Redump", colDOS, bx, ty)
+	} else if g.Disc != "" {
+		a.badge("Unverified", colFaint, bx, ty)
+	}
+	ty += a.lineHeight(12, false) + a.px(14)
+	if canOpen() {
+		lx := tx
+		link := func(label string, open func()) {
+			lw := a.textWidth(label, 13, false)
+			lc := colAccent
+			if a.hovered(lx, ty, lw, a.lineHeight(13, false)+a.px(4)) {
+				lc = colText
+			}
+			a.text(label, lx, ty, 13, false, lc)
+			a.fill(lx, ty+a.lineHeight(13, false)-a.px(1), lw, a.px(1), lc)
+			a.clipHit(lx, ty, lw, a.lineHeight(13, false)+a.px(4), func(bool) { open() })
+			lx += lw + a.px(18)
+		}
+		if g.Redump != "" {
+			rn, rl := g.Redump, g.RedumpLink
+			link("Redump", func() { a.openRedump(rn, rl) })
+		}
+		name := g.Name
+		link("MobyGames", func() { a.open(mobyGamesURL(name)) })
+	}
+
+	// Body: the report, scrolled.
+	top := y + p + is + a.px(16)
+	a.fill(x+p, top, w-2*p, a.px(1), colLine)
+	top += a.px(1)
+	bottom := y + h - p - a.px(48)
+	a.pushClip(x, top, w, bottom-top)
+	d.scroll = max(0, min(d.scroll, d.bodyH-(bottom-top)))
+	rp := a.newReporter(x+p, top+a.px(8)-d.scroll, w-2*p)
+	rp.region = infoRegion
+	a.infoBody(rp, d)
+	d.bodyH = rp.y + d.scroll - top + a.px(8)
+	a.popClip()
+	if d.bodyH > bottom-top {
+		a.fill(x+p, bottom, w-2*p, a.px(1), colLine)
+	}
+
+	// Footer: Close.
+	cw := a.buttonW("Close")
+	a.button("Close", x+(w-cw)/2, y+h-p-a.px(34), btnNormal, func() { a.info = nil })
+}
+
+// infoBody draws the report's sections.
+func (a *app) infoBody(rp *reporter, d *infoDialog) {
+	g := &d.g
+	switch {
+	case d.reading:
+		rp.line("Reading the archive…", colMuted)
+		return
+	case d.err != nil:
+		rp.line(d.err.Error(), colError)
+		return
+	}
+	r := d.rep
+	m := r.Manifest
+
+	rp.heading("Archive")
+	rp.row("Size", fmt.Sprintf("%s, %s", size(r.Size), plural(r.Files, "file")), colText)
+	if r.Deflated.Files+r.Stored.Files > 0 {
+		var parts []string
+		if r.Deflated.Files > 0 {
+			parts = append(parts, fmt.Sprintf("%d deflated (%s to %s)", r.Deflated.Files, size(r.Deflated.Size), size(r.Deflated.Compressed)))
+		}
+		if r.Stored.Files > 0 {
+			parts = append(parts, fmt.Sprintf("%d stored (%s)", r.Stored.Files, size(r.Stored.Size)))
+		}
+		rp.row("Compression", strings.Join(parts, ", "), colText)
+	}
+	rp.row("Modified", g.Modified.Local().Format("Jan 2, 2006 3:04 PM"), colText)
+	if m == nil {
+		rp.row("Manifest", "none embedded", colError)
+	}
+	rp.row("SHA-256", r.SHA256, colMuted)
+
+	rp.heading("Runs on")
+	label, _ := kindLabel(g)
+	rp.row("Boots", label, colText)
+	if len(r.Parents) > 0 {
+		var chain []string
+		for _, pa := range r.Parents {
+			s := pa.Name
+			if !pa.Found {
+				s += " (missing)"
+			}
+			chain = append(chain, s)
+		}
+		rp.row("Parents", strings.Join(chain, " → "), colText)
+	}
+	progs := plural(r.Programs, "program")
+	if r.Programs > 0 && r.Need.Game.Platform != 0 {
+		progs += ", for " + r.Need.String()
+	}
+	rp.row("Programs", progs, colText)
+	if m != nil && m.Boot.Exec != "" {
+		rp.row("Starts", m.Boot.Exec, colText)
+	}
+	var pad []string
+	if r.Padmap {
+		pad = append(pad, "PADMAP.DBP")
+	}
+	if r.DOSYML {
+		pad = append(pad, "DOS.YML")
+	}
+	if len(pad) > 0 {
+		ports := ""
+		if m != nil && len(m.Input.Pad) > 0 {
+			ports = ", " + plural(len(m.Input.Pad), "port")
+		}
+		rp.row("Gamepad", strings.Join(pad, ", ")+ports, colText)
+	}
+	if r.Icon != "" {
+		rp.row("Icon", r.Icon, colText)
+	}
+
+	if len(r.Discs) > 0 {
+		rp.heading("Discs")
+		for _, disc := range r.Discs {
+			tracks := plural(disc.Data, "data track")
+			if disc.Audio > 0 {
+				format := "Ogg"
+				if disc.WAV > 0 {
+					format = "WAV"
+				}
+				tracks += fmt.Sprintf(", %d audio (%s)", disc.Audio, format)
+			}
+			rp.gap(4)
+			rp.text(sepLine, path.Base(disc.Path), rp.x, rp.w, 13, true, colText)
+			rp.row("Tracks", tracks+", "+size(disc.Size), colText)
+			media := disc.Media
+			if media == nil {
+				rp.row("Media", "not identified by a [[source.media]] entry", colFaint)
+				continue
+			}
+			for _, t := range media.Tracks {
+				if t.Type != "audio" {
+					rp.row("SHA-1", t.SHA1, colMuted)
+					break
+				}
+			}
+			if media.RedumpName != "" {
+				rn, rl := media.RedumpName, media.Redump
+				a.infoLinkRow(rp, "Redump", rn, func() { a.openRedump(rn, rl) })
+			} else {
+				rp.row("Redump", "no match", colFaint)
+			}
+		}
+	}
+
+	rp.heading("Played")
+	last := "Never"
+	if !g.LastPlayed.IsZero() {
+		last = g.LastPlayed.Local().Format("Jan 2, 2006 3:04 PM")
+	}
+	rp.row("Last played", last, colText)
+	if g.PlayTime > 0 {
+		rp.row("Play time", duration(g.PlayTime), colText)
+	}
+
+	if m != nil && strings.TrimSpace(m.Notes) != "" {
+		rp.heading("Notes")
+		rp.line(strings.TrimSpace(m.Notes), colText)
+	}
+}
+
+// infoLinkRow is a row whose value opens something when clicked (a
+// link, underlined), or plain selectable text where nothing can be
+// opened.
+func (a *app) infoLinkRow(rp *reporter, label, value string, open func()) {
+	if !canOpen() {
+		rp.row(label, value, colDOS)
+		return
+	}
+	a.stext(rp.region, sepLine, label, rp.x, rp.y, 13, false, colMuted)
+	x := rp.x + rp.labelW()
+	v := a.ellipsize(value, rp.w-rp.labelW(), 13, false)
+	w := a.textWidth(v, 13, false)
+	c := colAccent
+	if a.hovered(x, rp.y, w, rp.lh) {
+		c = colText
+	}
+	a.text(v, x, rp.y, 13, false, c)
+	a.fill(x, rp.y+a.lineHeight(13, false)-a.px(1), w, a.px(1), c)
+	a.clipHit(x, rp.y, w, rp.lh, func(bool) { open() })
+	rp.y += rp.lh
+}

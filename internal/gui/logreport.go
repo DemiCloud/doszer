@@ -21,12 +21,13 @@ const reportRegion = "report"
 // reporter draws a report down a column, from y.
 type reporter struct {
 	a       *app
+	region  string // the selectable region its text is in
 	x, y, w int32
 	lh      int32 // a line of 13-pixel text, with its spacing
 }
 
 func (a *app) newReporter(x, y, w int32) *reporter {
-	return &reporter{a: a, x: x, y: y, w: w, lh: a.lineHeight(13, false) + a.px(6)}
+	return &reporter{a: a, region: reportRegion, x: x, y: y, w: w, lh: a.lineHeight(13, false) + a.px(6)}
 }
 
 // labelW is the width of a row's label column.
@@ -40,7 +41,7 @@ func (rp *reporter) text(sep, s string, x, w int32, size float64, bold bool, c r
 		if i > 0 {
 			sep = sepWrap
 		}
-		rp.a.stext(reportRegion, sep, l, x, rp.y, size, bold, c)
+		rp.a.stext(rp.region, sep, l, x, rp.y, size, bold, c)
 		rp.y += lh
 	}
 }
@@ -57,13 +58,13 @@ func (rp *reporter) title(s string) {
 // heading starts a section.
 func (rp *reporter) heading(s string) {
 	rp.y += rp.a.px(10)
-	rp.a.stext(reportRegion, sepLine, s, rp.x, rp.y, 15, true, colText)
+	rp.a.stext(rp.region, sepLine, s, rp.x, rp.y, 15, true, colText)
 	rp.y += rp.a.lineHeight(15, true) + rp.a.px(8)
 }
 
 // row draws a label and its value beside it, wrapped.
 func (rp *reporter) row(label, value string, c rgba) {
-	rp.a.stext(reportRegion, sepLine, label, rp.x, rp.y, 13, false, colMuted)
+	rp.a.stext(rp.region, sepLine, label, rp.x, rp.y, 13, false, colMuted)
 	rp.text(sepColumn, value, rp.x+rp.labelW(), rp.w-rp.labelW(), 13, false, c)
 }
 
@@ -78,8 +79,8 @@ func (rp *reporter) note(s string) {
 func (rp *reporter) pair(s, right string, c rgba) {
 	a := rp.a
 	rw := a.textWidth(right, 13, false)
-	a.stext(reportRegion, sepLine, a.ellipsize(s, rp.w-rw-a.px(16), 13, false), rp.x, rp.y, 13, false, c)
-	a.stext(reportRegion, sepColumn, right, rp.x+rp.w-rw, rp.y, 13, false, colMuted)
+	a.stext(rp.region, sepLine, a.ellipsize(s, rp.w-rw-a.px(16), 13, false), rp.x, rp.y, 13, false, c)
+	a.stext(rp.region, sepColumn, right, rp.x+rp.w-rw, rp.y, 13, false, colMuted)
 	rp.y += rp.lh
 }
 

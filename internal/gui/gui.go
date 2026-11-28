@@ -158,6 +158,7 @@ type app struct {
 	settings
 	logs
 	storage
+	infoView
 
 	running string // archive being played, or ""
 	runCh   chan runResult
@@ -234,6 +235,7 @@ func Run(o Options) error {
 	a.initSystems()
 	a.initLogs()
 	a.initStorage()
+	a.infoCh = make(chan infoResult, 1)
 	a.libView = pageGames
 	// The page shown last, else the Dashboard; screenshots start at Games.
 	if o.Screenshot == "" {
@@ -284,6 +286,8 @@ func Run(o Options) error {
 			a.logsRead(r)
 		case r := <-a.storeCh:
 			a.storageScanned(r)
+		case r := <-a.infoCh:
+			a.infoRead(r)
 		case ds := <-a.driveCh:
 			a.drivesRead(ds)
 		default:
@@ -298,10 +302,13 @@ func Run(o Options) error {
 		if a.dirty {
 			a.draw()
 		}
-		if a.o.Screenshot != "" && !a.scanning && !a.sysScanning && !a.logsReading && !a.storeScanning {
+		if a.o.Screenshot != "" && !a.scanning && !a.sysScanning && !a.logsReading && !a.storeScanning && (a.info == nil || !a.info.reading) {
 			if a.o.Setup != nil && !a.setupDone {
 				a.o.Setup(a)
 				a.setupDone = true
+				if a.info != nil && a.info.reading {
+					continue // the shot shows what the read found
+				}
 			}
 			if len(a.jobs) > 0 {
 				continue // the shot shows a command's whole output
@@ -485,6 +492,8 @@ func (a *app) event(e *sdl.Event) {
 	case sdl.EventMouseWheel:
 		if a.dialog != nil {
 			a.dialog.scroll = max(0, a.dialog.scroll+int(e.Wheel())*3)
+		} else if a.info != nil && a.popup == nil {
+			a.info.scroll = max(0, a.info.scroll-e.Wheel()*a.px(48))
 		} else if t := a.areaUnderMouse; t != nil && a.edit != nil {
 			t.top = max(0, min(len(t.lines)-1, t.top-int(e.Wheel())*3))
 			if t.row < t.top {
@@ -545,6 +554,10 @@ func (a *app) key(sc int32, mod uint16) {
 	}
 	if a.setup != nil {
 		a.setupKey(sc)
+		return
+	}
+	if a.info != nil {
+		a.infoKey(sc)
 		return
 	}
 	if a.padEd != nil && a.dialog == nil {
@@ -722,6 +735,7 @@ func (a *app) render() {
 	a.drawChild()
 	a.drawSetup()
 	a.drawAddGame()
+	a.drawInfo()
 	a.drawDialog()
 	a.drawPopup()
 }

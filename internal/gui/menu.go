@@ -23,14 +23,9 @@ func (a *app) gameMenu(g *library.Game) {
 		}
 	}
 	tools := []menuItem{
-		{label: "Info", fn: func() { a.runDoszer("Info: "+name, []string{"info", path}, nil) }},
 		{label: "Dependencies", fn: func() { a.showDeps(path, name) }},
 		{label: "Verify", fn: func() { a.runDoszer("Verify: "+name, []string{"verify", path}, nil) }},
 		{label: "Lint", fn: func() { a.lint(path, name) }},
-	}
-	if g.Redump != "" && canOpen() {
-		rn, rl := g.Redump, g.RedumpLink
-		tools = append(tools, menuItem{label: "Redump page", fn: func() { a.openRedump(rn, rl) }})
 	}
 	if r := runlog.Latest(a.runs, path); r != nil {
 		id := r.ID
@@ -54,6 +49,8 @@ func (a *app) gameMenu(g *library.Game) {
 	change := []menuItem{{label: "Parent", sub: a.parentItems(g)}, {label: "Boots", sub: a.bootItems(g)}}
 	items := []menuItem{
 		{label: "Play", fn: a.play},
+		{label: "Info", fn: func() { a.openInfo(g) }},
+		{label: "-"},
 		{label: "Edit…", fn: func() { a.openEditor(g) }},
 		{label: "Gamepad…", fn: func() { a.openPadEditor(g) }},
 		{label: "Saves…", fn: func() { a.showSaves(path) }},

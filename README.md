@@ -323,7 +323,7 @@ fetched from redump.info (Redump's home since it left redump.org) at
 most weekly and cached in the user cache directory; the snapshot built
 into doszer (`make dat`). Its discs carry their Redump IDs, so a match
 links straight to the disc's page (`https://redump.info/disc/<id>/`);
-the window opens it from a game's Tools > Redump page and from a log's
+the window opens it from a game's Info and from a log's
 disc and dump sections - an older manifest's redump.org link is
 followed to redump.info, by the disc's name if need be. `doszer redump`
 shows which is in use, `--update` fetches the current one, and given
@@ -1176,8 +1176,11 @@ Tools > Settings (Ctrl+,) is a dialog:
   the config file, keeping its comments; empty fields fall back to the
   defaults, shown greyed in them.
 
-A right click on a game opens its menu, submenus cascading: Play, Edit,
-Tools (Info, Dependencies, Verify, Lint, Build log - its newest run in
+A right click on a game opens its menu, submenus cascading: Play, Info
+(what `doszer info` reports, laid out: the icon, the archive, what it
+runs on, each disc with its SHA-1 and Redump match; links to the disc's
+Redump page and a MobyGames search for the game's name), Edit, Gamepad,
+Saves, Tools (Dependencies, Verify, Lint, Build log - its newest run in
 Logs, when one was recorded -, Repack, Export, Convert to parent, Advanced:
 edit WINDOWS.BAT or DOSZ.TOML as text), Change (Parent - the `.dosp`
 files beside it -, and Boots: DOS, each shell and each OS image, the
@@ -1187,7 +1190,7 @@ game's programs need a newer Windows than are greyed, as is DOS for a
 Windows-only game), Show in folder, Delete. A submenu with no room on the right opens on the left.
 A parent's menu also exports the games using it; a shell's or OS
 image's exports the games booting it, prepares it, or deletes it.
-Every action is the doszer command that does it, run in its own process
+Every action but Info is the doszer command that does it, run in its own process
 and shown in a dialog with its command line and live output - the
 command line can do anything the window does. Saving Edit or Gamepad is
 the exception: its repack runs in the background, the status bar showing

@@ -120,6 +120,11 @@ func TestScreenshot(t *testing.T) {
 				break
 			}
 		},
+		"info.png": func(a *App) { // the first game's Info
+			if len(a.view) > 0 {
+				a.openInfo(&a.list[a.view[0]])
+			}
+		},
 		"sources.png": func(a *App) { a.Show("sources") },
 		"saves.png":   func(a *App) { a.Show("saves") },
 		"savesopen.png": func(a *App) { // the first game with several saves, opened, its newest file selected
