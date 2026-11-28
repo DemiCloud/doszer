@@ -156,6 +156,15 @@ binding with no items; keyboard bindings without a label). It exits
   An archive with Ogg Vorbis audio has a different content hash when
   built with a different encoder.
 
+Both read the whole archive, so they are cached in the user cache
+directory (`doszer/info/`, a small file per archive state): an archive
+is hashed once, then `info`, `lint` and the window's Info read the
+hashes back. A cache entry is named by the archive's size, modification
+time and central directory (every entry's name, CRC-32, sizes, method,
+date and offset) and comment, so a repack or any other change misses it
+and the hashes are computed again; the window warms the cache for the
+archives its own commands write. Deleting the folder is safe.
+
 Then its name, boot model, parent chain (each parent looked for beside
 the archive that names it), the number of programs and the oldest
 system that runs them all (from their executable headers: DOS, then the

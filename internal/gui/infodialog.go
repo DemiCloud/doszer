@@ -3,6 +3,7 @@ package gui
 import (
 	"fmt"
 	"net/url"
+	"os"
 	"path"
 	"strings"
 
@@ -21,6 +22,44 @@ const infoRegion = "info"
 type infoView struct {
 	info   *infoDialog
 	infoCh chan infoResult
+	warmCh chan string // archives whose hashes to cache (warmInfo)
+}
+
+// initInfo starts the worker that reads archives the window's own
+// commands wrote, one at a time, so info.Read's hash cache has them
+// before anyone asks: Info and lint on a just-repacked archive open at
+// once instead of hashing it again.
+func (a *app) initInfo() {
+	a.infoCh = make(chan infoResult, 1)
+	a.warmCh = make(chan string, 64)
+	go func() {
+		for p := range a.warmCh {
+			info.Read(p)
+		}
+	}()
+}
+
+// archiveWriters are the doszer commands that write an archive named
+// among their arguments.
+var archiveWriters = map[string]bool{"build": true, "make": true, "repack": true, "child": true, "convert": true, "set": true}
+
+// warmInfo queues the archives a finished command wrote for the hash
+// cache: every .dosz or .dosp among its arguments that exists.
+func (a *app) warmInfo(args []string) {
+	if len(args) == 0 || !archiveWriters[args[0]] || a.warmCh == nil {
+		return
+	}
+	for _, arg := range args[1:] {
+		switch strings.ToLower(path.Ext(arg)) {
+		case ".dosz", ".dosp":
+			if fi, err := os.Stat(arg); err == nil && fi.Mode().IsRegular() {
+				select {
+				case a.warmCh <- arg:
+				default: // a long queue: the next Info reads it
+				}
+			}
+		}
+	}
 }
 
 type infoDialog struct {

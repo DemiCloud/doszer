@@ -281,6 +281,11 @@ func (a *app) jobDone(d *dialog) {
 		j.err = errors.New("stopped")
 	}
 	d.buttons = []dialogButton{a.copyAll(d), {label: "Close", style: btnAccent}}
+	if j.err == nil {
+		for _, s := range j.steps {
+			a.warmInfo(s.args)
+		}
+	}
 	if j.after != nil {
 		j.after(j.err)
 	}

@@ -87,13 +87,19 @@ func Read(p string) (*Report, error) {
 	}
 	r := &Report{Path: p, Size: fi.Size(), Comment: zr.Comment}
 	var progs []platform.Program
-	h := sha256.New()
-	if _, err := io.Copy(h, io.NewSectionReader(f, 0, fi.Size())); err != nil {
-		return nil, err
-	}
-	r.SHA256 = hex.EncodeToString(h.Sum(nil))
-	if r.Content, err = contentHash(zr.File); err != nil {
-		return nil, fmt.Errorf("%s: %w", p, err)
+	key := fingerprint(fi, zr)
+	if c, ok := loadHashes(key); ok {
+		r.SHA256, r.Content = c.SHA256, c.Content
+	} else {
+		h := sha256.New()
+		if _, err := io.Copy(h, io.NewSectionReader(f, 0, fi.Size())); err != nil {
+			return nil, err
+		}
+		r.SHA256 = hex.EncodeToString(h.Sum(nil))
+		if r.Content, err = contentHash(zr.File); err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		storeHashes(key, cachedHashes{r.SHA256, r.Content})
 	}
 
 	byName := map[string]*zip.File{}

@@ -235,7 +235,7 @@ func Run(o Options) error {
 	a.initSystems()
 	a.initLogs()
 	a.initStorage()
-	a.infoCh = make(chan infoResult, 1)
+	a.initInfo()
 	a.libView = pageGames
 	// The page shown last, else the Dashboard; screenshots start at Games.
 	if o.Screenshot == "" {

@@ -3,6 +3,7 @@ package gui
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -173,5 +174,37 @@ func TestEditForm(t *testing.T) {
 	e.toManifest()
 	if m.Boot.OS != "" || m.Boot.Exec != `C:\GAME.EXE` {
 		t.Errorf("boot %+v", m.Boot)
+	}
+}
+
+func TestWarmInfo(t *testing.T) {
+	dir := t.TempDir()
+	game := filepath.Join(dir, "Game.dosz")
+	base := filepath.Join(dir, "Base.dosp")
+	os.WriteFile(game, []byte("zip"), 0o644)
+	os.WriteFile(base, []byte("zip"), 0o644)
+	for _, tt := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"repack", game, game}, []string{game, game}},
+		{[]string{"repack", "--manifest", filepath.Join(dir, "m.toml"), game, filepath.Join(dir, "Gone.dosz")}, []string{game}},
+		{[]string{"set", "--parent", "Base.dosp", game}, []string{game}},
+		{[]string{"convert", "--to", "dosp", base}, []string{base}},
+		{[]string{"info", game}, nil},
+		{[]string{"verify", game}, nil},
+		{nil, nil},
+	} {
+		a := &app{}
+		a.warmCh = make(chan string, 8)
+		a.warmInfo(tt.args)
+		close(a.warmCh)
+		var got []string
+		for p := range a.warmCh {
+			got = append(got, p)
+		}
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("warmInfo(%q) queued %q, want %q", tt.args, got, tt.want)
+		}
 	}
 }

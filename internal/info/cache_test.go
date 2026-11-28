@@ -1,0 +1,76 @@
+package info
+
+import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// TestMain keeps the tests' hash cache out of the user's.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "doszer-info-cache-")
+	if err != nil {
+		panic(err)
+	}
+	cacheDir = func() (string, error) { return dir, nil }
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+func TestHashCache(t *testing.T) {
+	dir := t.TempDir()
+	defer func(f func() (string, error)) { cacheDir = f }(cacheDir)
+	cacheDir = func() (string, error) { return filepath.Join(dir, "cache"), nil }
+	p := filepath.Join(dir, "game.dosz")
+	write := func(content string, when time.Time) {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		w, _ := zw.Create("GAME.TXT")
+		w.Write([]byte(content))
+		zw.Close()
+		os.WriteFile(p, buf.Bytes(), 0o644)
+		os.Chtimes(p, when, when)
+	}
+	sum := func() string {
+		b, _ := os.ReadFile(p)
+		s := sha256.Sum256(b)
+		return hex.EncodeToString(s[:])
+	}
+	cached := func() int {
+		es, _ := os.ReadDir(filepath.Join(dir, "cache"))
+		return len(es)
+	}
+	when := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+
+	write("one", when)
+	r, err := Read(p)
+	if err != nil || r.SHA256 != sum() || cached() != 1 {
+		t.Fatalf("first read: %v, sha %s, %d cached", err, r.SHA256, cached())
+	}
+	// Read again: the cached hashes, not another pass (a planted value
+	// shows which).
+	es, _ := os.ReadDir(filepath.Join(dir, "cache"))
+	key := es[0].Name()[:len(es[0].Name())-len(".json")]
+	planted := cachedHashes{SHA256: hex.EncodeToString(make([]byte, 32)), Content: r.Content}
+	storeHashes(key, planted)
+	if r, _ := Read(p); r.SHA256 != planted.SHA256 {
+		t.Errorf("second read didn't use the cache: %s", r.SHA256)
+	}
+
+	// Repacked with other content, same time and size: a new entry.
+	write("two", when)
+	if r, _ := Read(p); r.SHA256 != sum() {
+		t.Errorf("changed archive read stale hashes: %s, want %s", r.SHA256, sum())
+	}
+	// The same bytes touched: read again, still right.
+	write("two", when.Add(time.Hour))
+	if r, _ := Read(p); r.SHA256 != sum() || cached() != 3 {
+		t.Errorf("touched archive: %s, %d cached", r.SHA256, cached())
+	}
+}
