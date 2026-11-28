@@ -524,7 +524,10 @@ waits on a game that needs it.
    `REGEDIT /S` (`prepare/registry.go`); a black desktop by default,
    `--reg FILE` for more, every value checked in `USER.DAT`/`SYSTEM.DAT`
    afterwards. On the test Win98 image: 7s, a marker key in both hives
-   imported, the result booted to Program Manager without Safe Mode.
+   imported, the result booted to Program Manager without Safe Mode. On
+   a fresh install (Background unset): black desktop, against Windows'
+   teal with `--no-reg`; the boot leaves only `C:\COMMAND.PIF`, which the
+   report lists.
 7. A 16-bit PRESSKEY for Windows 3.x launchers, only once a game needs
    one. Open Watcom v2 builds Win16 programs from Linux and publishes
    dated builds to pin (`2026-11-01-Build`'s `ow-snapshot.tar.xz`, 150

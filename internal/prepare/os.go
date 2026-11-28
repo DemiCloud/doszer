@@ -269,6 +269,12 @@ func OS(opts OSOptions) (*Report, error) {
 	defer img2.close()
 	clean(root2, func(string, string, string) {})
 	rep.Entries = entries(root2)
+	before := paths(root)
+	for _, p := range sortedKeys(paths(root2)) {
+		if !before[p] {
+			changed("added", strings.ReplaceAll(p, "/", `\`), "by the registry boot")
+		}
+	}
 	if err := checkRegistry(root2, values); err != nil {
 		return nil, err
 	}
@@ -584,4 +590,34 @@ func entries(root *fat.Node) int {
 		}
 	})
 	return n
+}
+
+// paths lists a tree's files and directories by long-name path,
+// slash-separated.
+func paths(root *fat.Node) map[string]bool {
+	out := map[string]bool{}
+	var rec func(n *fat.Node, prefix string)
+	rec = func(n *fat.Node, prefix string) {
+		for _, c := range n.Children {
+			if c.IsLabel() {
+				continue
+			}
+			p := prefix + c.Name()
+			out[p] = true
+			if c.IsDir() {
+				rec(c, p+"/")
+			}
+		}
+	}
+	rec(root, "")
+	return out
+}
+
+func sortedKeys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }

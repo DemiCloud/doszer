@@ -57,7 +57,10 @@ func rewrite(t *testing.T, p string, files map[string][]byte) {
 	}
 	when := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
 	for name, data := range files {
-		dir := lookup(root, filepath.ToSlash(filepath.Dir(name)))
+		dir := root
+		if d := filepath.ToSlash(filepath.Dir(name)); d != "." {
+			dir = lookup(root, d)
+		}
 		b := data
 		dir.Children = filter(dir.Children, func(c *fat.Node) bool { return !c.Is(filepath.Base(name)) })
 		n, err := fat.NewFile(dir, filepath.Base(name), int64(len(b)), when, func() (io.Reader, error) { return bytes.NewReader(b), nil })
@@ -112,7 +115,7 @@ func TestOSRegistry(t *testing.T) {
 				if tt.written == nil {
 					return errorString("Windows didn't shut down")
 				}
-				rewrite(t, img, map[string][]byte{"WINDOWS/USER.DAT": tt.written, "WINDOWS/WIN386.SWP": []byte("swap")})
+				rewrite(t, img, map[string][]byte{"WINDOWS/USER.DAT": tt.written, "WINDOWS/WIN386.SWP": []byte("swap"), "COMMAND.PIF": []byte("pif")})
 				return nil
 			}
 			rep, err := OS(OSOptions{Input: in, Output: out, Reg: []RegFile{{"black desktop", []byte(BlackDesktop)}}})
@@ -135,11 +138,12 @@ func TestOSRegistry(t *testing.T) {
 			if _, err := fs.Stat(f, "WINDOWS/WIN386.SWP"); err == nil {
 				t.Error("the session's swap file kept")
 			}
-			found := false
+			found, pif := false, false
 			for _, c := range rep.Changes {
 				found = found || c.Action == "imported" && c.Path == "black desktop" && strings.HasPrefix(c.Why, "4 registry values")
+				pif = pif || c.Action == "added" && c.Path == "COMMAND.PIF" && c.Why == "by the registry boot"
 			}
-			if !found {
+			if !found || !pif {
 				t.Errorf("changes = %v", rep.Changes)
 			}
 			left, _ := filepath.Glob(filepath.Join(dir, ".doszer-*"))
