@@ -54,9 +54,15 @@ func writeFile(t *testing.T, dir, name string, data []byte) {
 	if err := os.WriteFile(p, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// One date for every file (§8.2 keeps it), so two builds of one
+	// source match whenever they run.
+	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(p, mod, mod); err != nil {
+		t.Fatal(err)
+	}
 }
 
-func buildArchive(t *testing.T, out, manifest string, files map[string][]byte, built time.Time) {
+func buildArchive(t *testing.T, out, manifest string, files map[string][]byte) {
 	t.Helper()
 	src := t.TempDir()
 	writeFile(t, src, "DOSZ.TOML", []byte(manifest))
@@ -84,7 +90,7 @@ exec = 'C:\GAME.EXE'
 parent = "Base.dosz"
 `
 	a := filepath.Join(dir, "Child.dosz")
-	buildArchive(t, a, child, files, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	buildArchive(t, a, child, files)
 	r, err := Read(a)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +106,7 @@ parent = "Base.dosz"
 	}
 
 	// With the parent beside it, which has a parent of its own.
-	buildArchive(t, filepath.Join(dir, "Base.dosz"), "format = 1\nname = \"Base\"\n[boot]\nparent = \"Shared.dosz\"\n", map[string][]byte{"BASE.DAT": []byte("x")}, time.Now())
+	buildArchive(t, filepath.Join(dir, "Base.dosz"), "format = 1\nname = \"Base\"\n[boot]\nparent = \"Shared.dosz\"\n", map[string][]byte{"BASE.DAT": []byte("x")})
 	r, _ = Read(a)
 	if len(r.Parents) != 2 || !r.Parents[0].Found || r.Parents[1].Name != "Shared.dosz" || r.Parents[1].Found {
 		t.Errorf("parents %+v, want Base.dosz found, then Shared.dosz not", r.Parents)
@@ -109,13 +115,13 @@ parent = "Base.dosz"
 	// A rebuild is the same file; a notes edit changes the file but not
 	// its content hash (§9 leaves DOSZ.TOML out); a file edit changes both.
 	same := filepath.Join(t.TempDir(), "Child.dosz")
-	buildArchive(t, same, child, files, time.Time{})
+	buildArchive(t, same, child, files)
 	rSame, _ := Read(same)
 	if rSame.SHA256 != r.SHA256 {
 		t.Error("two builds of one source differ")
 	}
 	notes := filepath.Join(t.TempDir(), "Child.dosz")
-	buildArchive(t, notes, strings.Replace(child, "First line.", "First line, fixed.", 1), files, time.Time{})
+	buildArchive(t, notes, strings.Replace(child, "First line.", "First line, fixed.", 1), files)
 	rNotes, _ := Read(notes)
 	if rNotes.SHA256 == r.SHA256 || rNotes.Content != r.Content {
 		t.Errorf("notes edit: file hash changed %v (want true), content hash changed %v (want false)", rNotes.SHA256 != r.SHA256, rNotes.Content != r.Content)
@@ -125,7 +131,7 @@ parent = "Base.dosz"
 		edited[k] = v
 	}
 	other := filepath.Join(t.TempDir(), "Child.dosz")
-	buildArchive(t, other, child, edited, time.Time{})
+	buildArchive(t, other, child, edited)
 	rOther, _ := Read(other)
 	if rOther.Content == r.Content {
 		t.Error("a file edit left the content hash alone")
