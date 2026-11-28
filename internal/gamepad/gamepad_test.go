@@ -43,3 +43,13 @@ func TestTablesAgree(t *testing.T) {
 		}
 	}
 }
+
+func TestAnalog(t *testing.T) {
+	for _, c := range []struct{ in, want int16 }{
+		{-32768, -32767}, {-32767, -32767}, {0, 0}, {32767, 32767}, {-12000, -12000},
+	} {
+		if got := analog(c.in); got != c.want {
+			t.Errorf("analog(%d) = %d, want %d", c.in, got, c.want)
+		}
+	}
+}

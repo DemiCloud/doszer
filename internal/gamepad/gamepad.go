@@ -172,7 +172,7 @@ func (p *Pad) RetroAnalog(index, id uint32) int16 {
 		if id > 1 {
 			return 0
 		}
-		return sdl.GameControllerGetAxis(p.gc, int32(index*2+id))
+		return analog(sdl.GameControllerGetAxis(p.gc, int32(index*2+id)))
 	case 2:
 		switch id {
 		case 12:
@@ -182,6 +182,17 @@ func (p *Pad) RetroAnalog(index, id uint32) int16 {
 		}
 	}
 	return 0
+}
+
+// analog is an SDL axis value in libretro's range, -0x7fff to 0x7fff
+// (libretro.h, RETRO_DEVICE_ANALOG): SDL's -32768, a stick pushed all the
+// way up or left, read as released in DOSBox Pure - a value negated
+// there stays -32768 in 16 bits.
+func analog(v int16) int16 {
+	if v < -0x7fff {
+		return -0x7fff
+	}
+	return v
 }
 
 // Pressed reports whether [[input.pad]]'s control is held now: a button,
