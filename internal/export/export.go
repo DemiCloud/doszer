@@ -52,24 +52,37 @@ func Filter(archives, systems []string) []string {
 }
 
 // FindRetroDECK finds RetroDECK's folders: dir's roms/ and bios/ if dir
-// is given; else RetroDECK's settings (retrodeck.json); else the parent
-// of systemDir when it is a bios/ beside a roms/ (a synced copy of
-// RetroDECK's folder).
+// is given; else RetroDECK's settings (retrodeck.json: its root's, else
+// its roms and bios folders); else RetroDECK's default root, retrodeck/
+// in the home directory; else the parent of systemDir when it is a bios/
+// beside a roms/ (a synced copy of RetroDECK's folder).
 func FindRetroDECK(dir, systemDir string) (Target, error) {
 	isDir := func(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
+	root := func(dir, from string) (Target, bool) {
+		t := Target{ROMs: filepath.Join(dir, "roms"), BIOS: filepath.Join(dir, "bios"), From: from}
+		return t, dir != "" && isDir(t.ROMs) && isDir(t.BIOS)
+	}
 	if dir != "" {
-		t := Target{ROMs: filepath.Join(dir, "roms"), BIOS: filepath.Join(dir, "bios"), From: "--dir"}
-		if !isDir(t.ROMs) || !isDir(t.BIOS) {
-			return Target{}, fmt.Errorf("%s: not a RetroDECK folder (no roms and bios folders)", dir)
+		if t, ok := root(dir, "--dir"); ok {
+			return t, nil
 		}
+		return Target{}, fmt.Errorf("%s: not a RetroDECK folder (no roms and bios folders)", dir)
+	}
+	r := config.RetroDECK()
+	if t, ok := root(r.Home, config.FromRetroDECK); ok {
 		return t, nil
 	}
-	if r := config.RetroDECK(); r.ROMs != "" && r.BIOS != "" {
+	if r.ROMs != "" && r.BIOS != "" {
 		return Target{ROMs: r.ROMs, BIOS: r.BIOS, From: config.FromRetroDECK}, nil
 	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if t, ok := root(filepath.Join(home, "retrodeck"), "~/retrodeck"); ok {
+			return t, nil
+		}
+	}
 	if systemDir != "" && strings.EqualFold(filepath.Base(systemDir), "bios") {
-		if roms := filepath.Join(filepath.Dir(systemDir), "roms"); isDir(roms) {
-			return Target{ROMs: roms, BIOS: systemDir, From: "system directory"}, nil
+		if t, ok := root(filepath.Dir(systemDir), "system directory"); ok {
+			return t, nil
 		}
 	}
 	return Target{}, errors.New("no RetroDECK folder found: give one with --dir")

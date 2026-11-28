@@ -2,11 +2,14 @@ package export
 
 import (
 	"archive/zip"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/DemiCloud/doszer/internal/config"
 )
 
 func writeZip(t *testing.T, path string, files map[string]string) {
@@ -216,5 +219,56 @@ func TestZip(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(out, ".doszer-export-*")); len(left) > 0 {
 		t.Errorf("temporary files left: %q", left)
+	}
+}
+
+func TestFindRetroDECK(t *testing.T) {
+	mk := func(dirs ...string) {
+		for _, d := range dirs {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, c := range []struct {
+		name     string
+		settings string // retrodeck.json's rd_home_path, under home; "" for no settings
+		roots    []string
+		want     string // the root found, under home; "" for none
+	}{
+		{"default root", "", []string{"retrodeck"}, "retrodeck"},
+		{"settings' root", "Emulation/retrodeck", []string{"retrodeck", "Emulation/retrodeck"}, "Emulation/retrodeck"},
+		{"settings' root missing", "gone", []string{"retrodeck"}, "retrodeck"},
+		{"none", "", nil, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			for _, r := range c.roots {
+				mk(filepath.Join(home, r, "roms"), filepath.Join(home, r, "bios"))
+			}
+			if c.settings != "" {
+				cfg := filepath.Join(home, config.RetroDECKConfig)
+				mk(filepath.Dir(cfg))
+				data := fmt.Sprintf(`{"paths":{"rd_home_path":%q}}`, filepath.Join(home, c.settings))
+				if err := os.WriteFile(cfg, []byte(data), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := FindRetroDECK("", "")
+			if c.want == "" {
+				if err == nil {
+					t.Fatalf("found %s, want none", got.ROMs)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := filepath.Join(home, c.want, "roms"); got.ROMs != want {
+				t.Errorf("ROMs = %s, want %s", got.ROMs, want)
+			}
+		})
 	}
 }

@@ -1361,9 +1361,11 @@ copies archives into RetroDECK's folders, or a ZIP, with what they need:
 - the shell or OS image it boots from the system directory into `bios/`,
   at the path its `AUTOBOOT.DBP` names.
 
-The folders are RetroDECK's (`retrodeck.json`), else the system
-directory's when it is a `bios` folder beside a `roms` folder (a synced
-copy), else `--dir`: a folder holding `roms` and `bios`. A file already
+The folders are `--dir`'s (a folder holding `roms` and `bios`), else
+RetroDECK's (`retrodeck.json`: its root, else its `roms` and `bios`
+folders), else RetroDECK's default root (`~/retrodeck`), else the
+system directory's when it is a `bios` folder beside a `roms` folder (a
+synced copy). A file already
 there with the same size and time is left alone; one that differs is
 kept unless `--overwrite`. A shell or OS image is only ever copied when
 missing, never replaced: the frontend's copy may have changed by being

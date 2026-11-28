@@ -110,9 +110,10 @@ func existingDir(d string) string {
 // directory.
 var RetroDECKConfig = filepath.Join(".var", "app", "net.retrodeck.retrodeck", "config", "retrodeck", "retrodeck.json")
 
-// RetroDECKDirs are the folders RetroDECK's settings name (paths.bios_path,
-// roms_path and saves_path), each "" if unset or not an existing folder.
-type RetroDECKDirs struct{ BIOS, ROMs, Saves string }
+// RetroDECKDirs are the folders RetroDECK's settings name (paths.rd_home_path,
+// bios_path, roms_path and saves_path), each "" if unset or not an
+// existing folder.
+type RetroDECKDirs struct{ Home, BIOS, ROMs, Saves string }
 
 // RetroDECK reads RetroDECK's folders from its settings, or returns none
 // if RetroDECK isn't installed. Read-only: doszer reads no other
@@ -129,6 +130,7 @@ func RetroDECK() RetroDECKDirs {
 	}
 	var cfg struct {
 		Paths struct {
+			Home  string `json:"rd_home_path"`
 			BIOS  string `json:"bios_path"`
 			ROMs  string `json:"roms_path"`
 			Saves string `json:"saves_path"`
@@ -146,7 +148,7 @@ func RetroDECK() RetroDECKDirs {
 		}
 		return p
 	}
-	return RetroDECKDirs{BIOS: isDir(cfg.Paths.BIOS), ROMs: isDir(cfg.Paths.ROMs), Saves: isDir(cfg.Paths.Saves)}
+	return RetroDECKDirs{Home: isDir(cfg.Paths.Home), BIOS: isDir(cfg.Paths.BIOS), ROMs: isDir(cfg.Paths.ROMs), Saves: isDir(cfg.Paths.Saves)}
 }
 
 // SystemDirOf returns the system directory: flag (--system-dir) if given,

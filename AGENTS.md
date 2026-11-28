@@ -113,7 +113,8 @@ README.md            doszer usage, configuration, install workflow
   frontend meant writing its configuration and option files and guessing
   at its directories. doszer reads no frontend's configuration, with one
   exception: RetroDECK's `retrodeck.json` (`paths.bios_path`, `roms_path`,
-  `saves_path`), read-only, as the last fallback for the system directory
+  `saves_path`; `rd_home_path` for `export`'s default root, else
+  `~/retrodeck`), read-only, as the last fallback for the system directory
   (after `paths.system`, `./system` and `system/` beside the executable),
   for the ROM directory (after `paths.roms`, `./roms`, `roms/` beside it) and
   for `run`'s save directory (after `paths.saves`, `./saves` and `saves/`
