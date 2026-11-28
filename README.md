@@ -1473,11 +1473,16 @@ doszer prepare os "Windows 98.vhd" "Windows 98 (games).vhd"
 ```
 
 As with a shell, the output is a new image built for running games, not
-a copy of the original: keep the original, and install games with it,
-since a prepared image has no Explorer desktop for installers. Map the
-prepared image to the original in `install.os` (Configuration), and
-`install` boots the original for any game whose `boot.os` names the
-prepared one. The input is a VHD (fixed or dynamic) or a raw `.img` and is
+a copy of the original: keep the original. `install` can use the
+prepared image (a fixed VHD, so its session's "Save Difference Per
+Content" is safe): with no `D:\WINDOWS.BAT` in the source it starts
+Program Manager, where File > Run, or Windows Explorer in the Tools
+group, starts the installer, and an installer that adds its icons through
+Program Manager finds it running. A source that already has a
+`WINDOWS.BAT` runs it and shuts down instead; for an installer that needs
+Explorer as the shell, map the prepared image to the original in
+`install.os` (Configuration), and `install` boots the original for any
+game whose `boot.os` names the prepared one. The input is a VHD (fixed or dynamic) or a raw `.img` and is
 only read; the output is a fixed VHD (a raw image for raw input) of the
 same size, whatever the input's type, and never the input itself. It must
 be named `.vhd`, `.img` or `.ima`, the extensions DOSBox Pure lists (it
