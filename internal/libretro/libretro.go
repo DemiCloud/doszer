@@ -41,9 +41,13 @@ type Config struct {
 	Frames    int               // stop after this many frames, unpaced unless Paced (tests); 0 runs until closed
 	Paced     bool              // with Frames: run in real time, as a window does
 	// Hidden runs without showing the window or opening audio: a session
-	// nobody watches (prepare os's registry boot), with Frames as its
-	// time limit.
+	// nobody watches (prepare os's registry boot).
 	Hidden bool
+	// Timeout, if set, stops the session after this long in real time.
+	// With Frames unpaced it is the limit that holds however fast the
+	// host is: DOSBox Pure emulates on its own thread, so a frame waiting
+	// on a slow disk passes with little emulated.
+	Timeout time.Duration
 	// Closed, if set, is set to whether the core asked to close
 	// (RETRO_ENVIRONMENT_SHUTDOWN): the session ended by itself, not at
 	// Frames or by the window being closed.
@@ -298,7 +302,11 @@ func Run(cfg Config) error {
 	}()
 
 	next := time.Now()
+	start := next
 	for frame := 1; !h.quit; frame++ {
+		if cfg.Timeout > 0 && time.Since(start) > cfg.Timeout {
+			break
+		}
 		h.frame = frame
 		var e sdl.Event
 		for sdl.PollEvent(&e) != 0 {

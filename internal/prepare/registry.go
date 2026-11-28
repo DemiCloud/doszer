@@ -2,11 +2,12 @@ package prepare
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/DemiCloud/doszer/internal/build"
 	"github.com/DemiCloud/doszer/internal/builtin"
@@ -87,10 +88,13 @@ func (v regValue) String() string {
 	return v.root + `\` + v.key + ` ` + name
 }
 
-// regTimeLimit is how long the registry boot may take, in frames of
-// emulated time (60 a second), run as fast as the host allows: Windows
-// 98 booted, imported and shut down in well under a minute of it.
-const regTimeLimit = 60 * 60 * 5
+// regTimeLimit is how long the registry boot may take, in real time. It
+// runs as fast as the host allows: Windows 98 booted, imported and shut
+// down in 3 seconds from a local disk, under a minute through WSL's
+// slower access to a Windows drive. A frame count is no limit: DOSBox
+// Pure emulates on its own thread, so frames waiting on a slow disk
+// pass with little emulated (a 5-minute frame budget ran out there).
+const regTimeLimit = 10 * time.Minute
 
 // regSessionOptions are the core options of the registry boot: C: writes
 // go into the image ("Keep", the bootos_ramdisk default, which opens it
@@ -174,7 +178,8 @@ func regBoot(img string, regs []RegFile) error {
 		SaveDir:   saves,
 		Options:   regSessionOptions,
 		Title:     "doszer (preparing " + stem + ")",
-		Frames:    regTimeLimit,
+		Frames:    math.MaxInt32, // unpaced; Timeout limits it
+		Timeout:   regTimeLimit,
 		Hidden:    true,
 		Closed:    &closed,
 	})
@@ -182,7 +187,7 @@ func regBoot(img string, regs []RegFile) error {
 		return err
 	}
 	if !closed {
-		return errors.New("Windows didn't shut down after importing the registry settings (--no-reg skips them)")
+		return fmt.Errorf("Windows didn't shut down within %v of importing the registry settings (--no-reg skips them)", regTimeLimit)
 	}
 	return nil
 }
