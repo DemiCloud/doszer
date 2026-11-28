@@ -14,6 +14,7 @@ package libretro
 import (
 	"errors"
 	"fmt"
+	"os"
 	"math"
 	"path/filepath"
 	"runtime"
@@ -597,8 +598,10 @@ func environment(cmd uint32, data unsafe.Pointer) uintptr {
 		h.setDiskControl(data, false)
 	case envSetDiskControlExt:
 		h.setDiskControl(data, true)
+	case envSetMessageExt:
+		h.message(data)
 	case envSetSupportNoGame, envSetSupportAchievements, envSetInputDescriptors, envSetControllerInfo,
-		envSetMemoryMaps, envSetMessageExt:
+		envSetMemoryMaps:
 		// Accepted, nothing to do.
 	case envSetHWRender:
 		return 0 // software rendering only
@@ -908,4 +911,24 @@ func goString(p *byte) string {
 		n++
 	}
 	return string(unsafe.Slice(p, n))
+}
+
+// message prints a core notification (RETRO_ENVIRONMENT_SET_MESSAGE_EXT)
+// of warning or error level to standard error, where a doszer command's
+// transcript keeps it: DOSBox Pure reports "Error in DOS.YML" or
+// "Corrupt gamepad mapping data" this way (dosbox_pure_libretro.cpp,
+// emuthread_notify), and only logs it when a frontend refuses it.
+// struct retro_message_ext { const char *msg; unsigned duration, priority;
+// enum retro_log_level level; ... }.
+func (h *host) message(data unsafe.Pointer) {
+	type messageExt struct {
+		msg                *byte
+		duration, priority uint32
+		level              int32
+	}
+	m := (*messageExt)(data)
+	if m.msg == nil || m.level < logWarn {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "DOSBox Pure: %s\n", goString(m.msg))
 }
