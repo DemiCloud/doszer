@@ -41,6 +41,7 @@ type storage struct {
 
 func (a *app) initStorage() {
 	a.storeCh = make(chan storeResult, 1)
+	a.driveCh = make(chan []drive, 4)
 	a.saveOpen = map[string]bool{}
 }
 

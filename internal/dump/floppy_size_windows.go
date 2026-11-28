@@ -12,6 +12,16 @@ import (
 // volume's size, which a volume handle's file size doesn't give.
 const ioctlDiskGetLengthInfo = 0x7405C
 
+var setErrorMode = syscall.NewLazyDLL("kernel32.dll").NewProc("SetErrorMode")
+
+// quietDrive stops Windows asking to insert a disk while an empty or
+// unreadable drive is read (SEM_FAILCRITICALERRORS): the read fails
+// instead, with an error doszer reports. It returns the undo.
+func quietDrive() func() {
+	old, _, _ := setErrorMode.Call(0x0001)
+	return func() { setErrorMode.Call(old) }
+}
+
 // deviceSize is a volume's size (a drive letter's \\.\A:), or a file's.
 func deviceSize(f *os.File) (int64, error) {
 	var out [8]byte

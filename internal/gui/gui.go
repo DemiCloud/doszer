@@ -114,6 +114,7 @@ type app struct {
 	popup     *popup
 	setup     *setupDialog
 	add       *addGame
+	driveCh   chan []drive // Import's drives with their media (driveMedia)
 	edit      *editDialog
 	padEd     *padEditor
 	padArtTex *texture // the gamepad editor's controller art, for padArtKey
@@ -275,6 +276,8 @@ func Run(o Options) error {
 			a.logsRead(r)
 		case r := <-a.storeCh:
 			a.storageScanned(r)
+		case ds := <-a.driveCh:
+			a.drivesRead(ds)
 		default:
 		}
 		a.pollJobs()

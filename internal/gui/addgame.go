@@ -24,21 +24,22 @@ import (
 // would type - doszer dump (or dump --from), init and build - run one
 // after the other in a dialog.
 type addGame struct {
-	page     int // 0: source, 1: options, 2: start program, 3: folder
-	drives   []drive
-	useFiles bool
-	drive    int
-	discs    int
-	files    []*field
-	name     field
-	boot     int // index into bootChoices
-	audio    int // 0 Ogg Vorbis, 1 WAV
-	dest     int // index into dests
-	dests    []string
-	keep     bool
-	named    bool // the name was typed, not suggested
-	install  bool // run its setup in DOSBox Pure, then choose the program it starts
-	flatten  bool // collapse single-folder chains (C:\VENDOR\GAME to C:\GAME): build --flatten
+	page        int // 0: source, 1: options, 2: start program, 3: folder
+	drives      []drive
+	drivePicked bool // a drive was clicked: the labels arriving don't change it
+	useFiles    bool
+	drive       int
+	discs       int
+	files       []*field
+	name        field
+	boot        int // index into bootChoices
+	audio       int // 0 Ogg Vorbis, 1 WAV
+	dest        int // index into dests
+	dests       []string
+	keep        bool
+	named       bool // the name was typed, not suggested
+	install     bool // run its setup in DOSBox Pure, then choose the program it starts
+	flatten     bool // collapse single-folder chains (C:\VENDOR\GAME to C:\GAME): build --flatten
 
 	// Build a folder: game files already on disk, built where they are.
 	useFolder   bool
@@ -85,17 +86,15 @@ func (a *app) openAddGame() {
 		a.alert("No ROM folder", "Choose where games go first: Tools, Settings, Games (ROMs).")
 		return
 	}
-	g := &addGame{drives: opticalDrives(), discs: 1, keep: true, install: true, flatten: true}
+	g := &addGame{drives: dumpDrives(), discs: 1, keep: true, install: true, flatten: true}
 	if !haveFFmpeg() {
 		g.audio = 1 // WAV: Ogg Vorbis is encoded by ffmpeg
 	}
 	g.useFiles = len(g.drives) == 0
-	for i, d := range g.drives {
-		if d.disc {
-			g.drive = i
-			break
-		}
-	}
+	g.pickDrive()
+	// The CDs' labels, read in the background: a drive spinning up
+	// doesn't hold up the window.
+	go func(ds []drive) { a.driveCh <- driveMedia(ds) }(g.drives)
 	g.files = []*field{{placeholder: "A disc image, a floppy image or a game's archive"}}
 	g.name.placeholder = "The game's name"
 	g.name.onChange = func() { g.named = true }
@@ -132,6 +131,37 @@ func (a *app) openBuildFolder() {
 func holdsArchives(dir string) bool {
 	m, _ := filepath.Glob(filepath.Join(dir, "*.dosz"))
 	return len(m) > 0
+}
+
+// pickDrive selects the first drive holding a disc, unless one was
+// chosen.
+func (g *addGame) pickDrive() {
+	if g.drivePicked {
+		return
+	}
+	for i, d := range g.drives {
+		if d.disc {
+			g.drive = i
+			return
+		}
+	}
+}
+
+// drivesRead takes the drives with their media (driveMedia) for an open
+// Import, if it still lists the same drives.
+func (a *app) drivesRead(ds []drive) {
+	g := a.add
+	if g == nil || len(g.drives) != len(ds) {
+		return
+	}
+	for i := range ds {
+		if ds[i].path != g.drives[i].path {
+			return
+		}
+	}
+	g.drives = ds
+	g.pickDrive()
+	a.dirty = true
 }
 
 // suggestName is a name from a disc image's file name or a disc's label,
@@ -586,7 +616,7 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 		}
 		idx := i
 		y = a.option(x, y, w, !g.useFiles && g.drive == i, d.path, detail, func() {
-			g.useFiles, g.drive = false, idx
+			g.useFiles, g.drive, g.drivePicked = false, idx, true
 		})
 	}
 	if len(g.drives) > 0 {

@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"unicode/utf16"
@@ -108,14 +109,13 @@ var (
 	getSaveFileName       = syscall.NewLazyDLL("comdlg32.dll").NewProc("GetSaveFileNameW")
 )
 
-// opticalDrives lists the CD drives (GetDriveType's DRIVE_CDROM), each
-// with its disc's label, or no disc.
-func opticalDrives() []drive {
+// dumpDrives are the CD and floppy drives, without touching their media
+// (GetDriveType reads no disk): a floppy drive's disk is read only once
+// a dump starts, a CD's label afterwards (driveMedia), so a bad disk
+// never holds up the window.
+func dumpDrives() []drive {
 	var buf [512]uint16
 	n, _, _ := getLogicalDriveString.Call(uintptr(len(buf)), uintptr(unsafe.Pointer(&buf[0])))
-	// No "insert a disk" box for an empty drive.
-	old, _, _ := setErrorMode.Call(0x0001) // SEM_FAILCRITICALERRORS
-	defer setErrorMode.Call(old)
 	var out []drive
 	// The roots are NUL-separated ("C:\\\x00D:\\\x00..."): UTF16ToString would
 	// stop at the first.
@@ -131,12 +131,28 @@ func opticalDrives() []drive {
 		if t != 5 && !floppy {
 			continue
 		}
-		var label [261]uint16
-		d := drive{path: strings.TrimSuffix(root, `\`), floppy: floppy}
-		if r, _, _ := getVolumeInformation.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&label[0])), uintptr(len(label)), 0, 0, 0, 0, 0); r != 0 {
-			d.disc, d.label = true, syscall.UTF16ToString(label[:])
+		out = append(out, drive{path: strings.TrimSuffix(root, `\`), floppy: floppy})
+	}
+	return out
+}
+
+// driveMedia fills in the CD drives' discs and labels, which can take a
+// while (a drive spinning up): for a background goroutine. Floppy
+// drives are left alone.
+func driveMedia(ds []drive) []drive {
+	// No "insert a disk" box for an empty drive.
+	old, _, _ := setErrorMode.Call(0x0001) // SEM_FAILCRITICALERRORS
+	defer setErrorMode.Call(old)
+	out := slices.Clone(ds)
+	for i, d := range out {
+		if d.floppy {
+			continue
 		}
-		out = append(out, d)
+		p, _ := syscall.UTF16PtrFromString(d.path + `\`)
+		var label [261]uint16
+		if r, _, _ := getVolumeInformation.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&label[0])), uintptr(len(label)), 0, 0, 0, 0, 0); r != 0 {
+			out[i].disc, out[i].label = true, syscall.UTF16ToString(label[:])
+		}
 	}
 	return out
 }

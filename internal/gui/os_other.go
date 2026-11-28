@@ -58,10 +58,11 @@ func pickFolder(title, start string) (string, bool) {
 	return p, p != ""
 }
 
-// opticalDrives lists the CD drives: the SCSI generic devices of type 5
-// (CD-ROM), as redumper takes them (/dev/sgN), each named by its model.
+// dumpDrives lists the CD drives - the SCSI generic devices of type 5
+// (CD-ROM), as redumper takes them (/dev/sgN), each named by its model -
+// and the floppy drives.
 // Whether a disc is in isn't known without opening the drive.
-func opticalDrives() []drive {
+func dumpDrives() []drive {
 	var out []drive
 	matches, _ := filepath.Glob("/sys/class/scsi_generic/sg*/device/type")
 	for _, m := range matches {
@@ -102,6 +103,10 @@ func opticalDrives() []drive {
 	}
 	return out
 }
+
+// driveMedia has nothing to add: dumpDrives reads only sysfs, never a
+// disk.
+func driveMedia(ds []drive) []drive { return ds }
 
 // pickFile asks for a file of a kind (fileDisc, fileArchive) with zenity
 // or kdialog.

@@ -62,6 +62,7 @@ func Floppy(drive, dir string) (*FloppyResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer quietDrive()()
 	f, err := os.Open(dev)
 	if err != nil {
 		if errors.Is(err, os.ErrPermission) {
