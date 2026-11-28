@@ -20,10 +20,27 @@ func hideConsole(cmd *exec.Cmd) {
 
 func canOpen() bool { return true }
 
-// open shows a folder in Explorer, or opens a file with its program.
+// shellExecute opens a file, folder or URL with its handler.
+var shellExecute = shell32.NewProc("ShellExecuteW")
+
+// open shows a folder in Explorer, opens a file with its program, or a
+// URL in the browser, as the shell does (ShellExecuteW "open").
+// explorer.exe given a URL with a query (MobyGames' ?q=) opened the
+// Documents folder instead.
 func (a *app) open(path string) {
-	if err := exec.Command("explorer.exe", path).Start(); err != nil {
+	verb, _ := syscall.UTF16PtrFromString("open")
+	target, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
 		a.say(err.Error(), true)
+		return
+	}
+	// ShellExecute wants COM on the calling thread (apartment threaded,
+	// no OLE1 DDE); a second call is harmless.
+	coInitializeEx.Call(0, 0x2|0x4)
+	const swShowNormal = 1
+	// Above 32 is success (ShellExecute's documented return).
+	if r, _, err := shellExecute.Call(0, uintptr(unsafe.Pointer(verb)), uintptr(unsafe.Pointer(target)), 0, 0, swShowNormal); r <= 32 {
+		a.say("Can't open "+path+": "+err.Error(), true)
 	}
 }
 

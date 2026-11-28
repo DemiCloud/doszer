@@ -41,7 +41,7 @@ func (rp *reporter) text(sep, s string, x, w int32, size float64, bold bool, c r
 		if i > 0 {
 			sep = sepWrap
 		}
-		rp.a.stext(rp.region, sep, l, x, rp.y, size, bold, c)
+		rp.a.stextW(rp.region, sep, l, x, rp.y, rp.x+rp.w-x, size, bold, c)
 		rp.y += lh
 	}
 }

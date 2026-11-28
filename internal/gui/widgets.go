@@ -552,10 +552,16 @@ func (a *app) selAdd(id, s, sep string) int {
 // stext draws s like text and makes it selectable, as the next line of
 // region id after sep.
 func (a *app) stext(id, sep, s string, x, y int32, size float64, bold bool, c rgba) int32 {
+	return a.stextW(id, sep, s, x, y, 0, size, bold, c)
+}
+
+// stextW is stext whose selection starts anywhere in hitW from x (a
+// column's width), not only on the text; 0 for the text's own width.
+func (a *app) stextW(id, sep, s string, x, y, hitW int32, size float64, bold bool, c rgba) int32 {
 	idx := a.selAdd(id, s, sep)
 	k := faceKey{px: int(a.px(size)), bold: bold}
-	w := a.textWidth(s, size, bold)
-	a.selTextLine(id, idx, x, y, w+a.px(6), a.lineHeight(size, bold)+a.px(4), s, x, k)
+	w := a.textWidth(s, size, bold) + a.px(6)
+	a.selTextLine(id, idx, x, y, max(w, hitW), a.lineHeight(size, bold)+a.px(4), s, x, k)
 	return a.text(s, x, y, size, bold, c)
 }
 
@@ -615,7 +621,19 @@ func (a *app) selLine(id string, idx int, x, y, w, h int32) {
 // s (the line, or its ellipsized start) from tx in face k, and draws the
 // selected characters' background.
 func (a *app) selTextLine(id string, idx int, x, y, w, h int32, s string, tx int32, k faceKey) {
-	a.selHits = append(a.selHits, selHit{id, idx, x, y, w, h, a.layer, s, tx, k})
+	// Only where it can be seen: a line scrolled out of a clipped area
+	// (under a dialog's header) mustn't take a click meant for what is
+	// drawn there.
+	hx, hy, hw, hh := x, y, w, h
+	if n := len(a.clips); n > 0 {
+		c := a.clips[n-1]
+		x0, y0 := max(hx, c.X), max(hy, c.Y)
+		x1, y1 := min(hx+hw, c.X+c.W), min(hy+hh, c.Y+c.H)
+		hx, hy, hw, hh = x0, y0, max(0, x1-x0), max(0, y1-y0)
+	}
+	if hw > 0 && hh > 0 {
+		a.selHits = append(a.selHits, selHit{id, idx, hx, hy, hw, hh, a.layer, s, tx, k})
+	}
 	t := a.tsel
 	if !t.active || t.region != id {
 		return
