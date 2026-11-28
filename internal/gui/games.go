@@ -412,11 +412,9 @@ func (a *app) drawGames() {
 		if a.gameMulti.count() > 1 {
 			sel = a.gameMulti.has(g.Path)
 		}
-		if a.grid {
-			a.drawTile(g, x, y, w, h, sel, hover)
-		} else {
-			a.drawRow(g, x, y, w, h, sel, hover)
-		}
+		// The row's click goes in first: a click is the last registered
+		// rectangle's under the mouse, so the disc hash drawn on the row
+		// (which copies it) stays clickable.
 		a.dragItem(&a.gameMulti, a.gameOrder, g.Path, x, y, w, h, nil)
 		a.clipHit(x, y, w, h, func(double bool) {
 			plain := a.gameMulti.click(a.gameOrder(), g.Path, a.curGame(), a.rightClicking)
@@ -432,6 +430,11 @@ func (a *app) drawGames() {
 				a.play()
 			}
 		})
+		if a.grid {
+			a.drawTile(g, x, y, w, h, sel, hover)
+		} else {
+			a.drawRow(g, x, y, w, h, sel, hover)
+		}
 	}
 }
 
@@ -505,7 +508,10 @@ func (a *app) drawRow(g *library.Game, x, y, w, h int32, sel, hover bool) {
 		a.round(mx, my, iw, ih, a.px(5), bg)
 		a.monoText(id, mx+a.px(8), my+a.px(3), colText)
 		full := g.Disc
-		a.clipHit(mx, my, iw, ih, func(bool) { a.copyText(full) })
+		a.clipHit(mx, my, iw, ih, func(bool) {
+			a.copyText(full)
+			a.say("Copied the disc's SHA-1: "+full, false)
+		})
 		if g.Verified {
 			a.text("Redump", mx+iw+a.px(8), my+a.px(3), 12, false, colDOS)
 		} else {

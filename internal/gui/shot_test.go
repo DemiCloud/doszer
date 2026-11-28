@@ -104,6 +104,22 @@ func TestScreenshot(t *testing.T) {
 			a.mx = a.px(8) + a.textWidth(m[0].title, 13, false) + a.px(20) + a.px(10)
 			a.my = a.menuH() / 2
 		},
+		"hashcopy.png": func(a *App) { // a click on the first game's disc hash: copied, the status bar says so
+			a.render()
+			for i := range a.view {
+				if a.list[a.view[i]].Disc == "" {
+					continue
+				}
+				x, y, w, _ := a.itemRect(i)
+				_, ay, _, _ := a.area()
+				y += ay - a.scroll[pageGames]
+				// Where drawRow puts the hash chip.
+				a.mx = x + w - a.px(360) - a.px(12) + a.px(16) + a.px(10)
+				a.my = y + a.px(14) + a.lineHeight(12, false) + a.px(12) + a.px(5)
+				a.click(false)
+				break
+			}
+		},
 		"sources.png": func(a *App) { a.Show("sources") },
 		"saves.png":   func(a *App) { a.Show("saves") },
 		"savesopen.png": func(a *App) { // the first game with several saves, opened, its newest file selected
