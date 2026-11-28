@@ -5,10 +5,15 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"hash/crc32"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/DemiCloud/doszer/internal/puredos"
 )
 
 // TestMain keeps the tests' hash cache out of the user's.
@@ -72,5 +77,29 @@ func TestHashCache(t *testing.T) {
 	write("two", when.Add(time.Hour))
 	if r, _ := Read(p); r.SHA256 != sum() || cached() != 3 {
 		t.Errorf("touched archive: %s, %d cached", r.SHA256, cached())
+	}
+}
+
+// TestReadWithPureDOS: an archive without a disc is named by the Pure
+// DOS DAT set its files match; ReadWith(nil) and Read leave it unnamed.
+func TestReadWithPureDOS(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "game.dosz")
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("GAME/GAME.EXE")
+	w.Write([]byte("MZ game"))
+	zw.Close()
+	os.WriteFile(p, buf.Bytes(), 0o644)
+	dat, err := puredos.Parse(strings.NewReader(fmt.Sprintf(`<datafile><header><name>Pure DOS DAT</name></header>
+<game name="Example Game (1993) (Example Soft).dosz"><rom name="GAME.EXE" size="7" crc="%08x"/></game></datafile>`, crc32.ChecksumIEEE([]byte("MZ game")))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := ReadWith(p, dat)
+	if err != nil || r.PureDOS == nil || r.PureDOS.Name != "Example Game (1993) (Example Soft)" || r.Data().PureDOS == "" {
+		t.Fatalf("ReadWith: %v, %+v", err, r.PureDOS)
+	}
+	if r, _ := Read(p); r.PureDOS != nil {
+		t.Error("Read matched without a DAT")
 	}
 }

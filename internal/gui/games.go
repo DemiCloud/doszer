@@ -17,6 +17,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/library"
 	"github.com/DemiCloud/doszer/internal/platform"
+	"github.com/DemiCloud/doszer/internal/puredos"
 )
 
 type sortMode int
@@ -53,6 +54,8 @@ type games struct {
 	scanning bool
 	scanErr  error
 	scanCh   chan scanResult
+	pureDOS  *puredos.DB      // the Pure DOS DAT, once loaded; nil until then (or without one)
+	pureCh   chan *puredos.DB // a load or refresh finished
 
 	search field
 	filter string // only games whose systemLabel is this, "" for all
@@ -64,6 +67,7 @@ type games struct {
 
 func (a *app) initGames(st guiState) {
 	a.scanCh = make(chan scanResult, 1)
+	a.pureCh = make(chan *puredos.DB, 2)
 	a.sel = -1
 	a.grid, a.exportDir, a.exportZipDir, a.exportFlat = st.Grid, st.Export, st.ExportZip, st.ExportFlat
 	for m := sortName; m < sortModes; m++ {
@@ -110,9 +114,9 @@ func (a *app) rescan() {
 		return
 	}
 	a.scanning = true
-	dirs, stats := config.DirPaths(a.romDirs), a.stats
+	dirs, stats, dat := config.DirPaths(a.romDirs), a.stats, a.pureDOS
 	go func() {
-		list, err := library.Scan(dirs, stats)
+		list, err := library.Scan(dirs, stats, dat)
 		parents, _ := library.ScanParents(dirs)
 		a.scanCh <- scanResult{list, parents, err}
 	}()
@@ -494,6 +498,9 @@ func (a *app) drawRow(g *library.Game, x, y, w, h int32, sel, hover bool) {
 	my += a.lineHeight(12, false) + a.px(12)
 	switch {
 	case g.Err != "":
+	case g.Disc == "" && g.PureDOS != nil:
+		// Its files are a Pure DOS DAT set.
+		a.badge("PureDOS", colDOS, mx, my)
 	case g.Disc == "":
 		// Nothing a datfile vouches for: no disc to check against Redump.
 		a.badge("Unverified", colFaint, mx, my)
@@ -884,4 +891,28 @@ func matchesSearch(g *library.Game, q string) bool {
 		}
 	}
 	return false
+}
+
+// loadPureDOS loads the cached Pure DOS DAT in the background, then, if
+// it is a week old or missing, fetches it and loads it again: each load
+// rescans, so games without a disc get their match (library.Scan).
+// Screenshots use the cache only, so tests stay off the network.
+func (a *app) loadPureDOS() {
+	fetch := a.o.Screenshot == ""
+	go func() {
+		if db, _, err := puredos.Cached(); err == nil && db != nil {
+			a.pureCh <- db
+		}
+		if fetch && puredos.Stale() && puredos.Update() == nil {
+			if db, _, err := puredos.Cached(); err == nil && db != nil {
+				a.pureCh <- db
+			}
+		}
+	}()
+}
+
+// pureDOSLoaded takes a loaded DAT and rescans with it.
+func (a *app) pureDOSLoaded(db *puredos.DB) {
+	a.pureDOS = db
+	a.rescan()
 }

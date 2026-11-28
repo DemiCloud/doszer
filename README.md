@@ -156,6 +156,19 @@ binding with no items; keyboard bindings without a label). It exits
   An archive with Ogg Vorbis audio has a different content hash when
   built with a different encoder.
 
+An archive with no disc for Redump to vouch for is identified by the
+[Pure DOS DAT](https://github.com/PureDOS/DAT) instead, when its files
+are one of its sets: every file of the set, by name (folders aside), size
+and CRC-32, read from the archive's central directory (`PureDOS:` in
+`info`, a PureDOS tag in the window where it would say Unverified). An
+installed copy of The Ultimate Doom from its 1997 CD, for one, is
+"Ultimate Doom, The (1995) (id Software)". The datfiles are fetched into
+the user cache (`doszer/puredos/`) and refreshed weekly - by `info`, and
+in the background by the window; without them, nothing is identified
+this way. They state no redistribution terms, so doszer doesn't build
+them in. Disc games are left to Redump: the Pure DOS DAT lists discs as
+CHD images, which archives don't hold.
+
 Both read the whole archive, so they are cached in the user cache
 directory (`doszer/info/`, a small file per archive state): an archive
 is hashed once, then `info`, `lint` and the window's Info read the

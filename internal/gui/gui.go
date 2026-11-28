@@ -255,6 +255,7 @@ func Run(o Options) error {
 	a.makeCircle()
 	a.measure()
 	a.reload()
+	a.loadPureDOS()
 	if !config.Configured() && o.Screenshot == "" {
 		a.openSetup()
 	}
@@ -288,6 +289,8 @@ func Run(o Options) error {
 			a.storageScanned(r)
 		case r := <-a.infoCh:
 			a.infoRead(r)
+		case db := <-a.pureCh:
+			a.pureDOSLoaded(db)
 		case ds := <-a.driveCh:
 			a.drivesRead(ds)
 		default:

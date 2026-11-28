@@ -9,6 +9,7 @@ import (
 
 	"github.com/DemiCloud/doszer/internal/info"
 	"github.com/DemiCloud/doszer/internal/library"
+	"github.com/DemiCloud/doszer/internal/puredos"
 )
 
 // The Info dialog: what a game's archive holds (info.Read, the same
@@ -141,9 +142,12 @@ func (a *app) drawInfo() {
 		}
 		bx += a.badge(osl, nc, bx, ty) + a.px(6)
 	}
-	if g.Verified {
+	switch {
+	case g.Verified && g.Disc == "" && g.PureDOS != nil:
+		a.badge("PureDOS", colDOS, bx, ty)
+	case g.Verified:
 		a.badge("Redump", colDOS, bx, ty)
-	} else if g.Disc != "" {
+	case g.Disc != "":
 		a.badge("Unverified", colFaint, bx, ty)
 	}
 	ty += a.lineHeight(12, false) + a.px(14)
@@ -220,6 +224,15 @@ func (a *app) infoBody(rp *reporter, d *infoDialog) {
 		rp.row("Manifest", "none embedded", colError)
 	}
 	rp.row("SHA-256", r.SHA256, colMuted)
+
+	if p := g.PureDOS; p != nil {
+		s := p.Name
+		if len(p.Files) > 0 {
+			s += fmt.Sprintf(" (%s)", plural(len(p.Files), "file"))
+		}
+		rp.heading("Identified")
+		a.infoLinkRow(rp, "Pure DOS DAT", s, func() { a.open(puredos.RepoURL) })
+	}
 
 	rp.heading("Runs on")
 	label, _ := kindLabel(g)

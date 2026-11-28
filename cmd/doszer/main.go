@@ -36,6 +36,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/output"
 	"github.com/DemiCloud/doszer/internal/platform"
+	"github.com/DemiCloud/doszer/internal/puredos"
 	"github.com/DemiCloud/doszer/internal/prepare"
 	"github.com/DemiCloud/doszer/internal/redump"
 	"github.com/DemiCloud/doszer/internal/repack"
@@ -1842,13 +1843,25 @@ Options:
 		return err
 	}
 	var data []info.Data
+	// The Pure DOS DAT, for archives without a disc: fetched when a week
+	// old, else as cached; info goes on without one.
+	var dat *puredos.DB
+	datLoaded := false
 	for i, p := range fs.Args() {
-		status.Step("Reading %s", filepath.Base(p))
-		read := info.Read
-		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
-			read = info.ReadSource
+		var r *info.Report
+		var err error
+		if fi, serr := os.Stat(p); serr == nil && fi.IsDir() {
+			status.Step("Reading %s", filepath.Base(p))
+			r, err = info.ReadSource(p)
+		} else {
+			if !datLoaded {
+				status.Step("Loading the Pure DOS DAT")
+				dat, _ = puredos.Select()
+				datLoaded = true
+			}
+			status.Step("Reading %s", filepath.Base(p))
+			r, err = info.ReadWith(p, dat)
 		}
-		r, err := read(p)
 		endSteps(err)
 		if err != nil {
 			return err

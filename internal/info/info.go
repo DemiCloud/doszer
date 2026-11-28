@@ -23,6 +23,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/icon"
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
+	"github.com/DemiCloud/doszer/internal/puredos"
 )
 
 // Report is what Read found.
@@ -45,6 +46,10 @@ type Report struct {
 	Icon                     string // DOSZ.ICO's image sizes
 
 	Source bool // a source directory (ReadSource): no hashes, compression or parents
+
+	// PureDOS is the Pure DOS DAT set an archive without a disc matches
+	// (ReadWith), or nil.
+	PureDOS *puredos.Game
 }
 
 // Bytes is a count of entries and their sizes.
@@ -71,7 +76,11 @@ type Disc struct {
 }
 
 // Read reads an archive's report.
-func Read(p string) (*Report, error) {
+func Read(p string) (*Report, error) { return ReadWith(p, nil) }
+
+// ReadWith is Read that also identifies an archive without a disc by
+// the Pure DOS DAT set its files match, if dat isn't nil.
+func ReadWith(p string, dat *puredos.DB) (*Report, error) {
 	f, err := os.Open(p)
 	if err != nil {
 		return nil, err
@@ -153,6 +162,13 @@ func Read(p string) (*Report, error) {
 		matchMedia(r.Discs, r.Manifest.Source.Media)
 	}
 	r.Parents = parents(p, zr.File)
+	if len(r.Discs) == 0 && dat != nil {
+		es := make([]puredos.Entry, len(zr.File))
+		for i, e := range zr.File {
+			es[i] = puredos.Entry{Name: e.Name, Size: int64(e.UncompressedSize64), CRC: e.CRC32}
+		}
+		r.PureDOS = dat.Match(es)
+	}
 	return r, nil
 }
 
@@ -440,6 +456,9 @@ func Print(w io.Writer, r *Report) {
 			line("Parent", "%s", m.Boot.Parent)
 		}
 	}
+	if r.PureDOS != nil {
+		line("PureDOS", "%s (its files: the Pure DOS DAT set)", r.PureDOS.Name)
+	}
 	for i, p := range r.Parents {
 		k := ""
 		if i == 0 {
@@ -641,6 +660,7 @@ type Data struct {
 	Icon          string       `json:"icon,omitempty" yaml:"icon,omitempty" toml:"icon,omitempty"`
 	Notes         string       `json:"notes,omitempty" yaml:"notes,omitempty" toml:"notes,omitempty"`
 	Comment       string       `json:"comment,omitempty" yaml:"comment,omitempty" toml:"comment,omitempty"`
+	PureDOS       string       `json:"puredos,omitempty" yaml:"puredos,omitempty" toml:"puredos,omitempty"` // the Pure DOS DAT set it matches
 }
 
 // ParentData is a Parent for --format.
@@ -688,6 +708,9 @@ func (r *Report) Data() Data {
 		Deflated: BytesData{r.Deflated.Files, r.Deflated.Size, r.Deflated.Compressed},
 		Stored:   BytesData{r.Stored.Files, r.Stored.Size, r.Stored.Compressed},
 		Comment:  strings.TrimSpace(strings.ReplaceAll(r.Comment, "\r\n", "\n")),
+	}
+	if r.PureDOS != nil {
+		d.PureDOS = r.PureDOS.Name
 	}
 	if m := r.Manifest; m != nil {
 		d.Manifest, d.Name, d.Notes = true, m.Name, strings.TrimSpace(m.Notes)

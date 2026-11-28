@@ -2,11 +2,15 @@ package library
 
 import (
 	"archive/zip"
+	"fmt"
+	"hash/crc32"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DemiCloud/doszer/internal/puredos"
 )
 
 func writeArchive(t *testing.T, p string, files map[string]string) {
@@ -52,7 +56,7 @@ func TestScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	games, err := Scan([]string{dir}, stats)
+	games, err := Scan([]string{dir}, stats, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +101,7 @@ func TestScanSeveralFolders(t *testing.T) {
 	if k := stats.key(filepath.Join(b, "Two.dosz")); k != "Two.dosz" {
 		t.Errorf("key = %q, want relative to its own folder", k)
 	}
-	games, err := Scan([]string{a, b, filepath.Join(a, "missing")}, stats)
+	games, err := Scan([]string{a, b, filepath.Join(a, "missing")}, stats, nil)
 	if err == nil {
 		t.Error("a missing folder wasn't reported")
 	}
@@ -129,7 +133,7 @@ func TestVerified(t *testing.T) {
 	for _, tt := range tests {
 		writeArchive(t, filepath.Join(dir, tt.name+".dosz"), map[string]string{"DOSZ.TOML": tt.manifest})
 	}
-	games, err := Scan([]string{dir}, nil)
+	games, err := Scan([]string{dir}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,6 +147,33 @@ func TestVerified(t *testing.T) {
 	for _, tt := range tests {
 		if got[tt.name] != tt.want {
 			t.Errorf("%s: verified %v, want %v", tt.name, got[tt.name], tt.want)
+		}
+	}
+}
+
+// TestScanPureDOS: a game without a disc is verified by the Pure DOS DAT
+// set its files match; one with a disc is left to Redump.
+func TestScanPureDOS(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{"GAME/GAME.EXE": "MZ game", "GAME/GAME.DAT": "data"}
+	writeArchive(t, filepath.Join(dir, "Match.dosz"), files)
+	writeArchive(t, filepath.Join(dir, "Other.dosz"), map[string]string{"GAME/GAME.EXE": "MZ other"})
+	rom := func(name, data string) string {
+		return fmt.Sprintf(`<rom name="%s" size="%d" crc="%08x"/>`, name, len(data), crc32.ChecksumIEEE([]byte(data)))
+	}
+	dat, err := puredos.Parse(strings.NewReader(`<?xml version="1.0"?><datafile><header><name>Pure DOS DAT</name></header>
+<game name="Example Game (1993) (Example Soft).dosz"><year>1993</year>` + rom("GAME.EXE", "MZ game") + rom("GAME.DAT", "data") + `</game></datafile>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	games, err := Scan([]string{dir}, nil, dat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range games {
+		matched := g.PureDOS != nil && g.PureDOS.Name == "Example Game (1993) (Example Soft)"
+		if want := g.Name == "Match"; matched != want || g.Verified != want {
+			t.Errorf("%s: PureDOS %v, verified %v", g.Name, g.PureDOS, g.Verified)
 		}
 	}
 }

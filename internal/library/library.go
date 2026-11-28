@@ -21,6 +21,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/chain"
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
+	"github.com/DemiCloud/doszer/internal/puredos"
 )
 
 // Kind is how an archive boots, for showing.
@@ -51,8 +52,9 @@ type Game struct {
 	Need       platform.Need // what its programs need (its own, else its parents')
 	Disc       string        // its first disc's first data track SHA-1 (the manifest's [[source.media]]), or ""
 	Redump     string        // that disc's Redump name, if Redump has it
-	Verified   bool          // every disc it declares has a Redump match; false with none to check
+	Verified   bool          // every disc it declares has a Redump match, or with none, its files match a Pure DOS DAT set
 	RedumpLink string        // that disc's Redump page, as its manifest records it (redump.NormalizeLink it)
+	PureDOS    *puredos.Game // a game with no disc: the Pure DOS DAT set its files match, if any
 
 	LastPlayed time.Time
 	PlayTime   time.Duration
@@ -62,14 +64,17 @@ type Game struct {
 // by name, with their play statistics from stats (nil for none). Shells,
 // which live in the system directory, aren't games; an archive that
 // can't be read is listed with Err set. A directory that can't be read
-// is an error; the others are still listed.
-func Scan(dirs []string, stats *Stats) ([]Game, error) { return scan(dirs, stats, ".dosz") }
+// is an error; the others are still listed. dat, if not nil, identifies
+// games without a disc by their files (puredos.DB.Match).
+func Scan(dirs []string, stats *Stats, dat *puredos.DB) ([]Game, error) {
+	return scan(dirs, stats, dat, ".dosz")
+}
 
 // ScanParents lists the parent-only archives (.dosp, spec §5.3) under
 // each of dirs, as Scan lists games.
-func ScanParents(dirs []string) ([]Game, error) { return scan(dirs, nil, ".dosp") }
+func ScanParents(dirs []string) ([]Game, error) { return scan(dirs, nil, nil, ".dosp") }
 
-func scan(dirs []string, stats *Stats, ext string) ([]Game, error) {
+func scan(dirs []string, stats *Stats, dat *puredos.DB, ext string) ([]Game, error) {
 	type found struct{ root, path string }
 	var paths []found
 	var errs []error
@@ -99,7 +104,7 @@ func scan(dirs []string, stats *Stats, ext string) ([]Game, error) {
 		sem <- struct{}{}
 		go func() {
 			defer func() { <-sem; wg.Done() }()
-			games[i] = read(f.root, f.path)
+			games[i] = read(f.root, f.path, dat)
 		}()
 	}
 	wg.Wait()
@@ -116,7 +121,7 @@ func scan(dirs []string, stats *Stats, ext string) ([]Game, error) {
 }
 
 // read reads one archive's entry.
-func read(dir, p string) Game {
+func read(dir, p string, dat *puredos.DB) Game {
 	abs, _ := filepath.Abs(p)
 	rel, _ := filepath.Rel(dir, p)
 	stem := strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
@@ -197,6 +202,17 @@ func read(dir, p string) Game {
 			if data, err := small(f, 4<<20); err == nil {
 				g.Icon = data
 			}
+		}
+	}
+	// No disc for Redump to vouch for: its files may match a Pure DOS DAT
+	// set, read from the central directory.
+	if g.Disc == "" && dat != nil {
+		es := make([]puredos.Entry, len(zr.File))
+		for i, f := range zr.File {
+			es[i] = puredos.Entry{Name: f.Name, Size: int64(f.UncompressedSize64), CRC: f.CRC32}
+		}
+		if m := dat.Match(es); m != nil {
+			g.PureDOS, g.Verified = m, true
 		}
 	}
 	return g
