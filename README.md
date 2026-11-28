@@ -805,10 +805,12 @@ changes). `install` refuses a dynamic VHD; "Discard", which `run` uses,
 is unaffected. To convert one:
 `qemu-img convert -O vpc -o subformat=fixed dynamic.vhd fixed.vhd`.
 
-An OS image session boots `--os`, else the image `install.os` maps
-`boot.os` to, else `boot.os` itself: an archive's own image may start the
-game through a custom shell, while installing wants a plain Windows
-desktop. A session that changed no file on D: (Windows may still leave
+An OS image session boots `boot.os`, the image the game runs on; a
+prepared image (`prepare os`) starts Program Manager, which runs
+installers. `install.os`, unset by default, maps `boot.os` to another
+image to install with instead (e.g. the unprepared original, for an
+installer that needs Explorer as the shell), and `--os` overrides both.
+A session that changed no file on D: (Windows may still leave
 an empty D: save) but added a folder outside `WINDOWS` on C: is read from
 C: (an installer that only works in its default folder there, common
 under Windows 9x), and says so; `--drive c` or `--drive d` insists on one; the folder is `--dir`, or the one
