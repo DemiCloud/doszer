@@ -627,9 +627,13 @@ result for one.
    ```
 
    DOSBox Pure starts with the CD mounted as `D:`. Its start menu lists
-   every program on the CD: pick the installer (`INSTALL.BAT`,
-   `INSTALL.EXE`, `SETUP.EXE`, ...), or go to the command line and type
-   `D:` and then `INSTALL`. Install to `C:` and keep the default folder.
+   every program on the CD, the first alphabetically selected (often a
+   Windows `AUTORUN.EXE`, which does nothing under DOS). `install` prints
+   the installer it found (`Installer: D:\GAME\INSTALL.BAT`): an
+   `INSTALL` or `SETUP` program the session can run, a batch file only
+   if the first program it calls is beside it. Pick it in the start menu,
+   or go to the command line and run it. Install to `C:` and keep the
+   default folder.
    - Sound: DOSBox Pure emulates a Sound Blaster 16 at address 220, IRQ 7,
      DMA 1 (high DMA 5); General MIDI (MPU-401 at 330) only once a MIDI
      soundfont or device is chosen in its settings.

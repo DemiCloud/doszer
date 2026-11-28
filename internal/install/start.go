@@ -2,8 +2,12 @@ package install
 
 import (
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/DemiCloud/doszer/internal/manifest"
+	"github.com/DemiCloud/doszer/internal/platform"
 )
 
 // StartPrograms lists what an install added or changed under dir that
@@ -57,4 +61,43 @@ func StartPrograms(changes []Change, dir string) []string {
 // ("C:"), e.g. C:\GAME\GO.BAT.
 func DOSPath(drive, p string) string {
 	return drive + `\` + strings.ToUpper(strings.ReplaceAll(p, "/", `\`))
+}
+
+// Installer returns where the session sees the install program most
+// likely to install the game in source, e.g. D:\GAME\INSTALL.BAT, and the
+// disc it's on if the source has more than one: what to run from DOSBox
+// Pure's start menu, which only lists every program, the first one
+// selected (dosbox_pure_osd.h, RefreshList). "" if there's none.
+//
+// The session decides what runs: DOS programs on DOSBox's own DOS, a
+// Windows 3.x program first in a shell, a Windows program first in an OS
+// image. There the content is D: and a disc E: (bios_disk.cpp,
+// fatFromDOSDrive), otherwise the content is C: and a disc D:.
+func Installer(source string, m *manifest.Manifest) (prog, disc string) {
+	plats := []platform.Platform{platform.DOS}
+	content, discDrive := "C:", "D:"
+	switch m.Model() {
+	case manifest.ModelShell:
+		plats = []platform.Platform{platform.Win16, platform.DOS}
+	case manifest.ModelOS:
+		plats = []platform.Platform{platform.Win32, platform.Win16, platform.DOS}
+		content, discDrive = "D:", "E:"
+	}
+	found := platform.Installers(source, plats...)
+	if len(found) == 0 {
+		return "", ""
+	}
+	i := found[0]
+	if i.Disc == "" {
+		return DOSPath(content, i.Path), ""
+	}
+	discs := map[string]bool{}
+	for _, d := range platform.Discs(source) {
+		discs[d.Path] = true
+		d.Close()
+	}
+	if len(discs) > 1 {
+		disc = strings.TrimSuffix(filepath.Base(i.Disc), filepath.Ext(i.Disc))
+	}
+	return DOSPath(discDrive, i.Path), disc
 }

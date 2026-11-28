@@ -1364,6 +1364,13 @@ Options:
 
 	if opts.From == "" {
 		fmt.Fprintln(stderr, windowHelp)
+		if m, err := manifest.Load(opts.Source); err == nil {
+			if prog, disc := install.Installer(opts.Source, m); disc != "" {
+				fmt.Fprintf(stderr, "Installer: %s (%s)\n", prog, disc)
+			} else if prog != "" {
+				fmt.Fprintf(stderr, "Installer: %s\n", prog)
+			}
+		}
 	}
 	rep, err := install.Run(opts)
 	endSteps(err)
