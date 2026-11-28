@@ -27,6 +27,7 @@ import (
 func runMake(args []string) error {
 	fs := newFlags("make")
 	drive := fs.String("drive", "", "")
+	floppy := fs.String("floppy", "", "")
 	discs := fs.Int("discs", 1, "")
 	from := fs.StringArray("from", nil, "")
 	audio := fs.String("audio", "", "")
@@ -39,20 +40,21 @@ func runMake(args []string) error {
 	romDir := fs.String("rom-dir", "", "")
 	systemDir := fs.String("system-dir", "", "")
 	dryRun := fs.BoolP("dry-run", "n", false, "")
-	const help = `doszer make - make an archive from a CD, a disc image, a game's archive or folder
+	const help = `doszer make - make an archive from a CD, a floppy disk, a disc image, a game's archive or folder
 
-Usage: doszer make [options] --drive DRIVE | --from FILE... NAME [OUTPUT.dosz]
+Usage: doszer make [options] --drive DRIVE | --floppy DRIVE | --from FILE... NAME [OUTPUT.dosz]
        doszer make [options] DIR [OUTPUT.dosz]
 
 Options:
       --audio FMT         CD audio encoding: ogg or wav
       --boot MODEL        boot model: dos, shell or os (default: from the programs)
       --dir PATH          install: the folder to extract when several changed
-      --discs N           --drive: discs to dump, asking for each (default: 1)
+      --discs N           --drive, --floppy: discs or disks to dump, asking for each (default: 1)
       --display MODE      Windows 9x: switch to WxHxBPP first (640x480x8: 256 colours)
       --drive DRIVE       dump the CD in DRIVE
   -n, --dry-run           print the first commands without running them
       --flatten           collapse single-folder chains, recording it in the manifest
+      --floppy DRIVE      dump the floppy disk in DRIVE
       --from FILE         import a disc or floppy image or a game's archive (repeatable, one per disc)
       --install           run the game's setup in DOSBox Pure first
       --start PROGRAM     program the game starts with (default: asked, else the likely one)
@@ -60,15 +62,24 @@ Options:
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
 		return err
 	}
-	if *drive != "" && len(*from) > 0 {
-		return errors.New("--drive and --from exclude each other")
+	n := 0
+	for _, set := range []bool{*drive != "", *floppy != "", len(*from) > 0} {
+		if set {
+			n++
+		}
+	}
+	if n > 1 {
+		return errors.New("--drive, --floppy and --from exclude each other")
+	}
+	if *floppy != "" {
+		*drive = *floppy
 	}
 	cfg, err := config.Load("")
 	if err != nil {
 		return err
 	}
 	m := &maker{session: runlog.NewSession(time.Now()), format: fsString(fs, "format"), dryRun: *dryRun}
-	o := flow.Options{Drive: *drive, Discs: *discs, Files: *from, Boot: *boot, Audio: *audio, SystemDir: stringOr(*systemDir, cfg.Paths.System)}
+	o := flow.Options{Drive: *drive, Floppy: *floppy != "", Discs: *discs, Files: *from, Boot: *boot, Audio: *audio, SystemDir: stringOr(*systemDir, cfg.Paths.System)}
 
 	// Where it comes from: a drive or files (dumped or imported into a
 	// source folder), or a folder built where it is.

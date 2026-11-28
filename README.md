@@ -345,6 +345,15 @@ A floppy image (`.img`, `.ima`, `.vfd`; a FAT disk of a size DOSBox Pure
 mounts) is copied into the source as it is: DOSBox Pure mounts the first
 floppy image in the content as A:, so an installer runs from there.
 
+`dump --floppy DRIVE` reads a floppy disk to `disk<N>.img` in the source
+(`A:` on Windows; `/dev/fd0`, or a USB drive's `/dev/sdX`, on Linux; under
+WSL, use `doszer.exe` or attach the drive with usbipd). A track that fails
+is read again sector by sector, five times each; a sector still
+unreadable is left as zeros and named. It prints the image's SHA-1, and
+warns of a size DOSBox Pure doesn't mount as a floppy or a disk without a
+FAT file system (copy protected, or not DOS's). `make --floppy` and Build
+> Import a disc take floppy drives too.
+
 A game's archive - a `.zip` of its installed files, as DOSBox game packs
 come, or a `.dosz` without a valid manifest (none, one that isn't
 valid, or one in an older format) - is extracted into the source, each

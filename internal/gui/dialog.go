@@ -561,9 +561,10 @@ func (a *app) drawDialog() {
 
 // drive is an optical drive.
 type drive struct {
-	path  string // E: or /dev/sg1, as dump --drive takes it
-	label string // the disc's label (Windows) or the drive's model (Linux)
-	disc  bool   // a disc is in (Windows; Linux can't tell)
+	path   string // E: or /dev/sg1, as dump --drive takes it
+	label  string // the disc's label (Windows) or the drive's model (Linux)
+	disc   bool   // a disc is in (Windows; Linux can't tell)
+	floppy bool   // a floppy drive: dump --floppy
 }
 
 // File kinds pickFile asks for.

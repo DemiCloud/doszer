@@ -26,7 +26,7 @@ func TestPrepare(t *testing.T) {
 		want string
 	}{
 		{"two discs", Options{Name: "Game", Source: "src", Drive: "E:", Discs: 2, Init: true},
-			"dump --drive E: src\n# " + DiscPrompt(2, 2, "E:") + "\ndump --drive E: src\ninit --force --name Game src"},
+			"dump --drive E: src\n# " + DiscPrompt(2, 2, "E:", false) + "\ndump --drive E: src\ninit --force --name Game src"},
 		{"files, choices", Options{Name: "Game", Source: "src", Files: []string{"a.cue", "b.zip"}, Init: true, Boot: "os", Audio: "wav", SystemDir: "sys"},
 			"dump --from a.cue src\ndump --from b.zip src\ninit --force --name Game --boot os --audio wav --system-dir sys src"},
 		{"ogg is the default", Options{Name: "Game", Source: "src", Files: []string{"a.iso"}, Init: true, Audio: "ogg"},

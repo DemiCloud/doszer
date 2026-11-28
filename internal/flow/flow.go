@@ -30,6 +30,7 @@ type Options struct {
 	Name   string   // the game's name
 	Source string   // the source folder: dumped or imported into, or the game's folder
 	Drive  string   // dump the CD in Drive...
+	Floppy bool     // (a floppy drive: its disks)
 	Discs  int      // ...this many discs, asking for each after the first
 	Files  []string // or import these: a disc or floppy image, or a game's archive, each
 	Folder bool     // or build Source where it is
@@ -54,9 +55,13 @@ func Prepare(o Options) []Step {
 	case o.Drive != "":
 		for i := 1; i <= max(1, o.Discs); i++ {
 			if i > 1 {
-				steps = append(steps, Step{Prompt: DiscPrompt(i, max(1, o.Discs), o.Drive)})
+				steps = append(steps, Step{Prompt: DiscPrompt(i, max(1, o.Discs), o.Drive, o.Floppy)})
 			}
-			steps = append(steps, Step{Args: []string{"dump", "--drive", o.Drive, o.Source}})
+			flag := "--drive"
+			if o.Floppy {
+				flag = "--floppy"
+			}
+			steps = append(steps, Step{Args: []string{"dump", flag, o.Drive, o.Source}})
 		}
 	}
 	if o.Init {
@@ -75,9 +80,13 @@ func Prepare(o Options) []Step {
 	return steps
 }
 
-// DiscPrompt asks for disc n of all.
-func DiscPrompt(n, all int, drive string) string {
-	return "Put disc " + strconv.Itoa(n) + " of " + strconv.Itoa(all) + " in " + drive + ", then Continue."
+// DiscPrompt asks for disc n of all, or a floppy's disk.
+func DiscPrompt(n, all int, drive string, floppy bool) string {
+	what := "disc "
+	if floppy {
+		what = "disk "
+	}
+	return "Put " + what + strconv.Itoa(n) + " of " + strconv.Itoa(all) + " in " + drive + ", then Continue."
 }
 
 // InstallPrompt is said before the install session opens.

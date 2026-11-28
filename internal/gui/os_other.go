@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -74,6 +75,30 @@ func opticalDrives() []drive {
 		model, _ := os.ReadFile(filepath.Join(filepath.Dir(m), "model"))
 		d.label = strings.TrimSpace(strings.TrimSpace(string(vendor)) + " " + strings.TrimSpace(string(model)))
 		out = append(out, d)
+	}
+	// Floppy drives: the built-in ones, and USB ones (a removable SCSI
+	// disk naming itself a floppy drive, or holding a disk of a floppy's
+	// size).
+	fds, _ := filepath.Glob("/dev/fd[0-9]")
+	for _, fd := range fds {
+		out = append(out, drive{path: fd, label: "Floppy drive", floppy: true})
+	}
+	blocks, _ := filepath.Glob("/sys/block/sd*")
+	for _, b := range blocks {
+		read := func(name string) string {
+			d, _ := os.ReadFile(filepath.Join(b, name))
+			return strings.TrimSpace(string(d))
+		}
+		if read("removable") != "1" {
+			continue
+		}
+		label := strings.TrimSpace(read("device/vendor") + " " + read("device/model"))
+		up := strings.ToUpper(label)
+		sectors, _ := strconv.ParseInt(read("size"), 10, 64)
+		if !strings.Contains(up, "FLOPPY") && !strings.Contains(up, "FDD") && !strings.Contains(up, "UFI") && (sectors <= 0 || sectors > 5760) {
+			continue
+		}
+		out = append(out, drive{path: "/dev/" + filepath.Base(b), label: label, floppy: true, disc: sectors > 0})
 	}
 	return out
 }

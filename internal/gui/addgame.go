@@ -215,7 +215,7 @@ func (a *app) addGameNext() {
 		}
 	} else {
 		if len(g.drives) == 0 {
-			a.say("No CD drive found", true)
+			a.say("No CD or floppy drive found", true)
 			return
 		}
 		if !g.named && g.drives[g.drive].label != "" && runtime.GOOS == "windows" {
@@ -263,7 +263,7 @@ func (a *app) addGameRun() {
 			fo.Files = append(fo.Files, strings.TrimSpace(f.text))
 		}
 	default:
-		fo.Drive, fo.Discs = g.drives[g.drive].path, g.discs
+		fo.Drive, fo.Floppy, fo.Discs = g.drives[g.drive].path, g.drives[g.drive].floppy, g.discs
 	}
 	steps := flowSteps(flow.Prepare(fo))
 	plan := &addPlan{name: g.name.text, src: src, out: out, temp: temp, keep: (g.keep || g.useFolder) && !temp, folder: g.useFolder, flatten: g.flatten}
@@ -566,16 +566,21 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 		}
 		return y
 	}
-	y = a.heading("From a CD drive", x, y)
+	y = a.heading("From a drive", x, y)
 	if len(g.drives) == 0 {
-		a.text("No CD drive found.", x, y, 13, false, colMuted)
+		a.text("No CD or floppy drive found.", x, y, 13, false, colMuted)
 		y += a.px(28)
 	}
 	for i, d := range g.drives {
 		detail := "No disc"
+		if d.floppy {
+			detail = "Floppy drive"
+		}
 		switch {
 		case d.disc && d.label != "":
 			detail = d.label
+		case d.disc && d.floppy:
+			detail = "A disk (no label)"
 		case d.disc:
 			detail = "A disc (no label)"
 		}

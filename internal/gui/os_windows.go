@@ -124,11 +124,15 @@ func opticalDrives() []drive {
 			continue
 		}
 		p, _ := syscall.UTF16PtrFromString(root)
-		if t, _, _ := getDriveType.Call(uintptr(unsafe.Pointer(p))); t != 5 { // DRIVE_CDROM
+		// DRIVE_CDROM, or DRIVE_REMOVABLE at A: or B:, the letters
+		// Windows gives floppy drives (USB ones too).
+		t, _, _ := getDriveType.Call(uintptr(unsafe.Pointer(p)))
+		floppy := t == 2 && len(root) >= 2 && strings.ContainsRune("AaBb", rune(root[0]))
+		if t != 5 && !floppy {
 			continue
 		}
 		var label [261]uint16
-		d := drive{path: strings.TrimSuffix(root, `\`)}
+		d := drive{path: strings.TrimSuffix(root, `\`), floppy: floppy}
 		if r, _, _ := getVolumeInformation.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&label[0])), uintptr(len(label)), 0, 0, 0, 0, 0); r != 0 {
 			d.disc, d.label = true, syscall.UTF16ToString(label[:])
 		}

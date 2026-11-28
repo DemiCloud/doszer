@@ -78,7 +78,7 @@ var commands []command
 
 func init() {
 	commands = []command{
-		{"dump", "dump a CD to BIN/CUE into a source directory", runDump},
+		{"dump", "dump a CD or floppy disk into a source directory", runDump},
 		{"redump", "show the Redump datfile in use, or check tracks against it", runRedump},
 		{"make", "make an archive from a CD, a disc image, a game's archive or folder", runMake},
 		{"init", "write a commented DOSZ.TOML into a source directory", runInit},
@@ -959,16 +959,18 @@ func plural(n int, what string) string {
 func runDump(args []string) error {
 	fs := newFlags("dump")
 	drive := fs.String("drive", "", "")
+	floppy := fs.String("floppy", "", "")
 	dat := fs.String("dat", "", "")
 	from := fs.String("from", "", "")
 	offset := fs.Int("offset", 0, "")
-	const help = `doszer dump - dump a CD to BIN/CUE into a source directory
+	const help = `doszer dump - dump a CD or floppy disk into a source directory
 
 Usage: doszer dump [options] DIR
 
 Options:
       --dat FILE          datfile to verify against (default: build.redump_dat, else Redump's)
       --drive DRIVE       drive to read, e.g. E: or /dev/sg1 (default: first drive with a disc)
+      --floppy DRIVE      floppy drive to read to an image, e.g. A: or /dev/fd0
       --from FILE         import a disc image (.cue, .iso, or a .zip of one), a floppy image (.img, .ima, .vfd) or a game's archive (.zip, or a .dosz without a valid manifest)
       --offset SAMPLES    --from: drive read offset the image's audio wasn't corrected for
 ` + flagNoLog + flagFormatText + flagHelp
@@ -980,6 +982,12 @@ Options:
 		return err
 	}
 	dat2 := stringOr(*dat, cfg.Build.RedumpDAT)
+	if *floppy != "" {
+		if *drive != "" || *from != "" || *offset != 0 {
+			return errors.New("--floppy excludes --drive, --from and --offset")
+		}
+		return dumpFloppy(*floppy, fs.Arg(0))
+	}
 	if *from != "" {
 		if *drive != "" {
 			return errors.New("--from and --drive exclude each other")
@@ -1043,6 +1051,51 @@ Options:
 		fmt.Fprintf(stderr, "[WARN] redumper: %s (left as read: zeros)\n", e)
 	}
 	return verifyImage(res.Cue, 0, dat2, len(res.Errors) > 0)
+}
+
+// dumpFloppy reads the disk in a floppy drive to an image in dir.
+func dumpFloppy(drive, dir string) error {
+	status.Step("Reading the floppy disk")
+	res, err := dump.Floppy(drive, dir)
+	endSteps(err)
+	if res != nil {
+		var bad []string
+		for _, s := range res.Bad {
+			bad = append(bad, fmt.Sprintf("sector %d unreadable", s))
+		}
+		runlog.Update(func(r *runlog.Report) {
+			r.Dump = &runlog.Dump{Drive: drive, Cue: res.Image, Errors: bad}
+		})
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Dumped %s (%s, SHA-1 %s)\n", res.Image, size(res.Size), res.SHA1)
+	if n := len(res.Bad); n > 0 {
+		fmt.Fprintf(stderr, "[WARN] %s unreadable, left as zeros: %s\n", plural(n, "sector"), sectorList(res.Bad))
+	}
+	for _, w := range res.Warnings {
+		fmt.Fprintf(stderr, "[WARN] %s\n", w)
+	}
+	return nil
+}
+
+// sectorList names sectors, runs of them as ranges: "3, 19-21".
+func sectorList(s []int64) string {
+	var parts []string
+	for i := 0; i < len(s); {
+		j := i
+		for j+1 < len(s) && s[j+1] == s[j]+1 {
+			j++
+		}
+		if j > i {
+			parts = append(parts, fmt.Sprintf("%d-%d", s[i], s[j]))
+		} else {
+			parts = append(parts, fmt.Sprint(s[i]))
+		}
+		i = j + 1
+	}
+	return strings.Join(parts, ", ")
 }
 
 // dumpRecord is the dump being recorded, which verifyTracks completes
