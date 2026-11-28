@@ -379,6 +379,14 @@ warns of a size DOSBox Pure doesn't mount as a floppy or a disk without a
 FAT file system (copy protected, or not DOS's). `make --floppy` and Build
 > Import a disc take floppy drives too.
 
+With a floppy datfile - `--floppy-dat FILE` or `build.floppy_dat`, any
+Logiqx datfile, e.g. [TOSEC](https://www.tosecdev.org/)'s
+`IBM PC Compatibles - Games - [IMG]` - `dump --floppy` and `dump --from`
+a floppy image look the image up by its SHA-1 and say which disk it is
+(`Matches ...`) or that the datfile doesn't have it, recorded in the run's
+log. TOSEC publishes its datfiles as one pack and states no
+redistribution terms, so doszer neither fetches nor builds one in.
+
 A game's archive - a `.zip` of its installed files, as DOSBox game packs
 come, or a `.dosz` without a valid manifest (none, one that isn't
 valid, or one in an older format) - is extracted into the source, each
@@ -767,6 +775,7 @@ shell = "dosbox_pure/Windows 3.1"        # init's shell for Windows 3.x games
 [build]
 ogg_quality = 6
 redump_dat  = "/path/to/datfile.dat"     # dump and redump check against it instead of Redump's
+floppy_dat  = "/path/to/tosec.dat"       # dump identifies floppy images by it
 
 [install.os]                       # image install sessions boot, by boot.os
 "path/to/image" = "path/to/install-image"

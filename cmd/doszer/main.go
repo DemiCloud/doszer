@@ -4,6 +4,8 @@
 package main
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -962,6 +964,7 @@ func runDump(args []string) error {
 	drive := fs.String("drive", "", "")
 	floppy := fs.String("floppy", "", "")
 	dat := fs.String("dat", "", "")
+	floppyDat := fs.String("floppy-dat", "", "")
 	from := fs.String("from", "", "")
 	offset := fs.Int("offset", 0, "")
 	const help = `doszer dump - dump a CD or floppy disk into a source directory
@@ -972,6 +975,7 @@ Options:
       --dat FILE          datfile to verify against (default: build.redump_dat, else Redump's)
       --drive DRIVE       drive to read, e.g. E: or /dev/sg1 (default: first drive with a disc)
       --floppy DRIVE      floppy drive to read to an image, e.g. A: or /dev/fd0
+      --floppy-dat FILE   datfile to identify floppy images by (default: build.floppy_dat)
       --from FILE         import a disc image (.cue, .iso, or a .zip of one), a floppy image (.img, .ima, .vfd) or a game's archive (.zip, or a .dosz without a valid manifest)
       --offset SAMPLES    --from: drive read offset the image's audio wasn't corrected for
 ` + flagNoLog + flagFormatText + flagHelp
@@ -987,7 +991,7 @@ Options:
 		if *drive != "" || *from != "" || *offset != 0 {
 			return errors.New("--floppy excludes --drive, --from and --offset")
 		}
-		return dumpFloppy(*floppy, fs.Arg(0))
+		return dumpFloppy(*floppy, fs.Arg(0), stringOr(*floppyDat, cfg.Build.FloppyDAT))
 	}
 	if *from != "" {
 		if *drive != "" {
@@ -1019,8 +1023,12 @@ Options:
 			if err != nil {
 				return err
 			}
-			runlog.Update(func(r *runlog.Report) { r.Dump = &runlog.Dump{From: *from, Cue: p} })
+			rec := &runlog.Dump{From: *from, Cue: p}
+			runlog.Update(func(r *runlog.Report) { r.Dump = rec })
 			fmt.Fprintf(stdout, "Imported %s\n", p)
+			if sum, err := fileSHA1(p); err == nil {
+				identifyFloppy(rec, sum, stringOr(*floppyDat, cfg.Build.FloppyDAT))
+			}
 			return nil
 		}
 		res, err := dump.Import(*from, fs.Arg(0), *offset)
@@ -1055,7 +1063,7 @@ Options:
 }
 
 // dumpFloppy reads the disk in a floppy drive to an image in dir.
-func dumpFloppy(drive, dir string) error {
+func dumpFloppy(drive, dir, datPath string) error {
 	status.Step("Reading the floppy disk")
 	res, err := dump.Floppy(drive, dir)
 	endSteps(err)
@@ -1072,6 +1080,13 @@ func dumpFloppy(drive, dir string) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "Dumped %s (%s, SHA-1 %s)\n", res.Image, size(res.Size), res.SHA1)
+	rec := &runlog.Dump{Drive: drive, Cue: res.Image}
+	runlog.Update(func(r *runlog.Report) {
+		if r.Dump != nil {
+			rec = r.Dump
+		}
+	})
+	identifyFloppy(rec, res.SHA1, datPath)
 	if n := len(res.Bad); n > 0 {
 		fmt.Fprintf(stderr, "[WARN] %s unreadable, left as zeros: %s\n", plural(n, "sector"), sectorList(res.Bad))
 	}
@@ -3034,4 +3049,50 @@ Options:
 	}
 	fmt.Fprintf(stdout, "Built %s\n", res.Output)
 	return nil
+}
+
+// identifyFloppy looks a floppy image up by its SHA-1 in a datfile (any
+// Logiqx one; TOSEC's IBM PC Compatibles [IMG] or [IMA] catalogs floppy
+// disks), says what it found in one line, and records it in the run's
+// dump. Without a datfile, nothing.
+func identifyFloppy(rec *runlog.Dump, sum, datPath string) {
+	if datPath == "" {
+		return
+	}
+	db, err := redump.Load(datPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "[WARN] %v\n", err)
+		return
+	}
+	name := db.Name
+	if name == "" {
+		name = filepath.Base(datPath)
+	}
+	provider := ""
+	if strings.Contains(datPath+" "+name, "TOSEC") {
+		provider = "TOSEC"
+	}
+	rec.Datfile = &runlog.Datfile{Provider: provider, Name: name, Version: db.Version, Source: "external", Path: datPath}
+	hits := db.Lookup(sum)
+	if len(hits) == 0 {
+		fmt.Fprintf(stdout, "Not in %s\n", name)
+	} else {
+		rec.Redump, rec.Verified = hits[0].Disc, true
+		fmt.Fprintf(stdout, "Matches %s (%s)\n", hits[0].Disc, name)
+	}
+	runlog.Update(func(r *runlog.Report) { r.Dump = rec })
+}
+
+// fileSHA1 hashes a file.
+func fileSHA1(p string) (string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha1.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }

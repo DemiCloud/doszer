@@ -54,6 +54,7 @@ type Defaults struct {
 type Build struct {
 	OggQuality int    `toml:"ogg_quality"`
 	RedumpDAT  string `toml:"redump_dat"` // datfile dump verifies against instead of Redump's (internal/redump)
+	FloppyDAT  string `toml:"floppy_dat"` // datfile dump --floppy identifies floppy images by (e.g. TOSEC's IBM PC [IMG])
 }
 
 // Install settings.
@@ -75,7 +76,7 @@ func (l *List) UnmarshalText(b []byte) error {
 
 // pathKeys are the settings holding host paths: a relative one is
 // relative to the directory of the file that sets it.
-var pathKeys = []string{"paths.roms", "paths.system", "paths.saves", "paths.sources", "build.redump_dat"}
+var pathKeys = []string{"paths.roms", "paths.system", "paths.saves", "paths.sources", "build.redump_dat", "build.floppy_dat"}
 
 // tables are the settings that map names to values: install.os.NAME.
 var tables = []string{"install.os", "install.templates"}
@@ -283,6 +284,8 @@ func field(cfg *Config, k string) *string {
 		return &cfg.Paths.Sources
 	case "build.redump_dat":
 		return &cfg.Build.RedumpDAT
+	case "build.floppy_dat":
+		return &cfg.Build.FloppyDAT
 	case "defaults.os":
 		return &cfg.Defaults.OS
 	case "defaults.shell":

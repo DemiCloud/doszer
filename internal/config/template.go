@@ -17,6 +17,7 @@ var docs = map[string]string{
 	"defaults.shell":    "init's shell for Windows 3.x games, in the system directory, without extension.",
 	"build.ogg_quality": "Ogg Vorbis quality for CD audio, -1 to 10.",
 	"build.redump_dat":  "Datfile dump verifies against instead of Redump's.",
+	"build.floppy_dat":  "Datfile dump identifies floppy images by, e.g. TOSEC's IBM PC Compatibles [IMG].",
 	"install.os":        "Images install sessions boot, by boot.os: image name = install image.",
 	"install.templates": "Pristine OS images install uses: image name = template file.",
 }

@@ -15,7 +15,7 @@ import (
 
 // Keys are the settings, in display order. The tables take a name:
 // install.os.<name>, install.templates.<name>.
-var Keys = []string{"paths.roms", "paths.system", "paths.saves", "paths.sources", "defaults.os", "defaults.shell", "build.ogg_quality", "build.redump_dat"}
+var Keys = []string{"paths.roms", "paths.system", "paths.saves", "paths.sources", "defaults.os", "defaults.shell", "build.ogg_quality", "build.redump_dat", "build.floppy_dat"}
 
 // Setting is one setting's effective value and where it came from: a
 // file's path, or "default" (with the default's own source, if it was
