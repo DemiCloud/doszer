@@ -52,7 +52,7 @@ doszer build   SOURCE [OUTPUT.dosz] [--name NAME] [--flatten] [-n] [--strict] [-
 doszer install SOURCE [--dir PATH] [--from FILE [--content FILE] [--template FILE]] [-f] [-n] [--keep]
                [--os PATH] [--drive c|d] [--system-dir DIR] [--save-dir DIR]
 doszer start   SOURCE [PROGRAM] [-f] [-n]
-doszer run     FILE.dosz [--option KEY=VALUE...] [--system-dir DIR] [--save-dir DIR]
+doszer run     FILE.dosz [--option KEY=VALUE...] [--system-dir DIR] [--save-dir DIR | --fresh]
 doszer FILE.dosz | FILE | DIR
 doszer manifest FILE.dosz
 doszer convert FILE [--to dosp|dosz] [-n]
@@ -1185,7 +1185,8 @@ Tools > Settings (Ctrl+,) is a dialog:
   the config file, keeping its comments; empty fields fall back to the
   defaults, shown greyed in them.
 
-A right click on a game opens its menu, submenus cascading: Play, Info
+A right click on a game opens its menu, submenus cascading: Play, Play
+fresh (`run --fresh`: no saves read or kept, as a new player starts it), Info
 (what `doszer info` reports, laid out: the icon, the archive, what it
 runs on, each disc with its SHA-1 and Redump match; links to the disc's
 Redump page and a MobyGames search for the game's name), Edit, Gamepad,

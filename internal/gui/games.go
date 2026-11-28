@@ -630,12 +630,14 @@ func (a *app) play() {
 		a.say(g.Name+": "+g.Err, true)
 		return
 	}
-	a.playFile(g.Path)
+	a.playFile(g.Path, false)
 }
 
 // playFile runs an archive with `doszer run`, one at a time: from the
 // list, File > Open or a drop.
-func (a *app) playFile(path string) {
+//
+// fresh plays it without saves (run --fresh): as a new player starts it.
+func (a *app) playFile(path string, fresh bool) {
 	if a.running != "" {
 		a.say("A game is already running", true)
 		return
@@ -649,7 +651,9 @@ func (a *app) playFile(path string) {
 	if a.o.SystemDir != "" {
 		args = append(args, "--system-dir", a.o.SystemDir)
 	}
-	if a.o.SaveDir != "" {
+	if fresh {
+		args = append(args, "--fresh")
+	} else if a.o.SaveDir != "" {
 		args = append(args, "--save-dir", a.o.SaveDir)
 	}
 	args = append(args, "--", path)

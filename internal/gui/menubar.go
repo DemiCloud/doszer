@@ -167,7 +167,7 @@ func (a *app) menuPopup(x, y int32, items []menuItem) *popup {
 // openFile asks for an archive and plays it (File > Open).
 func (a *app) openFile() {
 	if p, ok := pickFile("Open an archive", fileArchive); ok {
-		a.playFile(p)
+		a.playFile(p, false)
 	}
 }
 
@@ -199,7 +199,7 @@ func (a *app) drop(p string) {
 		case err != nil:
 			a.alert("Can't open "+filepath.Base(p), err.Error())
 		case st.Kind == dump.ArchiveDoszer && ext == ".dosz":
-			a.playFile(p)
+			a.playFile(p, false)
 		case st.Kind == dump.ArchiveDoszer && ext == ".dosp":
 			a.showDeps(p, strings.TrimSuffix(filepath.Base(p), ext))
 		case st.Kind == dump.ArchiveDoszer:
@@ -225,7 +225,7 @@ func (a *app) offerImport(p, problem string) {
 	name := filepath.Base(p)
 	a.dialog = &dialog{title: name + " has " + problem, lines: []string{"Import it and build it with a valid manifest?"}, buttons: []dialogButton{
 		{label: "Cancel"},
-		{label: "Play as it is", fn: func() { a.playFile(p) }},
+		{label: "Play as it is", fn: func() { a.playFile(p, false) }},
 		{label: "Import", style: btnAccent, fn: func() { a.importFile(p) }},
 	}}
 }

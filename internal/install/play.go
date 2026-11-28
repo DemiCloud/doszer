@@ -22,7 +22,11 @@ import (
 // never written to, and C: starts from it every time. options are more
 // DOSBox Pure core options, by key with or without its dosbox_pure_
 // prefix; specification §12's (playOptions) can't be changed.
-func Play(archive, systemDir, saveDir string, options map[string]string) (Env, error) {
+//
+// fresh plays it from a clean slate: the saves go in a temporary folder
+// whatever the configuration, so the session starts as a new player's
+// would (a test of the archive as built) and leaves the kept saves alone.
+func Play(archive, systemDir, saveDir string, fresh bool, options map[string]string) (Env, error) {
 	coreOpts, err := sessionOptions(options)
 	if err != nil {
 		return Env{}, err
@@ -36,15 +40,17 @@ func Play(archive, systemDir, saveDir string, options map[string]string) (Env, e
 	if err != nil {
 		return Env{}, err
 	}
-	if saveDir == "" {
+	if fresh {
+		saveDir = ""
+	} else if saveDir == "" {
 		if saveDir, err = PlaySaveDir(abs); err != nil {
 			return Env{}, err
 		}
 	}
 	// Not set up, doszer keeps nothing: the saves live in a temporary
-	// folder for the session.
+	// folder for the session. Nor does a fresh session.
 	temp := false
-	if saveDir == "" && !config.Configured() {
+	if saveDir == "" && (fresh || !config.Configured()) {
 		if saveDir, err = os.MkdirTemp("", "doszer-saves-"); err != nil {
 			return Env{}, err
 		}
