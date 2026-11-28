@@ -263,6 +263,44 @@ media needs no `[[extract]]`, and a file in the build stays as it is.
 > A disc's icon is often named by the `icon=` line of its `AUTORUN.INF`,
 > as an ICO file or a program and icon index.
 
+### 5.12 `[machine]`
+
+The emulated machine, for a game that needs settings other than the
+frontend's defaults: a CPU speed, more or less memory, a video or sound
+card. Written to `DOS.YML` (§6.8.3), which DOSBox Pure applies at
+startup. Every key is OPTIONAL; a key not set leaves that setting to the
+frontend. Keys are written as `DOS.YML` names them.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `cpu_type` | string | `auto`, `generic_386`, `generic_486`, `generic_pentium` or `generic_pentium_mmx` |
+| `cpu_cycles` | integer | Emulated speed in cycles (instructions per millisecond), at least 100 |
+| `cpu_hz` | integer | Emulated speed as a CPU clock in kHz, at least 500 |
+| `cpu_year` | integer | Emulated speed of a typical PC of that year, at least 1970 |
+| `cpu_max_cycles`, `cpu_max_hz`, `cpu_max_year` | integer | As `cpu_cycles`, `cpu_hz` and `cpu_year`, as the most the speed may reach, adjusting below it |
+| `mem_size` | integer | Memory in KB, a positive multiple of 1024 |
+| `mem_xms`, `mem_ems`, `mem_umb` | boolean | Extended (XMS), expanded (EMS) and upper (UMB) memory |
+| `mem_doslimit` | integer | Conventional memory DOS reports, in KB, at least 1 |
+| `video_card` | string | `generic_svga`, `generic_hercules`, `generic_cga`, `generic_ega`, `generic_vga`, `generic_tandy`, `generic_pcjr`, `tandy`, `pcjr`, `svga_s3_trio`, `svga_tseng_et3000`, `svga_tseng_et4000` or `svga_paradise_pvga1a` |
+| `video_memory` | integer | Video memory in KB, a positive multiple of 1024 |
+| `video_voodoo` | string | `v1_8mb`, `v1_4mb` or `none`: a 3dfx Voodoo card |
+| `video_cga_composite` | boolean | CGA composite colour |
+| `sound_card` | string | `sb16`, `sb1`, `sb2`, `sbpro1`, `sbpro2`, `gameblaster` or `none` |
+| `sound_port` | string | The sound card's I/O port in hexadecimal, e.g. `"220"` |
+| `sound_irq`, `sound_dma`, `sound_hdma` | integer | The sound card's IRQ, DMA and high DMA channels, at least 0 |
+| `sound_midi`, `sound_mt32`, `sound_sc55` | boolean or string | A General MIDI, MT-32 or SC-55 device: `true` or `false`, or the name of the soundfont or ROM set to use as the frontend lists it |
+| `sound_gus` | boolean | A Gravis UltraSound |
+| `sound_tandy` | boolean | Tandy sound |
+| `volume_sb`, `volume_midi`, `volume_adlib`, `volume_speaker`, `volume_cdrom`, `volume_other` | integer | A source's volume in percent, at least 0; `100` leaves it unchanged |
+
+At most one of `cpu_cycles`, `cpu_hz`, `cpu_year`, `cpu_max_cycles`,
+`cpu_max_hz` and `cpu_max_year` MAY be set. A string MUST NOT contain a
+control character or the sequence ` #`, and MUST NOT begin or end with a
+space.
+
+> A frontend that changes a setting needing a restart restarts the
+> machine once, at startup.
+
 ## 6. Processing model
 
 An implementation MUST produce output equivalent (§9) to performing the
@@ -355,7 +393,7 @@ The following files are generated at the archive root:
 | `AUTOBOOT.DBP` | Any of `exec`, `shell`, `os`, `disc`, `skip` set | §6.8.1 |
 | `<parent>.parent` | `parent` set | Empty |
 | `PADMAP.DBP` | `[[input.pad]]` present | §6.8.2 |
-| `DOS.YML` | The first `[[input.pad]]` entry has a binding §6.8.3 can express | §6.8.3 |
+| `DOS.YML` | `[machine]` has a key set, or the first `[[input.pad]]` entry has a binding §6.8.3 can express | §6.8.3 |
 | `DOSZ.ICO` | `[icon]` present | §6.8.4 |
 | `DOSZ.TOML` | Always | The manifest (§8.3) |
 
@@ -416,7 +454,10 @@ then the right or down direction's, or `0` where a direction has fewer.
 
 #### 6.8.3 `DOS.YML`
 
-One line per binding of the first `[[input.pad]]` entry whose actions are
+One line per `[machine]` key set, in the order of §5.12's table (a row
+naming several keys in the order it names them): the key, `: `, and its
+value - an integer in decimal, a boolean as `true` or `false`, a string
+as it is. Then one line per binding of the first `[[input.pad]]` entry whose actions are
 all keyboard, mouse, joystick or `wheel` actions, in the order of §6.8.2's
 control IDs (`lstick_left` before `lstick_right`, `lstick_up` before
 `lstick_down`), then one line per such `wheel` item. A line is
@@ -426,8 +467,8 @@ in lowercase, joined by `+`, and its label, if any, after one space. Lines
 end with CRLF.
 
 If the build already contains a `DOS.YML` at its root, its lines (separated
-by CRLF, LF or CR) whose key begins with `input_pad_` or `input_wheel_` are
-removed. Its other lines are kept in order, each ending with CRLF, followed
+by CRLF, LF or CR) whose key begins with `input_pad_` or `input_wheel_`, or
+is a key `[machine]` sets, are removed. Its other lines are kept in order, each ending with CRLF, followed
 by the generated lines.
 
 #### 6.8.4 `DOSZ.ICO`
@@ -611,6 +652,7 @@ An implementation MUST reject a manifest that violates any of the following:
 | Every `[[input.pad]]` binding string has one to four action names defined in §5.9, and a label as §5.9 allows. |
 | A `wheel` item does not contain the action `wheel`. |
 | `[icon]` has a `path`; `[icon]` `media`, if set, refers to an existing `id`; `index` is not negative. |
+| Every `[machine]` value has §5.12's type and is one it allows; at most one CPU speed key is set. |
 
 An implementation MUST reject an archive build that would contain, under the
 shell model, `WINDOWS/WIN.INI`, `WINDOWS/SYSTEM.INI`, `WINDOWS/PROGMAN.INI` or

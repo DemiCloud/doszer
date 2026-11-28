@@ -51,6 +51,7 @@ var schema = &node{
 		"extract": {leaves: leaves("media", "from", "to")},
 		"file":    {leaves: leaves("path", "text")},
 		"icon":    {leaves: leaves("path", "media", "index")},
+		"machine": {leaves: leaves(machineKeyNames()...)},
 		"input": {
 			tables: map[string]*node{
 				"pad": {leaves: leaves(append(append([]string{}, padmap.Controls...), "wheel")...)},

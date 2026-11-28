@@ -152,11 +152,11 @@ func TestMergeDOSYML(t *testing.T) {
 			if tt.existing != "" {
 				existing = []byte(tt.existing)
 			}
-			got := MergeDOSYML(existing, lines)
+			got := MergeDOSYML(existing, lines, nil)
 			if string(got) != tt.want {
 				t.Fatalf("got %q, want %q", got, tt.want)
 			}
-			if again := MergeDOSYML(got, lines); !bytes.Equal(again, got) {
+			if again := MergeDOSYML(got, lines, nil); !bytes.Equal(again, got) {
 				t.Errorf("not idempotent: %q", again)
 			}
 		})

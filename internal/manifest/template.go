@@ -120,6 +120,17 @@ func Template(o TemplateOptions) string {
 `)
 
 	b.WriteString(`
+# The emulated machine, if the game needs more than DOSBox Pure's
+# defaults (spec §5.12), written to DOS.YML: a speed (one of cpu_cycles,
+# cpu_hz, cpu_year or their cpu_max_* limits), memory in KB, cards.
+# [machine]
+# cpu_max_year = 1995
+# mem_size     = 32768
+# mem_ems      = false
+# sound_card   = "sb16"
+`)
+
+	b.WriteString(`
 # Disc images, identified by their tracks' content (spec §7), so a build
 # can check it was given the right disc and name its CUE sheet after the
 # game. Track hashes are SHA-1 over each track's user data or audio.

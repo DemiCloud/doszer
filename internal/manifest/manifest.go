@@ -47,6 +47,7 @@ type Manifest struct {
 	File    []FileSpec `toml:"file,omitempty"`
 	Input   Input      `toml:"input,omitempty"`
 	Icon    *Icon      `toml:"icon,omitempty"`
+	Machine Machine    `toml:"machine,omitempty"`
 }
 
 // Boot selects the boot model and startup behaviour (spec §5.3).
@@ -446,6 +447,9 @@ func (m *Manifest) validate() []error {
 			add("input.pad[%d].%v", i, err)
 		}
 	}
+
+	// [machine]
+	errs = append(errs, m.Machine.validate()...)
 
 	return errs
 }

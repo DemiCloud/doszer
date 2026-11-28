@@ -601,7 +601,7 @@ func TestVerifyRejectsStaleInputPadFiles(t *testing.T) {
 				return err
 			})
 			err := verify.Verify(path)
-			if err == nil || !contains(err.Error(), name+": content does not match the manifest's [[input.pad]]") {
+			if err == nil || !contains(err.Error(), name+": content does not match the manifest's") {
 				t.Fatalf("Verify() = %v, want a stale-%s error", err, name)
 			}
 		})

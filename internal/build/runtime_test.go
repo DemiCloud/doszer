@@ -190,3 +190,35 @@ func TestAddRuntimeFilesNoDOSYMLWithoutExpressibleBinding(t *testing.T) {
 		t.Error("missing PADMAP.DBP")
 	}
 }
+
+// TestMachineDOSYML: [machine] (§5.12) alone makes DOS.YML; in a build's
+// own, its keys are replaced and the rest kept (§6.8.3).
+func TestMachineDOSYML(t *testing.T) {
+	m, err := manifest.Parse([]byte("format = 1\n[machine]\ncpu_max_year = 1995\nmem_ems = false\n"), "Example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, existing, want string
+	}{
+		{"alone", "", "cpu_max_year: 1995\r\nmem_ems: false\r\n"},
+		{"over the build's own", "cpu_max_year: 1990\nrun_path: C:\\GAME.EXE\nsound_card: sb16\n", "run_path: C:\\GAME.EXE\r\nsound_card: sb16\r\ncpu_max_year: 1995\r\nmem_ems: false\r\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var existing []byte
+			if tt.existing != "" {
+				existing = []byte(tt.existing)
+			}
+			got := BuildDOSYML(m, existing)
+			if string(got) != tt.want {
+				t.Errorf("DOS.YML = %q, want %q", got, tt.want)
+			}
+			if again := BuildDOSYML(m, got); string(again) != string(got) {
+				t.Errorf("not idempotent: %q", again)
+			}
+		})
+	}
+	if BuildDOSYML(&manifest.Manifest{Format: 1}, []byte("cycles: max\n")) != nil {
+		t.Error("no [machine] and no pad: DOS.YML should be left alone")
+	}
+}

@@ -307,12 +307,14 @@ func IsInputLine(line string) bool {
 }
 
 // MergeDOSYML renders DOS.YML (§6.8.3): existing's lines (nil if the build
-// has no DOS.YML) without its input mapping lines, then lines, each ending
+// has no DOS.YML) without its input mapping lines and those replace
+// reports (the manifest's other generated keys), then lines, each ending
 // with CRLF.
-func MergeDOSYML(existing []byte, lines []string) []byte {
+func MergeDOSYML(existing []byte, lines []string, replace func(key string) bool) []byte {
 	var b bytes.Buffer
 	for _, l := range splitLines(existing) {
-		if !IsInputLine(l) {
+		key, _, _ := strings.Cut(l, ":")
+		if !IsInputLine(l) && (replace == nil || !replace(strings.TrimSpace(key))) {
 			b.WriteString(l + "\r\n")
 		}
 	}

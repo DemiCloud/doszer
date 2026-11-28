@@ -243,6 +243,11 @@ func (a *app) infoBody(rp *reporter, d *infoDialog) {
 	if m != nil && m.Boot.Exec != "" {
 		rp.row("Starts", m.Boot.Exec, colText)
 	}
+	if m != nil {
+		if lines := m.Machine.YMLLines(); len(lines) > 0 {
+			rp.row("Machine", strings.Join(lines, ", "), colText)
+		}
+	}
 	var pad []string
 	if r.Padmap {
 		pad = append(pad, "PADMAP.DBP")

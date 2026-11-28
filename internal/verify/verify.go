@@ -291,7 +291,7 @@ func checkWithManifest(names []string, byName map[string]*zip.File, m *manifest.
 	// what it should be depends on what it is: regenerating a conforming
 	// one reproduces it.
 	if build.BuildDOSYML(m, nil) != nil {
-		errs = append(errs, checkGenerated(byName, "DOS.YML", "[[input.pad]]", func(got []byte) []byte { return build.BuildDOSYML(m, got) })...)
+		errs = append(errs, checkGenerated(byName, "DOS.YML", "[machine] and [[input.pad]]", func(got []byte) []byte { return build.BuildDOSYML(m, got) })...)
 	}
 
 	// DOSZ.ICO (§6.8.4): regenerated from the program or ICO file in the

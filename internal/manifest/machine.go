@@ -1,0 +1,193 @@
+package manifest
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Machine is [machine] (spec §5.12): DOS.YML hardware settings by key, as
+// the TOML decoder gives them (int64, bool, string). Keys beginning with
+// extensionPrefix are ignored.
+type Machine map[string]any
+
+// machineKind is what a [machine] key takes.
+type machineKind int
+
+const (
+	kindEnum      machineKind = iota // one of values
+	kindInt                          // an integer, at least min
+	kindIntKB                        // a positive multiple of 1024
+	kindBool                         // true or false
+	kindHex                          // a string of hexadecimal digits
+	kindBoolOrStr                    // true, false, or a name
+)
+
+// MachineKey is one [machine] key: §5.12's table, in its order, which is
+// also DOS.YML's line order (§6.8.3). Values per DOSBox Pure 1.0 Preview
+// 8's DOSYMLLoader (dosbox_pure_run.h, ProcessKey, ParseCPU).
+type MachineKey struct {
+	Name   string
+	kind   machineKind
+	min    int64
+	values []string
+}
+
+var MachineKeys = []MachineKey{
+	{Name: "cpu_type", kind: kindEnum, values: []string{"auto", "generic_386", "generic_486", "generic_pentium", "generic_pentium_mmx"}},
+	{Name: "cpu_cycles", kind: kindInt, min: 100},
+	{Name: "cpu_hz", kind: kindInt, min: 500},
+	{Name: "cpu_year", kind: kindInt, min: 1970},
+	{Name: "cpu_max_cycles", kind: kindInt, min: 100},
+	{Name: "cpu_max_hz", kind: kindInt, min: 500},
+	{Name: "cpu_max_year", kind: kindInt, min: 1970},
+	{Name: "mem_size", kind: kindIntKB},
+	{Name: "mem_xms", kind: kindBool},
+	{Name: "mem_ems", kind: kindBool},
+	{Name: "mem_umb", kind: kindBool},
+	{Name: "mem_doslimit", kind: kindInt, min: 1},
+	{Name: "video_card", kind: kindEnum, values: []string{"generic_svga", "generic_hercules", "generic_cga", "generic_ega", "generic_vga", "generic_tandy", "generic_pcjr", "tandy", "pcjr", "svga_s3_trio", "svga_tseng_et3000", "svga_tseng_et4000", "svga_paradise_pvga1a"}},
+	{Name: "video_memory", kind: kindIntKB},
+	{Name: "video_voodoo", kind: kindEnum, values: []string{"v1_8mb", "v1_4mb", "none"}},
+	{Name: "video_cga_composite", kind: kindBool},
+	{Name: "sound_card", kind: kindEnum, values: []string{"sb16", "sb1", "sb2", "sbpro1", "sbpro2", "gameblaster", "none"}},
+	{Name: "sound_port", kind: kindHex},
+	{Name: "sound_irq", kind: kindInt},
+	{Name: "sound_dma", kind: kindInt},
+	{Name: "sound_hdma", kind: kindInt},
+	{Name: "sound_midi", kind: kindBoolOrStr},
+	{Name: "sound_mt32", kind: kindBoolOrStr},
+	{Name: "sound_sc55", kind: kindBoolOrStr},
+	{Name: "sound_gus", kind: kindBool},
+	{Name: "sound_tandy", kind: kindBool},
+	{Name: "volume_sb", kind: kindInt},
+	{Name: "volume_midi", kind: kindInt},
+	{Name: "volume_adlib", kind: kindInt},
+	{Name: "volume_speaker", kind: kindInt},
+	{Name: "volume_cdrom", kind: kindInt},
+	{Name: "volume_other", kind: kindInt},
+}
+
+// machineKeyNames are MachineKeys' names, for the key schema.
+func machineKeyNames() []string {
+	names := make([]string, len(MachineKeys))
+	for i, k := range MachineKeys {
+		names[i] = k.Name
+	}
+	return names
+}
+
+// Sets reports whether [machine] sets a DOS.YML key, which §6.8.3
+// replaces in a build's own DOS.YML; the build's other keys are kept.
+func (mc Machine) Sets(key string) bool {
+	if strings.HasPrefix(key, extensionPrefix) {
+		return false
+	}
+	_, ok := mc[key]
+	return ok
+}
+
+// validate checks [machine]'s values (§11).
+func (mc Machine) validate() []error {
+	var errs []error
+	speeds := 0
+	for _, k := range MachineKeys {
+		v, ok := mc[k.Name]
+		if !ok {
+			continue
+		}
+		if strings.HasPrefix(k.Name, "cpu_") && k.kind == kindInt {
+			speeds++
+		}
+		if err := k.check(v); err != nil {
+			errs = append(errs, fmt.Errorf("machine.%s: %w", k.Name, err))
+		}
+	}
+	if speeds > 1 {
+		errs = append(errs, fmt.Errorf("machine: at most one of cpu_cycles, cpu_hz, cpu_year, cpu_max_cycles, cpu_max_hz, cpu_max_year"))
+	}
+	return errs
+}
+
+func (k MachineKey) check(v any) error {
+	switch k.kind {
+	case kindEnum:
+		s, ok := v.(string)
+		if !ok || !slices.Contains(k.values, s) {
+			return fmt.Errorf("must be one of %s", strings.Join(k.values, ", "))
+		}
+	case kindInt:
+		n, ok := v.(int64)
+		if !ok || n < k.min {
+			return fmt.Errorf("must be an integer, at least %d", k.min)
+		}
+	case kindIntKB:
+		n, ok := v.(int64)
+		if !ok || n <= 0 || n%1024 != 0 {
+			return fmt.Errorf("must be a positive multiple of 1024 (KB)")
+		}
+	case kindBool:
+		if _, ok := v.(bool); !ok {
+			return fmt.Errorf("must be true or false")
+		}
+	case kindHex:
+		s, ok := v.(string)
+		if _, err := strconv.ParseUint(s, 16, 16); !ok || err != nil {
+			return fmt.Errorf("must be a string of hexadecimal digits, e.g. \"220\"")
+		}
+	case kindBoolOrStr:
+		switch x := v.(type) {
+		case bool:
+		case string:
+			if err := ymlString(x); err != nil {
+				return err
+			}
+		default:
+			return fmt.Errorf("must be true, false or a name")
+		}
+	}
+	return nil
+}
+
+// ymlString checks a string DOS.YML can hold as a value: no control
+// characters, no " #" (a comment), no spaces at either end (trimmed).
+func ymlString(s string) error {
+	switch {
+	case s == "":
+		return fmt.Errorf("must not be empty")
+	case strings.TrimSpace(s) != s:
+		return fmt.Errorf("must not begin or end with a space")
+	case strings.Contains(s, " #"):
+		return fmt.Errorf(`must not contain " #"`)
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("must not contain control characters")
+		}
+	}
+	return nil
+}
+
+// YMLLines returns [machine]'s DOS.YML lines (§6.8.3), without line
+// endings, in MachineKeys' order. mc must have been validated.
+func (mc Machine) YMLLines() []string {
+	var lines []string
+	for _, k := range MachineKeys {
+		v, ok := mc[k.Name]
+		if !ok {
+			continue
+		}
+		var s string
+		switch x := v.(type) {
+		case int64:
+			s = strconv.FormatInt(x, 10)
+		case bool:
+			s = strconv.FormatBool(x)
+		case string:
+			s = x
+		}
+		lines = append(lines, k.Name+": "+s)
+	}
+	return lines
+}

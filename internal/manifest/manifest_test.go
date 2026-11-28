@@ -155,6 +155,15 @@ func TestParseInvalid(t *testing.T) {
 		{"icon backslash", "format = 1\n[icon]\npath = 'GAME\\A.ICO'", "icon.path: must use / as separator"},
 		{"icon unknown key", "format = 1\n[icon]\npath = \"A.ICO\"\nfile = \"x\"", `unknown key "icon.file"`},
 		{"too many pads", "format = 1" + strings.Repeat("\n[[input.pad]]", 9), "input.pad: at most 8 entries"},
+		{"machine unknown key", "format = 1\n[machine]\ncpu_speed = 1", `unknown key "machine.cpu_speed"`},
+		{"machine bad enum", "format = 1\n[machine]\nsound_card = \"sb64\"", "machine.sound_card: must be one of"},
+		{"machine int as string", "format = 1\n[machine]\ncpu_year = \"1995\"", "machine.cpu_year: must be an integer"},
+		{"machine year too early", "format = 1\n[machine]\ncpu_year = 1960", "at least 1970"},
+		{"machine memory not KB", "format = 1\n[machine]\nmem_size = 1000", "machine.mem_size: must be a positive multiple of 1024"},
+		{"machine two speeds", "format = 1\n[machine]\ncpu_year = 1995\ncpu_max_cycles = 20000", "at most one of cpu_cycles"},
+		{"machine bool as string", "format = 1\n[machine]\nmem_ems = \"false\"", "machine.mem_ems: must be true or false"},
+		{"machine port not hex", "format = 1\n[machine]\nsound_port = \"22g\"", "machine.sound_port: must be a string of hexadecimal digits"},
+		{"machine midi comment", "format = 1\n[machine]\nsound_midi = \"Font #2\"", `machine.sound_midi: must not contain " #"`},
 	}
 
 	for _, tt := range tests {
@@ -218,5 +227,25 @@ wheel = ["f1 Help"]
 	}
 	if !reflect.DeepEqual(again.Input, m.Input) {
 		t.Errorf("round trip changed [[input.pad]]:\n%s", data)
+	}
+}
+
+func TestMachineYMLLines(t *testing.T) {
+	m, err := Parse([]byte(`format = 1
+[machine]
+volume_sb = 80
+sound_midi = "SoundFont GeneralUser GS"
+mem_ems = false
+cpu_max_year = 1995
+mem_size = 32768
+sound_port = "220"
+x-note = "ignored"
+`), "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"cpu_max_year: 1995", "mem_size: 32768", "mem_ems: false", "sound_port: 220", "sound_midi: SoundFont GeneralUser GS", "volume_sb: 80"}
+	if got := m.Machine.YMLLines(); !reflect.DeepEqual(got, want) {
+		t.Errorf("YMLLines = %q, want %q", got, want)
 	}
 }
