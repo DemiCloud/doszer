@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/config"
@@ -32,13 +33,15 @@ type storage struct {
 	storeScanning bool
 	srcSel        int
 	saveSel       int
-	saveGame      string // Saves shows this game's only (an archive path), "" every save
+	saveGame      string          // Saves shows this game's only (an archive path), "" every save
+	saveOpen      map[string]bool // games opened into their files, by saveRow.group
 	srcMulti      multiSel
 	saveMulti     multiSel
 }
 
 func (a *app) initStorage() {
 	a.storeCh = make(chan storeResult, 1)
+	a.saveOpen = map[string]bool{}
 }
 
 // rescanStorage reads the sources folder and the games' save folders
@@ -76,7 +79,7 @@ func (a *app) storageScanned(r storeResult) {
 	a.storeScanning = false
 	a.sourcesDir, a.sources, a.saveFiles = r.sourcesDir, r.sources, r.saves
 	a.srcSel = min(a.srcSel, len(a.sources)-1)
-	a.saveSel = min(a.saveSel, len(a.shownSaves())-1)
+	a.saveSel = max(0, min(a.saveSel, len(a.saveRows())-1))
 	a.dirty = true
 }
 
@@ -351,24 +354,113 @@ func (a *app) removeAll(paths []string, what string) {
 
 // --- Saves ---
 
+// saveRow is a line of the Saves list: a game's saves together (one
+// line for a game with one), or, under an open game, one of its files.
+type saveRow struct {
+	key   string         // the selection's key: a file's path, or "game:" and the game's key
+	group string         // the game's key: its archive, else the content name
+	saves []library.Save // a game line's files, newest first; a file line's one
+	child bool
+}
+
+// saveGroups are the shown saves by game, in the order their newest
+// file comes.
+func (a *app) saveGroups() []saveRow {
+	var out []saveRow
+	at := map[string]int{}
+	for _, s := range a.shownSaves() {
+		g := s.Game
+		if g == "" {
+			g = "content:" + filepath.Join(filepath.Dir(s.Path), s.Content)
+		}
+		if i, ok := at[g]; ok {
+			out[i].saves = append(out[i].saves, s)
+			continue
+		}
+		at[g] = len(out)
+		out = append(out, saveRow{key: "game:" + g, group: g, saves: []library.Save{s}})
+	}
+	for i := range out {
+		slices.SortStableFunc(out[i].saves, func(x, y library.Save) int { return y.Modified.Compare(x.Modified) })
+		if len(out[i].saves) == 1 {
+			out[i].key = out[i].saves[0].Path
+		}
+	}
+	slices.SortStableFunc(out, func(x, y saveRow) int { return y.saves[0].Modified.Compare(x.saves[0].Modified) })
+	return out
+}
+
+// saveRows are the list's lines, an open game's files below it.
+func (a *app) saveRows() []saveRow {
+	var out []saveRow
+	for _, g := range a.saveGroups() {
+		out = append(out, g)
+		if len(g.saves) > 1 && (a.saveOpen[g.group] || a.saveGame != "") {
+			for _, s := range g.saves {
+				out = append(out, saveRow{key: s.Path, group: g.group, saves: []library.Save{s}, child: true})
+			}
+		}
+	}
+	return out
+}
+
 func (a *app) saveOrder() []string {
-	ss := a.shownSaves()
-	out := make([]string, len(ss))
-	for i, s := range ss {
-		out[i] = s.Path
+	rows := a.saveRows()
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.key
 	}
 	return out
 }
 
 func (a *app) curSave() string {
-	if ss := a.shownSaves(); a.saveSel >= 0 && a.saveSel < len(ss) {
-		return ss[a.saveSel].Path
+	if rows := a.saveRows(); a.saveSel >= 0 && a.saveSel < len(rows) {
+		return rows[a.saveSel].key
 	}
 	return ""
 }
 
+// saveFilesOf are the files the selection's keys name: a game line's
+// every file.
+func (a *app) saveFilesOf(keys []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	groups := a.saveGroups()
+	for _, k := range keys {
+		if _, ok := strings.CutPrefix(k, "game:"); !ok {
+			add(k)
+			continue
+		}
+		for _, g := range groups {
+			if g.key == k {
+				for _, s := range g.saves {
+					add(s.Path)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (a *app) saveRowH(r saveRow) int32 {
+	if r.child {
+		return a.logSubH()
+	}
+	return a.storageRowH()
+}
+
 func (a *app) savesH() int32 {
-	return a.pad() + int32(len(a.shownSaves()))*(a.storageRowH()+a.rowGap()) + a.pad()
+	h := a.pad()
+	for _, r := range a.saveRows() {
+		h += a.saveRowH(r) + a.rowGap()
+	}
+	return h + a.pad()
 }
 
 func (a *app) savesToolbar(x, y int32) {
@@ -421,66 +513,113 @@ func (a *app) drawSaves() {
 	}
 	ax, ay, aw, ah := a.area()
 	p := a.pad()
-	rh := a.storageRowH()
-	for i := range ss {
-		s := ss[i]
-		x, y, w := ax+p, ay+p+int32(i)*(rh+a.rowGap())-a.scroll[pageSaves], aw-2*p
-		if y+rh < ay || y > ay+ah {
-			continue
+	y := ay + p - a.scroll[pageSaves]
+	for i, r := range a.saveRows() {
+		h := a.saveRowH(r)
+		if y+h >= ay && y <= ay+ah {
+			sel := i == a.saveSel
+			if a.saveMulti.count() > 1 {
+				sel = a.saveMulti.has(r.key)
+			}
+			a.drawSaveRow(r, i, ax+p, y, aw-2*p, h, sel)
 		}
-		sel := i == a.saveSel
-		if a.saveMulti.count() > 1 {
-			sel = a.saveMulti.has(s.Path)
-		}
-		a.card(x, y, w, rh, sel, a.hovered(x, y, w, rh))
-		path, idx := s.Path, i
-		a.dragItem(&a.saveMulti, a.saveOrder, path, x, y, w, rh, nil)
-		a.clipHit(x, y, w, rh, func(bool) {
-			a.saveMulti.click(a.saveOrder(), path, a.curSave(), a.rightClicking)
-			a.saveSel = idx
-			a.menuAt = func() { a.savesMenu(a.saveMulti.selected(a.saveOrder(), a.curSave())) }
-		})
-		is := a.px(44)
-		name, c := s.Content, colShell
-		if s.Game != "" {
-			name, c = a.gameName(s.Game), colDOS
-		}
-		if g := a.find(s.Game); g != nil {
-			a.drawIcon(g, x+a.px(14), y+(rh-is)/2, is)
-		} else {
-			a.initialTile(name, c, x+a.px(14), y+(rh-is)/2, is)
-		}
-		tx := x + a.px(14) + is + a.px(14)
-		right := a.px(220)
-		tw := w - (tx - x) - right
-		a.text(a.ellipsize(name, tw, 15, true), tx, y+a.px(12), 15, true, colText)
-		by := y + a.px(12) + a.lineHeight(15, true) + a.px(6)
-		bx := tx + a.badge(s.Kind, colMuted, tx, by) + a.px(8)
-		if s.Game == "" {
-			bx += a.badge("no game", colShell, bx, by) + a.px(8)
-		}
-		a.text(a.ellipsize(filepath.Base(s.Path), tx+tw-bx, 12, false), bx, by+a.px(3), 12, false, colMuted)
-		rx := x + w - a.px(16)
-		a.textRight(size(s.Size), rx, y+a.px(14), 13, false, colText)
-		a.textRight(s.Modified.Local().Format("Jan 2, 2006 3:04 PM"), rx, y+a.px(36), 12, false, colMuted)
+		y += h + a.rowGap()
 	}
 }
 
-// savesMenu is the selected save files' menu.
-func (a *app) savesMenu(paths []string) {
+// drawSaveRow draws line i of the Saves list.
+func (a *app) drawSaveRow(r saveRow, i int, x, y, w, h int32, sel bool) {
+	s := r.saves[0]
+	if r.child {
+		x, w = x+a.px(24), w-a.px(24)
+	}
+	a.card(x, y, w, h, sel, a.hovered(x, y, w, h))
+	a.dragItem(&a.saveMulti, a.saveOrder, r.key, x, y, w, h, nil)
+	a.clipHit(x, y, w, h, func(bool) {
+		was := a.curSave() == r.key && a.saveMulti.count() <= 1
+		plain := a.saveMulti.click(a.saveOrder(), r.key, a.curSave(), a.rightClicking)
+		if plain && was && !r.child && len(r.saves) > 1 && a.saveGame == "" {
+			a.saveOpen[r.group] = !a.saveOpen[r.group]
+		}
+		a.saveSel = i
+		a.menuAt = func() { a.savesMenu(a.saveMulti.selected(a.saveOrder(), a.curSave())) }
+	})
+	rx := x + w - a.px(16)
+	if r.child { // one of an open game's files
+		tx := x + a.px(14)
+		bx := tx + a.badge(s.Kind, colMuted, tx, y+(h-a.lineHeight(12, false))/2-a.px(3)) + a.px(8)
+		a.text(a.ellipsize(filepath.Base(s.Path), w-(bx-x)-a.px(260), 12, false), bx, y+(h-a.lineHeight(12, false))/2, 12, false, colMuted)
+		a.textRight(s.Modified.Local().Format("Jan 2, 2006 3:04 PM"), rx, y+(h-a.lineHeight(12, false))/2, 12, false, colMuted)
+		a.textRight(size(s.Size), rx-a.px(170), y+(h-a.lineHeight(13, false))/2, 13, false, colText)
+		return
+	}
+	is := a.px(44)
+	name, c := s.Content, colShell
+	if s.Game != "" {
+		name, c = a.gameName(s.Game), colDOS
+	}
+	if g := a.find(s.Game); g != nil {
+		a.drawIcon(g, x+a.px(14), y+(h-is)/2, is)
+	} else {
+		a.initialTile(name, c, x+a.px(14), y+(h-is)/2, is)
+	}
+	tx := x + a.px(14) + is + a.px(14)
+	tw := w - (tx - x) - a.px(220)
+	a.text(a.ellipsize(name, tw, 15, true), tx, y+a.px(12), 15, true, colText)
+	by := y + a.px(12) + a.lineHeight(15, true) + a.px(6)
+	bx := tx
+	var total int64
+	for _, f := range r.saves {
+		total += f.Size
+	}
+	if len(r.saves) > 1 {
+		mark := "►"
+		if a.saveOpen[r.group] || a.saveGame != "" {
+			mark = "▼"
+		}
+		a.text(mark, bx, by+a.px(3), 12, false, colMuted)
+		bx += a.textWidth(mark, 12, false) + a.px(8)
+		seen := map[string]bool{}
+		for _, f := range r.saves {
+			if !seen[f.Kind] {
+				seen[f.Kind] = true
+				bx += a.badge(f.Kind, colMuted, bx, by) + a.px(8)
+			}
+		}
+	} else {
+		bx += a.badge(s.Kind, colMuted, bx, by) + a.px(8)
+	}
+	if s.Game == "" {
+		bx += a.badge("no game", colShell, bx, by) + a.px(8)
+	}
+	what := filepath.Base(s.Path)
+	if len(r.saves) > 1 {
+		what = plural(len(r.saves), "file")
+	}
+	a.text(a.ellipsize(what, tx+tw-bx, 12, false), bx, by+a.px(3), 12, false, colMuted)
+	a.textRight(size(total), rx, y+a.px(14), 13, false, colText)
+	a.textRight(s.Modified.Local().Format("Jan 2, 2006 3:04 PM"), rx, y+a.px(36), 12, false, colMuted)
+}
+
+// savesMenu is the selected lines' menu.
+func (a *app) savesMenu(keys []string) {
+	paths := a.saveFilesOf(keys)
 	if len(paths) == 0 {
 		return
 	}
 	var items []menuItem
-	if len(paths) == 1 {
-		p := paths[0]
+	if len(keys) == 1 {
+		game := ""
 		for _, s := range a.saveFiles {
-			if s.Path == p && s.Game != "" {
-				g := s.Game
-				items = append(items, menuItem{label: "Show the game", fn: func() { a.showGame(g) }})
+			if s.Path == paths[0] {
+				game = s.Game
 			}
 		}
+		if game != "" {
+			items = append(items, menuItem{label: "Show the game", fn: func() { a.showGame(game) }})
+		}
 		if canOpen() {
+			p := paths[0]
 			items = append(items, menuItem{label: "Show in folder", fn: func() { a.showInFolder(p) }})
 		}
 		items = append(items, menuItem{label: "-"})

@@ -106,6 +106,15 @@ func TestScreenshot(t *testing.T) {
 		},
 		"sources.png": func(a *App) { a.Show("sources") },
 		"saves.png":   func(a *App) { a.Show("saves") },
+		"savesopen.png": func(a *App) { // the first game with several saves, opened, its newest file selected
+			a.Show("saves")
+			for i, r := range a.saveRows() {
+				if len(r.saves) > 1 {
+					a.saveOpen[r.group], a.saveSel = true, i+1
+					break
+				}
+			}
+		},
 		"deletegame.png": func(a *App) { // delete a game: its saves and source offered
 			if len(a.view) > 0 {
 				a.deleteArchives([]string{a.list[a.view[0]].Path})
