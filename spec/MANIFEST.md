@@ -253,9 +253,9 @@ The archive's icon, for a frontend to show (§12).
 
 | Key | Type | Meaning |
 |---|---|---|
-| `path` | string | Required. An ICO file, or a program (an MZ executable with an NE or PE header) that has an icon resource. A path within the build, or, with `media`, within that media's data track file system as `[[extract]]` `from` takes it (§5.7). |
+| `path` | string | Required. An ICO file, a PNG, GIF, JPEG or BMP image, or a program (an MZ executable with an NE or PE header) that has an icon resource. A path within the build, or, with `media`, within that media's data track file system as `[[extract]]` `from` takes it (§5.7). |
 | `media` | string | `id` of a `[[source.media]]` entry to read `path` from. |
-| `index` | integer | Which of a program's icons: its icon groups in resource table order (§6.8.4), counted from `0`. Default `0`. Ignored for an ICO file. |
+| `index` | integer | Which of a program's icons: its icon groups in resource table order (§6.8.4), counted from `0`. Default `0`. Ignored for an ICO file or an image. |
 
 `[icon]` reads its file without adding it to the build: an icon read from
 media needs no `[[extract]]`, and a file in the build stays as it is.
@@ -434,8 +434,39 @@ by the generated lines.
 
 An ICO file. If `[icon]` `path` names an ICO file - one beginning with the
 16-bit little-endian values `0`, `1` and an image count of at least `1` -
-`DOSZ.ICO` is that file unchanged. Otherwise `path` MUST name a program,
+`DOSZ.ICO` is that file unchanged. If it names an image (below),
+`DOSZ.ICO` is that image converted. Otherwise `path` MUST name a program,
 and `DOSZ.ICO` is its icon group number `index` written as an ICO file.
+
+An image is recognized by its first bytes: PNG (`89 50 4E 47 0D 0A 1A
+0A`), GIF (`GIF87a` or `GIF89a`), JPEG (`FF D8 FF`) or BMP (`BM`; an
+uncompressed one of 8, 24 or 32 bits per pixel). It is converted as
+follows:
+
+1. Its pixels - a GIF's first image, a PNG's samples as stored (colour
+   space chunks ignored) - are taken as 8-bit red, green, blue and alpha,
+   not premultiplied. A 16-bit sample keeps its high byte. A pixel without
+   alpha is opaque (`255`).
+2. If its width or height exceeds 256, it is reduced by the factor
+   *k* = ceil(max(width, height) / 256), to ceil(width / *k*) by
+   ceil(height / *k*) pixels. Output pixel (*x*, *y*) is made from the
+   source pixels (*kx* + *i*, *ky* + *j*), 0 ≤ *i*, *j* < *k*, that
+   exist: its alpha is the rounded mean of their alphas, and each colour
+   channel the rounded mean of that channel weighted by alpha (the sum of
+   channel × alpha over the sum of alpha), or `0` if every alpha is `0`.
+   The rounded mean of a sum *s* over *n* is floor((2*s* + *n*) / 2*n*).
+3. If it is not square, it is placed on a transparent square (all
+   channels `0`) the size of its longer side, at offset
+   floor((side - width) / 2), floor((side - height) / 2).
+4. It is written as an ICO file of one 32-bit image of *n* × *n*
+   pixels: the header (`0`, `1`, `1`); one entry (width and height as
+   one byte each, `0` for 256; `0`; `0`; planes `1`; bit count `32`; the
+   image data's length; its offset, `22`); then the image data: a
+   40-byte bitmap header (`40`, *n*, 2*n*, planes `1`, bit count `32`,
+   then 24 zero bytes), the pixel rows from the bottom up, each pixel as
+   blue, green, red and alpha, then the mask rows from the bottom up,
+   each padded with zero bits to a multiple of 4 bytes, a bit set (most
+   significant bit first) where the pixel's alpha is `0`.
 
 A program's icon groups are its resources of type `RT_GROUP_ICON` (14), in
 the order its resource table lists them: for NE, the order of the type's
@@ -544,11 +575,12 @@ build date.
 ## 9. Equivalence
 
 Two archives are equivalent if they contain the same set of entry paths and,
-for every entry except `DOSZ.TOML` and entries produced by lossy audio
-encoding, identical uncompressed content.
+for every entry except `DOSZ.TOML`, entries produced by lossy audio
+encoding and a `DOSZ.ICO` converted from a JPEG image (§6.8.4), identical
+uncompressed content.
 
 Lossy audio encoding is not required to be deterministic across encoder
-versions. A recipe requiring full equivalence SHOULD set `audio = "wav"`.
+versions, nor JPEG decoding across decoders. A recipe requiring full equivalence SHOULD set `audio = "wav"`.
 
 ## 10. Conformance
 
@@ -585,7 +617,8 @@ shell model, `WINDOWS/WIN.INI`, `WINDOWS/SYSTEM.INI`, `WINDOWS/PROGMAN.INI` or
 `WINDOWS/*.GRP`, or, under the shell or OS image model, `DOSBOX.BAT`.
 It MUST also reject a build in which flattening (§6.3) would give two entries
 the same path, and one whose `[icon]` `path` does not exist, or is neither an
-ICO file nor a program with an icon group numbered `index`.
+ICO file, an image (§6.8.4) nor a program with an icon group numbered
+`index`.
 
 A `trim` pattern or `rewrite` rule that matches nothing SHOULD produce a
 warning, as SHOULD a media that is not found or a track that is not verified

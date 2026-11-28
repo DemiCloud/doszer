@@ -84,8 +84,8 @@ func Template(o TemplateOptions) string {
 `)
 	b.WriteString(line("audio", o.Audio, `"ogg"`))
 	b.WriteString(`
-# The archive's icon (DOSZ.ICO), for game lists: an ICO file or a Windows
-# program's icon, in the build or, with media, on a disc (e.g. the one its
+# The archive's icon (DOSZ.ICO), for game lists: an ICO file, an image
+# (PNG, GIF, JPEG, BMP) or a Windows program's icon, in the build or, with media, on a disc (e.g. the one its
 # AUTORUN.INF names). index picks one of a program's icons.
 `)
 	if ic := o.Icon; ic != nil {

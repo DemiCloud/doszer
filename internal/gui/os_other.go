@@ -97,7 +97,7 @@ func pickFilesMulti(title string, kind int, multi bool) []string {
 	case fileArchive:
 		pat, name = "*.dosz *.DOSZ *.dosp *.DOSP", "DOSBox Pure archives"
 	case fileIcon:
-		pat, name = "*.ico *.ICO *.exe *.EXE *.dll *.DLL", "Icons and programs"
+		pat, name = "*.ico *.ICO *.png *.PNG *.jpg *.JPG *.jpeg *.JPEG *.gif *.GIF *.bmp *.BMP *.exe *.EXE *.dll *.DLL", "Icons, images and programs"
 	case filePad:
 		pat, name = "*.toml *.TOML *.dbp *.DBP *.yml *.YML *.yaml *.YAML *.dosz *.DOSZ *.zip *.ZIP", "Gamepad mappings"
 	}

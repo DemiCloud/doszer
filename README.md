@@ -395,8 +395,10 @@ details:
 ## Icon
 
 `[icon]` (spec §5.11) gives an archive an icon, written as `DOSZ.ICO` in
-its root: an ICO file, or a Windows program's icon (NE or PE resources;
-`index` picks one of several), from the build or, with `media`, straight
+its root: an ICO file; a PNG, GIF, JPEG or BMP image, converted (at most
+256 pixels a side, centred on a transparent square); or a Windows
+program's icon (NE or PE resources; `index` picks one of several), from
+the build or, with `media`, straight
 from a disc without adding the file to the archive:
 
 ```toml

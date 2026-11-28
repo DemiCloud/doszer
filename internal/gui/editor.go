@@ -57,7 +57,7 @@ type editDialog struct {
 	iconPath    string
 	iconAdd     string // a file on disk, added as iconPath (repack --add)
 	iconChanged bool
-	iconCands   []string // the archive's ICO files and programs with icons
+	iconCands   []string // the archive's ICO files, images and programs with icons
 	iconData    []byte   // the icon shown
 	iconTex     *texture
 }
@@ -148,7 +148,7 @@ func (e *editDialog) scan() {
 		case up == "DOSZ.ICO":
 			e.iconData, _ = readZip(f)
 			continue
-		case strings.HasSuffix(up, ".ICO"):
+		case strings.HasSuffix(up, ".ICO"), isImageName(up):
 			e.iconCands = append(e.iconCands, f.Name)
 			continue
 		}
@@ -184,6 +184,17 @@ func (e *editDialog) scan() {
 	sort.Strings(e.dosProgs)
 	sort.Strings(e.winProgs)
 	sort.Strings(e.iconCands)
+}
+
+// isImageName reports whether an upper-case file name is an image's
+// that [icon] takes (spec §6.8.4).
+func isImageName(up string) bool {
+	for _, ext := range []string{".PNG", ".GIF", ".JPG", ".JPEG", ".BMP"} {
+		if strings.HasSuffix(up, ext) {
+			return true
+		}
+	}
+	return false
 }
 
 // readZip reads an archive entry of at most 32 MiB.
@@ -234,7 +245,7 @@ func (a *app) chooseIconFromArchive(e *editDialog, p string) {
 	}
 }
 
-// chooseIconFile adds a file (an ICO, or a program to take it from) to
+// chooseIconFile adds a file (an ICO, an image, or a program to take it from) to
 // the archive as its icon.
 func (a *app) chooseIconFile(e *editDialog) {
 	p, ok := pickFile("Choose an icon", fileIcon)

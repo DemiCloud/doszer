@@ -1,5 +1,6 @@
-// Package icon makes an archive's DOSZ.ICO (spec §6.8.4) from an ICO file
-// or a program's icon group (NE or PE resources), and decodes an ICO file
+// Package icon makes an archive's DOSZ.ICO (spec §6.8.4) from an ICO
+// file, an image (PNG, GIF, JPEG, BMP) or a program's icon group (NE or
+// PE resources), and decodes an ICO file
 // to an image for doszer's window.
 package icon
 
@@ -27,11 +28,22 @@ func IsICO(data []byte) bool {
 }
 
 // Make returns DOSZ.ICO for a file (spec §6.8.4): an ICO file unchanged,
-// or a program's icon group number index as an ICO file.
+// an image converted (FromImage), or a program's icon group number index
+// as an ICO file.
 func Make(r io.ReaderAt, size int64, index int) ([]byte, error) {
-	head := make([]byte, min(size, 6))
+	head := make([]byte, min(size, 8))
 	if _, err := r.ReadAt(head, 0); err != nil && err != io.EOF {
 		return nil, err
+	}
+	if kind := ImageKind(head); kind != "" && !IsICO(head) {
+		if size > maxImage {
+			return nil, fmt.Errorf("%s image of %d bytes is too large", kind, size)
+		}
+		data := make([]byte, size)
+		if _, err := r.ReadAt(data, 0); err != nil && err != io.EOF {
+			return nil, err
+		}
+		return FromImage(data)
 	}
 	if IsICO(head) {
 		if size > maxResource {
@@ -182,7 +194,7 @@ func (f *file) bytes(r res) ([]byte, error) {
 func (f *file) open() (resources, error) {
 	mz, err := f.read(0, 64)
 	if err != nil || mz[0] != 'M' || mz[1] != 'Z' {
-		return nil, errors.New("neither an ICO file nor a program")
+		return nil, errors.New("neither an ICO file, an image nor a program")
 	}
 	hdr := int64(binary.LittleEndian.Uint32(mz[0x3c:]))
 	sig, err := f.read(hdr, 4)

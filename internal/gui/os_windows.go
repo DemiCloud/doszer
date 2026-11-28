@@ -174,7 +174,7 @@ func pickFilesFlags(title string, kind int, flags uint32) []string {
 	case fileArchive:
 		types = [][2]string{{"DOSBox Pure archives (*.dosz, *.dosp)", "*.dosz;*.dosp"}, {"All files", "*.*"}}
 	case fileIcon:
-		types = [][2]string{{"Icons and programs (*.ico, *.exe, *.dll)", "*.ico;*.exe;*.dll"}, {"All files", "*.*"}}
+		types = [][2]string{{"Icons, images and programs (*.ico, *.png, *.jpg, *.gif, *.bmp, *.exe, *.dll)", "*.ico;*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.exe;*.dll"}, {"All files", "*.*"}}
 	case filePad:
 		types = [][2]string{{"Gamepad mappings (DOSZ.TOML, PADMAP.DBP, DOS.YML, *.dosz)", "*.toml;*.dbp;*.yml;*.yaml;*.dosz;*.zip"}, {"All files", "*.*"}}
 	}
