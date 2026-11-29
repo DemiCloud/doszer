@@ -35,6 +35,8 @@ type Result struct {
 	// of the last track that lie in the lead-out; left as zeros (silence,
 	// as they almost always are), the dump can still match Redump.
 	Errors []string
+	// Reused is set when Import found the image already in Dir.
+	Reused bool
 }
 
 // Run dumps the disc in opts.Drive to disc<N>.cue and its tracks in

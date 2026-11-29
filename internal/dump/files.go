@@ -28,6 +28,8 @@ type DiskResult struct {
 	// An ImageDisk image's sectors not imaged (left as zeros), imaged
 	// with a data error (kept as read) and with a deleted-data mark.
 	Bad, Errors, Deleted []int64
+	// Reused is set when dir already held this image under its name.
+	Reused bool
 }
 
 // ImportDisk copies a FAT disk image (a floppy, or a hard disk) into dir
@@ -39,6 +41,8 @@ type DiskResult struct {
 // doesn't (only IMG, IMA, VHD and JRC: DBP_Mount), is converted to .img.
 // DOSBox Pure checks a floppy image's size against its geometry list
 // (init_dosbox_parse_drives), so one of another size is refused here.
+// The same image already in dir under its name is reused (a retried
+// import); a different one there is an error.
 func ImportDisk(image, dir string) (*DiskResult, error) {
 	f, err := os.Open(image)
 	if err != nil {
@@ -78,6 +82,15 @@ func ImportDisk(image, dir string) (*DiskResult, error) {
 		return nil, err
 	}
 	res.Image = filepath.Join(dir, name)
+	if _, err := src.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	if same, err := sameContent(res.Image, io.LimitReader(src, size)); err != nil {
+		return nil, err
+	} else if same {
+		res.Reused = true
+		return res, nil
+	}
 	if _, err := src.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}

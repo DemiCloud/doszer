@@ -1059,7 +1059,11 @@ Options:
 				rec.Errors = append(rec.Errors, fmt.Sprintf("sector %d not imaged", s))
 			}
 			runlog.Update(func(r *runlog.Report) { r.Dump = rec })
-			fmt.Fprintf(stdout, "Imported %s\n", res.Image)
+			if res.Reused {
+				fmt.Fprintf(stdout, "Already imported: %s\n", res.Image)
+			} else {
+				fmt.Fprintf(stdout, "Imported %s\n", res.Image)
+			}
 			if sum, err := fileSHA1(res.Image); err == nil {
 				identifyFloppy(rec, sum, stringOr(*floppyDat, cfg.Build.FloppyDAT))
 			}
@@ -1080,7 +1084,11 @@ Options:
 			return err
 		}
 		dumpRecord = &runlog.Dump{From: *from, Cue: res.Cue}
-		fmt.Fprintf(stdout, "Imported %s (%d track file(s))\n", res.Cue, len(res.Tracks))
+		if res.Reused {
+			fmt.Fprintf(stdout, "Already imported: %s\n", res.Cue)
+		} else {
+			fmt.Fprintf(stdout, "Imported %s (%d track file(s))\n", res.Cue, len(res.Tracks))
+		}
 		return verifyImage(res.Cue, 0, dat2, false)
 	}
 	if *offset != 0 {

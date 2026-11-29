@@ -104,6 +104,19 @@ func TestImportDisk(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := res.Image
+			// Imported again (a retried import): reused, not an error.
+			if again, err := ImportDisk(p, src); err != nil || !again.Reused || again.Image != got {
+				t.Errorf("again: %+v, %v; want %s reused", again, err, got)
+			}
+			// A different image of that name there: refused.
+			changed := append([]byte(nil), tt.data...)
+			if ext := filepath.Ext(tt.file); ext == ".img" || ext == ".ima" {
+				changed[len(changed)-1] ^= 0xFF
+				os.WriteFile(p, changed, 0o644)
+				if _, err := ImportDisk(p, src); err == nil {
+					t.Error("a different image imported over the first")
+				}
+			}
 			if filepath.Base(got) != tt.want {
 				t.Errorf("wrote %s, want %s", filepath.Base(got), tt.want)
 			}

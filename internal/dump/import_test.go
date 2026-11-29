@@ -17,15 +17,32 @@ func TestImport(t *testing.T) {
 	os.WriteFile(filepath.Join(src, "game.bin"), append(append([]byte(nil), data...), audio...), 0o644)
 	os.WriteFile(filepath.Join(src, "game.cue"), []byte("FILE \"game.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    PREGAP 00:00:02\n    INDEX 01 00:00:03\n"), 0o644)
 
+	// A second disc, its audio one byte different.
+	other := append(append([]byte(nil), data...), audio...)
+	other[len(other)-1] = 'B'
+	os.WriteFile(filepath.Join(src, "other.bin"), other, 0o644)
+	os.WriteFile(filepath.Join(src, "other.cue"), []byte("FILE \"other.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    PREGAP 00:00:02\n    INDEX 01 00:00:03\n"), 0o644)
+
 	dir := t.TempDir()
-	for _, name := range []string{"disc1", "disc2"} {
-		res, err := Import(filepath.Join(src, "game.cue"), dir, 0)
+	for _, step := range []struct {
+		image, want string
+		reused      bool
+	}{
+		{"game.cue", "disc1", false},
+		{"game.cue", "disc1", true}, // a retried import: kept, not disc2
+		{"other.cue", "disc2", false},
+		{"other.cue", "disc2", true},
+	} {
+		res, err := Import(filepath.Join(src, step.image), dir, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := filepath.Join(dir, name+".cue"); res.Cue != want {
-			t.Errorf("Cue = %s, want %s", res.Cue, want)
+		if want := filepath.Join(dir, step.want+".cue"); res.Cue != want || res.Reused != step.reused {
+			t.Errorf("%s: Cue = %s, Reused %v, want %s, %v", step.image, res.Cue, res.Reused, want, step.reused)
 		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "disc3.cue")); err == nil {
+		t.Error("disc3.cue written")
 	}
 
 	files := map[string][]byte{
