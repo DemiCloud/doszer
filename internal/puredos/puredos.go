@@ -16,6 +16,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net/http"
 	"os"
@@ -301,4 +302,45 @@ func Select() (*DB, error) {
 		return nil, fetchErr
 	}
 	return db, nil
+}
+
+// DirEntries lists a source directory's files as Match takes them: name
+// relative to dir, size and CRC-32, read from each file. Files larger
+// than maxFile (a disc image) are left out: no set lists one.
+func DirEntries(dir string, maxFile int64) ([]Entry, error) {
+	var out []Entry
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		fi, err := d.Info()
+		if err != nil || fi.Size() == 0 || fi.Size() > maxFile {
+			return err
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		h := crc32.NewIEEE()
+		if _, err := io.Copy(h, f); err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, p)
+		out = append(out, Entry{Name: filepath.ToSlash(rel), Size: fi.Size(), CRC: h.Sum32()})
+		return nil
+	})
+	return out, err
+}
+
+// Title is a set's game title: its description, else its name without
+// the year, company and variant in parentheses.
+func (g *Game) Title() string {
+	if g.Description != "" {
+		return g.Description
+	}
+	if i := strings.Index(g.Name, " ("); i > 0 {
+		return g.Name[:i]
+	}
+	return g.Name
 }

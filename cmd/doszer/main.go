@@ -416,7 +416,7 @@ Options:
   -f, --force             overwrite an existing manifest
       --name NAME         canonical name (default: source directory name)
       --no-icon           don't look for the game's icon
-      --no-ids            don't look the game up on Wikidata for [ids]
+      --no-ids            don't look the game up (Pure DOS DAT, Wikidata) for its name and [ids]
       --no-media          don't identify disc images in the source
       --os PATH           OS image model: OS image path, without extension
       --shell PATH        shell model: system shell path, without extension
@@ -434,6 +434,7 @@ Options:
 		return fmt.Errorf("%s: not a directory", source)
 	}
 
+	nameGiven := o.Name != ""
 	if o.Name == "" {
 		abs, err := filepath.Abs(source)
 		if err != nil {
@@ -509,8 +510,29 @@ Options:
 	if !*noIcon {
 		chooseIcon(&o, source)
 	}
+	// No disc for Redump to name: the source's files may be a Pure DOS
+	// DAT set, which gives the game's title and year.
+	year := 0
+	if len(o.Media) == 0 && !*noIDs {
+		status.Step("Matching the files against the Pure DOS DAT")
+		var set *puredos.Game
+		if dat, err := puredos.Select(); err == nil && dat != nil {
+			if es, err := puredos.DirEntries(source, 64<<20); err == nil {
+				set = dat.Match(es)
+			}
+		}
+		endSteps(nil)
+		if set != nil {
+			fmt.Fprintf(stdout, "Pure DOS DAT: %s\n", set.Name)
+			year, _ = strconv.Atoi(set.Year)
+			if !nameGiven {
+				o.Name = set.Title()
+				runlog.Decide("name", o.Name, "the Pure DOS DAT set the files match: "+set.Name)
+			}
+		}
+	}
 	if !*noIDs {
-		chooseIDs(&o)
+		chooseIDs(&o, year)
 	}
 
 	content := manifest.Template(o)
@@ -3111,7 +3133,7 @@ var redumpTags = regexp.MustCompile(`\s*\([^)]*\)`)
 // chooseIDs fills o.IDs from the built-in Wikidata snapshot: the first of
 // the game's name and its first disc's Redump name (tags removed) that
 // exactly one game has. A title several games share is left alone.
-func chooseIDs(o *manifest.TemplateOptions) {
+func chooseIDs(o *manifest.TemplateOptions, year int) {
 	if !wikidata.Loaded() {
 		return
 	}
@@ -3120,7 +3142,7 @@ func chooseIDs(o *manifest.TemplateOptions) {
 		titles = append(titles, strings.TrimSpace(redumpTags.ReplaceAllString(o.Media[0].RedumpName, "")))
 	}
 	for _, t := range titles {
-		gs := wikidata.Find(t, 0)
+		gs := wikidata.Find(t, year)
 		switch {
 		case len(gs) == 1:
 			g := gs[0]
