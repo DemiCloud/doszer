@@ -177,3 +177,20 @@ func TestScanPureDOS(t *testing.T) {
 		}
 	}
 }
+
+// TestScanIdentified: an archive whose manifest has [ids] is identified,
+// though no datfile vouches for it; one without isn't.
+func TestScanIdentified(t *testing.T) {
+	dir := t.TempDir()
+	writeArchive(t, filepath.Join(dir, "Known.dosz"), map[string]string{"DOSZ.TOML": "format = 1\nname = \"Known\"\n[ids]\nmobygames = 1381\n", "GAME.EXE": "MZ"})
+	writeArchive(t, filepath.Join(dir, "Unknown.dosz"), map[string]string{"DOSZ.TOML": "format = 1\nname = \"Unknown\"\n", "GAME.EXE": "MZ"})
+	games, err := Scan([]string{dir}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range games {
+		if want := g.Name == "Known"; g.Identified != want || g.Verified {
+			t.Errorf("%s: identified %v, verified %v", g.Name, g.Identified, g.Verified)
+		}
+	}
+}

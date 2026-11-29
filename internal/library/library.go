@@ -55,6 +55,7 @@ type Game struct {
 	Verified   bool          // every disc it declares has a Redump match, or with none, its files match a Pure DOS DAT set
 	RedumpLink string        // that disc's Redump page, as its manifest records it (redump.NormalizeLink it)
 	PureDOS    *puredos.Game // a game with no disc: the Pure DOS DAT set its files match, if any
+	Identified bool          // its manifest has [ids]: which game it is is known, though no datfile vouches for its files
 
 	LastPlayed time.Time
 	PlayTime   time.Duration
@@ -179,6 +180,7 @@ func read(dir, p string, dat *puredos.DB) Game {
 					if m.Name != "" {
 						g.Name = m.Name
 					}
+					g.Identified = len(m.IDs.URLs()) > 0
 					// The disc identifies the game, as a title ID would.
 					if len(m.Source.Media) > 0 {
 						g.Verified = true

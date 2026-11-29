@@ -501,6 +501,9 @@ func (a *app) drawRow(g *library.Game, x, y, w, h int32, sel, hover bool) {
 	case g.Disc == "" && g.PureDOS != nil:
 		// Its files are a Pure DOS DAT set.
 		a.badge("PureDOS", colDOS, mx, my)
+	case g.Disc == "" && g.Identified:
+		// No datfile vouches for its files, but its [ids] say which game.
+		a.badge("Identified", colShell, mx, my)
 	case g.Disc == "":
 		// Nothing a datfile vouches for: no disc to check against Redump.
 		a.badge("Unverified", colFaint, mx, my)
@@ -519,9 +522,12 @@ func (a *app) drawRow(g *library.Game, x, y, w, h int32, sel, hover bool) {
 			a.copyText(full)
 			a.say("Copied the disc's SHA-1: "+full, false)
 		})
-		if g.Verified {
+		switch {
+		case g.Verified:
 			a.text("Redump", mx+iw+a.px(8), my+a.px(3), 12, false, colDOS)
-		} else {
+		case g.Identified:
+			a.text("Identified", mx+iw+a.px(8), my+a.px(3), 12, false, colShell)
+		default:
 			a.text("Unverified", mx+iw+a.px(8), my+a.px(3), 12, false, colFaint)
 		}
 	}
@@ -822,7 +828,7 @@ func (a *app) matchesFilter(g *library.Game) bool {
 	case filterBroken, filterUnmet, filterNoIcon, filterUnreadable:
 		return a.problem(g, a.filter)
 	case filterUnverified:
-		return g.Err == "" && !g.Verified
+		return g.Err == "" && !g.Verified && !g.Identified
 	}
 	if root, ok := strings.CutPrefix(a.filter, filterIn); ok {
 		return g.Root == root

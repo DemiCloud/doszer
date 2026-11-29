@@ -239,6 +239,8 @@ func (a *app) drawInfo() {
 		a.badge("PureDOS", colDOS, bx, ty)
 	case g.Verified:
 		a.badge("Redump", colDOS, bx, ty)
+	case g.Identified:
+		a.badge("Identified", colShell, bx, ty)
 	case g.Disc != "":
 		a.badge("Unverified", colFaint, bx, ty)
 	}
