@@ -13,12 +13,15 @@
 package puredos
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"hash/crc32"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -343,4 +346,84 @@ func (g *Game) Title() string {
 		return g.Name[:i]
 	}
 	return g.Name
+}
+
+// DOSCURL is where a set's DOSC file is: the overlay of config files,
+// patches and launch settings Pure DOS DAT ships beside its DOSZ.
+func DOSCURL(name string) string {
+	return BaseURL + "dosc/" + strings.ReplaceAll(url.PathEscape(name+".dosc"), "+", "%2B")
+}
+
+// FetchDOSC returns a set's DOSC file, from the cache or fetched into it;
+// nil and no error if the set has none.
+func FetchDOSC(name string) ([]byte, error) {
+	dir, err := CacheDir()
+	if err != nil {
+		return nil, err
+	}
+	p := filepath.Join(dir, "dosc", name+".dosc")
+	if data, err := os.ReadFile(p); err == nil {
+		return data, nil
+	}
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Get(DOSCURL(name))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: %s", DOSCURL(name), resp.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err == nil {
+		os.WriteFile(p, data, 0o644)
+	}
+	return data, nil
+}
+
+// DOSCSettings returns a DOSC file's root DOS.YML settings, key to value,
+// in file order: the settings every launch of the game uses (a
+// [variant]/ directory's are a launch configuration's).
+func DOSCSettings(dosc []byte) ([][2]string, error) {
+	zr, err := zip.NewReader(bytes.NewReader(dosc), int64(len(dosc)))
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range zr.File {
+		if !strings.EqualFold(f.Name, "DOS.YML") {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(io.LimitReader(rc, 1<<20))
+		rc.Close()
+		if err != nil {
+			return nil, err
+		}
+		var out [][2]string
+		for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r", ""), "\n") {
+			if strings.HasPrefix(line, "#") {
+				continue
+			}
+			k, v, ok := strings.Cut(line, ":")
+			if !ok {
+				continue
+			}
+			if i := strings.Index(v, " #"); i >= 0 {
+				v = v[:i]
+			}
+			if k, v = strings.TrimSpace(k), strings.TrimSpace(v); k != "" && v != "" {
+				out = append(out, [2]string{k, v})
+			}
+		}
+		return out, nil
+	}
+	return nil, nil
 }

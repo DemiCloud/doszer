@@ -65,3 +65,6 @@ func checkInputCommand(cmd string) error {
 	}
 	return nil
 }
+
+// CheckInput checks a [boot] input string (§5.3).
+func CheckInput(s string) error { return checkInput(s) }

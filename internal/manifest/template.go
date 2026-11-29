@@ -18,6 +18,12 @@ type TemplateOptions struct {
 	IconFrom string // where init found Icon, for a comment
 	IDs      *IDs   // [ids], nil to leave the example commented out
 	IDsFrom  string // where init found IDs, for a comment
+	// Machine ([machine], ordered as MachineKeys) and Input (boot.input)
+	// to write, from SettingsFrom (for a comment); nil and "" for the
+	// commented examples.
+	Machine      Machine
+	Input        string
+	SettingsFrom string
 }
 
 // Template returns a commented starting manifest for `init`.
@@ -64,8 +70,16 @@ func Template(o TemplateOptions) string {
 # Keys to type from startup, e.g. past a launcher (spec §5.3): characters,
 # (enter), (space), (wait:MS), (leftalt:down)(f4)(leftalt:up). Requires
 # exec, shell or os; not with skip.
-# input = "(wait:45000)(enter)"
-
+`)
+	if o.Input != "" {
+		if o.SettingsFrom != "" {
+			b.WriteString("# From " + o.SettingsFrom + ".\n")
+		}
+		b.WriteString(line("input", o.Input, ""))
+	} else {
+		b.WriteString("# input = \"(wait:45000)(enter)\"\n")
+	}
+	b.WriteString(`
 [layout]
 # Removed before flattening. ** matches any number of directories.
 # trim = ["**/*.HLP"]
@@ -130,12 +144,30 @@ func Template(o TemplateOptions) string {
 # The emulated machine, if the game needs more than DOSBox Pure's
 # defaults (spec §5.12), written to DOS.YML: a speed (one of cpu_cycles,
 # cpu_hz, cpu_year or their cpu_max_* limits), memory in KB, cards.
-# [machine]
+`)
+	if lines := o.Machine.YMLLines(); len(lines) > 0 {
+		if o.SettingsFrom != "" {
+			b.WriteString("# From " + o.SettingsFrom + ".\n")
+		}
+		b.WriteString("[machine]\n")
+		for _, k := range MachineKeys {
+			switch v := o.Machine[k.Name].(type) {
+			case int64:
+				fmt.Fprintf(&b, "%s = %d\n", k.Name, v)
+			case bool:
+				fmt.Fprintf(&b, "%s = %t\n", k.Name, v)
+			case string:
+				b.WriteString(line(k.Name, v, ""))
+			}
+		}
+	} else {
+		b.WriteString(`# [machine]
 # cpu_max_year = 1995
 # mem_size     = 32768
 # mem_ems      = false
 # sound_card   = "sb16"
 `)
+	}
 	b.WriteString("\n# The game in outside databases (spec §5.13), for frontends to link.\n")
 	if ids := o.IDs; ids != nil {
 		if o.IDsFrom != "" {

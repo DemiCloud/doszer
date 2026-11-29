@@ -191,3 +191,38 @@ func (mc Machine) YMLLines() []string {
 	}
 	return lines
 }
+
+// MachineValue converts a DOS.YML value to what [machine] key takes
+// (int64, bool or string) and checks it (§5.12); an error for a key that
+// isn't one of §5.12's or a value it can't take.
+func MachineValue(key, val string) (any, error) {
+	for _, k := range MachineKeys {
+		if k.Name != key {
+			continue
+		}
+		var v any = val
+		switch k.kind {
+		case kindInt, kindIntKB:
+			n, err := strconv.ParseInt(val, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("machine.%s: %q is not an integer", key, val)
+			}
+			v = n
+		case kindBool:
+			b, err := strconv.ParseBool(val)
+			if err != nil {
+				return nil, fmt.Errorf("machine.%s: %q is not true or false", key, val)
+			}
+			v = b
+		case kindBoolOrStr:
+			if b, err := strconv.ParseBool(val); err == nil {
+				v = b
+			}
+		}
+		if err := k.check(v); err != nil {
+			return nil, fmt.Errorf("machine.%s: %w", key, err)
+		}
+		return v, nil
+	}
+	return nil, fmt.Errorf("%s: not a [machine] key", key)
+}

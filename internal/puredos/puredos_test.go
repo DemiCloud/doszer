@@ -1,6 +1,9 @@
 package puredos
 
 import (
+	"archive/zip"
+	"bytes"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -57,5 +60,20 @@ func TestMatch(t *testing.T) {
 	}
 	if (*DB)(nil).Match([]Entry{exe}) != nil {
 		t.Error("a nil DB matched")
+	}
+}
+
+func TestDOSCSettings(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("DOS.YML")
+	w.Write([]byte("cpu_max_year: 1995\r\nrun_path: C:\\DOOM.EXE\r\n# a comment\r\nrun_input: (WAITMODECHANGE) # skip\r\n"))
+	w, _ = zw.Create("[Setup Program]/DOS.YML")
+	w.Write([]byte("run_path: C:\\SETUP.EXE\r\n"))
+	zw.Close()
+	got, err := DOSCSettings(buf.Bytes())
+	want := [][2]string{{"cpu_max_year", "1995"}, {"run_path", `C:\DOOM.EXE`}, {"run_input", "(WAITMODECHANGE)"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("DOSCSettings = %q, %v", got, err)
 	}
 }

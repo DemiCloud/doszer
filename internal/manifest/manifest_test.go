@@ -290,3 +290,32 @@ func TestIDsURLs(t *testing.T) {
 		t.Errorf("URLs = %v", got)
 	}
 }
+
+func TestMachineValueAndTemplate(t *testing.T) {
+	for _, tt := range []struct {
+		key, val string
+		want     any
+		ok       bool
+	}{
+		{"cpu_max_year", "1995", int64(1995), true},
+		{"mem_ems", "false", false, true},
+		{"sound_midi", "true", true, true},
+		{"sound_midi", "SoundFont X", "SoundFont X", true},
+		{"sound_card", "sb64", nil, false},
+		{"run_path", `C:\G.EXE`, nil, false},
+		{"mem_size", "1000", nil, false},
+	} {
+		v, err := MachineValue(tt.key, tt.val)
+		if (err == nil) != tt.ok || tt.ok && v != tt.want {
+			t.Errorf("MachineValue(%s, %s) = %v, %v", tt.key, tt.val, v, err)
+		}
+	}
+	text := Template(TemplateOptions{Name: "G", Exec: `C:\G.EXE`, Input: "(waitmodechange)", Machine: Machine{"cpu_max_year": int64(1995), "mem_ems": false}, SettingsFrom: "a test"})
+	m, err := Parse([]byte(text), "G")
+	if err != nil {
+		t.Fatalf("template: %v\n%s", err, text)
+	}
+	if m.Boot.Input != "(waitmodechange)" || m.Machine["cpu_max_year"] != int64(1995) || m.Machine["mem_ems"] != false {
+		t.Errorf("parsed back: input %q, machine %v", m.Boot.Input, m.Machine)
+	}
+}

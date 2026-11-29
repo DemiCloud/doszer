@@ -529,6 +529,7 @@ Options:
 				o.Name = set.Title()
 				runlog.Decide("name", o.Name, "the Pure DOS DAT set the files match: "+set.Name)
 			}
+			doscSettings(&o, set.Name)
 		}
 	}
 	if !*noIDs {
@@ -3156,5 +3157,53 @@ func chooseIDs(o *manifest.TemplateOptions, year int) {
 			fmt.Fprintf(stdout, "Wikidata: %d games titled %q; [ids] left for you to fill in\n", len(gs), t)
 			return
 		}
+	}
+}
+
+// doscSettings takes the settings a Pure DOS DAT set's DOSC file gives
+// every launch (its root DOS.YML) into o: hardware keys as [machine], and
+// run_input as boot.input when the game has a startup program to type
+// at. Anything [machine] or input can't take (run_path - doszer has
+// exec -, a launch variant's settings, patches, config files) is left.
+func doscSettings(o *manifest.TemplateOptions, set string) {
+	data, err := puredos.FetchDOSC(set)
+	if err != nil || data == nil {
+		return
+	}
+	settings, err := puredos.DOSCSettings(data)
+	if err != nil {
+		return
+	}
+	m := manifest.Machine{}
+	speeds := 0
+	var taken []string
+	for _, kv := range settings {
+		switch {
+		case kv[0] == "run_input":
+			if (o.Exec != "" || o.Shell != "" || o.OS != "") && manifest.CheckInput(kv[1]) == nil {
+				o.Input = kv[1]
+				taken = append(taken, kv[0])
+			}
+		default:
+			v, err := manifest.MachineValue(kv[0], kv[1])
+			if err != nil {
+				continue
+			}
+			if strings.HasPrefix(kv[0], "cpu_") && kv[0] != "cpu_type" {
+				if speeds++; speeds > 1 {
+					continue // one speed key (§5.12)
+				}
+			}
+			m[kv[0]] = v
+			taken = append(taken, kv[0])
+		}
+	}
+	if len(m) > 0 {
+		o.Machine = m
+	}
+	if len(taken) > 0 {
+		o.SettingsFrom = "the Pure DOS DAT's DOSC for " + set
+		fmt.Fprintf(stdout, "Pure DOS DAT settings: %s\n", strings.Join(taken, ", "))
+		runlog.Decide("machine", strings.Join(taken, ", "), o.SettingsFrom)
 	}
 }
