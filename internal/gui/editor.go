@@ -47,6 +47,8 @@ type editDialog struct {
 	parent    string
 	program   string // Windows: what WINDOWS.BAT starts (a path in the archive)
 	colors256 bool
+	keys      field    // boot.input: keys typed from startup
+	cpuYear   int      // [machine] cpu_max_year, 0 for none (another speed key is kept)
 	flatten   bool     // layout.flatten: once on, it stays (the files have moved)
 	dosProgs  []string // the archive's DOS programs and batch files, as DOS paths
 	winProgs  []string // its Windows programs, as paths
@@ -279,6 +281,12 @@ func (e *editDialog) fromManifest() {
 	p, d := start.ParseBatch(e.bat.text())
 	e.program, e.colors256 = p, d == "640x480x8"
 	e.flatten = m.Layout.Flatten
+	e.keys.placeholder = "e.g. (wait:45000)(enter)"
+	e.keys.set(m.Boot.Input)
+	e.cpuYear = 0
+	if y, ok := m.Machine["cpu_max_year"].(int64); ok {
+		e.cpuYear = int(y)
+	}
 	e.changed = false
 }
 
@@ -296,6 +304,20 @@ func (e *editDialog) toManifest() {
 		m.Boot.OS = e.os
 	}
 	m.Boot.Parent = e.parent
+	m.Boot.Input = strings.TrimSpace(e.keys.text)
+	if e.cpuYear > 0 || m.Machine["cpu_max_year"] != nil {
+		if m.Machine == nil {
+			m.Machine = manifest.Machine{}
+		}
+		delete(m.Machine, "cpu_max_year")
+		if e.cpuYear > 0 {
+			// One speed key at most (§5.12): the year replaces another.
+			for _, k := range []string{"cpu_cycles", "cpu_hz", "cpu_year", "cpu_max_cycles", "cpu_max_hz"} {
+				delete(m.Machine, k)
+			}
+			m.Machine["cpu_max_year"] = int64(e.cpuYear)
+		}
+	}
 }
 
 // regenerate writes WINDOWS.BAT for the form's program and colours, as
@@ -339,7 +361,8 @@ func (a *app) editKey(sc int32, ctrl bool) {
 
 func (a *app) editChanged() bool {
 	e := a.edit
-	return e.changed || e.iconChanged || e.bat.changed || e.toml.changed || strings.TrimSpace(e.fname.text) != e.m.Name
+	return e.changed || e.iconChanged || e.bat.changed || e.toml.changed || strings.TrimSpace(e.fname.text) != e.m.Name ||
+		strings.TrimSpace(e.keys.text) != e.m.Boot.Input
 }
 
 func (a *app) closeEditor() {
@@ -569,6 +592,34 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 	row("Parent", true)
 	choose(true, e.parents, e.parent, "None", func(v string) { e.parent = v })
 
+	// [machine] cpu_max_year: a game that runs too fast.
+	row("CPU limit", true)
+	years := []string{"Default"}
+	for _, y := range cpuYears {
+		years = append(years, itoa(y))
+	}
+	cur := 0
+	for i, y := range cpuYears {
+		if y == e.cpuYear {
+			cur = i + 1
+		}
+	}
+	cx, cy := fx, y
+	a.button(years[cur]+" ▼", fx, y, btnNormal, func() {
+		a.openPopup(cx, cy, a.px(160), years, cur, func(i int) {
+			e.cpuYear, e.changed = 0, true
+			if i > 0 {
+				e.cpuYear = cpuYears[i-1]
+			}
+		})
+	})
+	y += a.px(48)
+
+	// boot.input: keys typed from startup, e.g. past a launcher.
+	row("Keys at start", e.model != 0 || e.exec != "")
+	a.drawField(&e.keys, fx, y, fw)
+	y += a.px(48)
+
 	// The icon: what it shows now, and where to take another from.
 	row("Icon", true)
 	is := a.px(32)
@@ -608,3 +659,6 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 		})
 	})
 }
+
+// cpuYears are the CPU limit choices: a PC of that year (cpu_max_year).
+var cpuYears = []int{1985, 1987, 1989, 1990, 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000, 2001}

@@ -208,3 +208,25 @@ func TestWarmInfo(t *testing.T) {
 		}
 	}
 }
+
+// TestEditMachine: the form's CPU limit and startup keys go into the
+// manifest; a year replaces another speed key, Default removes it.
+func TestEditMachine(t *testing.T) {
+	m, err := manifest.Parse([]byte("format = 1\nname = \"G\"\n[boot]\nexec = 'C:\\G.EXE'\n[machine]\ncpu_cycles = 20000\nmem_ems = false\n"), "G")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &editDialog{m: m, bat: newTextArea(""), toml: newTextArea("")}
+	e.fromManifest()
+	e.cpuYear = 1995
+	e.keys.set("(wait:1000)(enter)")
+	e.toManifest()
+	if _, ok := m.Machine["cpu_cycles"]; ok || m.Machine["cpu_max_year"] != int64(1995) || m.Machine["mem_ems"] != false || m.Boot.Input != "(wait:1000)(enter)" {
+		t.Errorf("machine %v, input %q", m.Machine, m.Boot.Input)
+	}
+	e.cpuYear = 0
+	e.toManifest()
+	if _, ok := m.Machine["cpu_max_year"]; ok {
+		t.Errorf("Default kept cpu_max_year: %v", m.Machine)
+	}
+}
