@@ -8,6 +8,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/info"
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
+	"github.com/DemiCloud/doszer/internal/wikidata"
 )
 
 func TestCheck(t *testing.T) {
@@ -63,5 +64,32 @@ func TestCheck(t *testing.T) {
 				t.Errorf("checks = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestIDs: no [ids] though the snapshot has one game of the name is a
+// hint; with [ids], or no unique match, nothing.
+func TestIDs(t *testing.T) {
+	if !wikidata.Loaded() {
+		t.Skip("no Wikidata snapshot built in (make wikidata)")
+	}
+	c := &chain.Chain{Links: []chain.Link{{Found: true}}, BootFrom: 0, Kind: chain.KindOS, Boot: "dosbox_pure/Windows 98", System: "x"}
+	for _, tt := range []struct {
+		m    *manifest.Manifest
+		want bool
+	}{
+		{&manifest.Manifest{Name: "Betrayal in Antara"}, true},
+		{&manifest.Manifest{Name: "Betrayal in Antara", IDs: manifest.IDs{MobyGames: 695}}, false},
+		{&manifest.Manifest{Name: "Not A Real Game Title Here"}, false},
+	} {
+		r := &info.Report{Path: "/roms/Game.dosz", Manifest: tt.m, Icon: "32x32", Programs: 1,
+			Need: platform.Need{Game: platform.Target{Platform: platform.Win32, Major: 4}}}
+		got := false
+		for _, f := range check(r, c, 0, true) {
+			got = got || f.Check == "ids"
+		}
+		if got != tt.want {
+			t.Errorf("%q (ids %+v): ids finding %v, want %v", tt.m.Name, tt.m.IDs, got, tt.want)
+		}
 	}
 }

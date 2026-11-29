@@ -15,16 +15,17 @@ import (
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/padmap"
 	"github.com/DemiCloud/doszer/internal/platform"
+	"github.com/DemiCloud/doszer/internal/wikidata"
 )
 
 // Finding is one thing lint found.
 type Finding struct {
-	Check   string `json:"check" yaml:"check" toml:"check"` // the check's name: manifest, icon, media, audio, chain, os, type, start, pad
+	Check   string `json:"check" yaml:"check" toml:"check"` // the check's name: manifest, icon, media, audio, chain, os, type, start, pad, ids
 	Message string `json:"message" yaml:"message" toml:"message"`
 }
 
 // Checks are the checks' names, in the order they run.
-var Checks = []string{"manifest", "icon", "media", "audio", "chain", "os", "type", "start", "pad"}
+var Checks = []string{"manifest", "icon", "media", "audio", "chain", "os", "type", "start", "pad", "ids"}
 
 // Check lints the archive at path; systemDir is where shells and OS
 // images are (empty: the chain's system isn't looked for).
@@ -96,6 +97,13 @@ func check(r *info.Report, c *chain.Chain, users int, located bool) []Finding {
 	}
 	if !parent && c.Kind == chain.KindDOS && c.Boot == "" && r.Programs > 0 {
 		add("start", "no program to start (boot.exec): it opens DOSBox Pure's start menu")
+	}
+	// [ids] (spec §5.13): none, though the built-in Wikidata snapshot has
+	// exactly one game of the archive's name.
+	if m := r.Manifest; m != nil && !parent && len(m.IDs.URLs()) == 0 {
+		if gs := wikidata.Find(m.Name, 0); len(gs) == 1 {
+			add("ids", "no [ids]: Wikidata's %s (%d, %s) has this name; Info's Save IDs adds them", gs[0].Label, gs[0].Year, gs[0].IDs.Wikidata)
+		}
 	}
 	if r.Manifest != nil {
 		pads := r.Manifest.Pads()
