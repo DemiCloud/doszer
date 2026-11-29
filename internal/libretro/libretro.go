@@ -89,10 +89,14 @@ const (
 	envSetCoreOptionsDisplay   = 55
 	envSetDiskControlExt       = 58
 	envSetMessageExt           = 60
+	envGetThrottleState        = 71 | experimental
 	envSetCoreOptionsV2        = 67
 	experimental               = 0x10000
 
 	pixelFormatXRGB8888 = 1
+
+	throttleNone        = 0 // RETRO_THROTTLE_NONE
+	throttleFastForward = 2 // RETRO_THROTTLE_FAST_FORWARD
 
 	deviceJoypad   = 1
 	deviceMouse    = 2
@@ -600,6 +604,19 @@ func environment(cmd uint32, data unsafe.Pointer) uintptr {
 		h.setDiskControl(data, true)
 	case envSetMessageExt:
 		h.message(data)
+	case envGetThrottleState:
+		// Told it is fast-forwarding, the core skips up to 8 of 9
+		// frames' rendering and stops throttling its cycles
+		// (dosbox_pure_libretro.cpp, DBP_NeedFrameSkip, retro_run).
+		t := (*struct {
+			Mode uint32
+			Rate float32
+		})(data)
+		if h.fast {
+			t.Mode, t.Rate = throttleFastForward, 0
+		} else {
+			t.Mode, t.Rate = throttleNone, float32(h.av.FPS)
+		}
 	case envSetSupportNoGame, envSetSupportAchievements, envSetInputDescriptors, envSetControllerInfo,
 		envSetMemoryMaps:
 		// Accepted, nothing to do.
