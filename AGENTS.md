@@ -588,6 +588,16 @@ session using "Save Difference Per Content", `install.templates` only matter for
   developer is to be approached, if at all, by the user, not by tooling.
   If it ships: one-way aliases only (never swaps, so a pad binding means
   what it says), and a warning where a pad binding uses an aliased key.
+- **Launch variants (2026-11-28): not used.** DOSBox Pure offers a
+  content's `[Name]/` folders (each with its own `DOS.YML` and files) as
+  launch configurations, in an overlay layer only: a `.dosc` beside the
+  archive, or a child archive (probe: a child's two variants listed under
+  the start menu's "Select Game Configuration"). Choosing one, or another
+  game of a pack, means the player working DOSBox Pure's menu, and an
+  archive should start its game with no menu; one archive per game also
+  keeps RetroDECK's list, scraping, saves and play time per game. Fixed
+  settings go in `[machine]` and `boot.input`; PureDOS sets' DOSC
+  defaults come in through init.
 - **The action wheel drawn as a wheel: a Preview, not the list.** The
   editor's wheel area is about 100 pixels across and a wheel holds up to
   100 items, so the editor keeps a (scrolling) list; Preview draws the
