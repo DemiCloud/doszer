@@ -166,14 +166,22 @@ func (a *app) drivesRead(ds []drive) {
 
 // suggestName is a name from a disc image's file name or a disc's label,
 // without Redump's region and version tags: "Betrayal in Antara (USA)
-// (Disc 1).cue" is Betrayal in Antara.
-var tags = regexp.MustCompile(`\s*[\(\[][^\)\]]*[\)\]]`)
+// (Disc 1).cue" is Betrayal in Antara. In a label, a disc number is
+// dropped only where it is set apart (ANTARA_1, MYST_CD2); a number run
+// on is the title's own: FALCON3 is Falcon 3.
+var (
+	tags       = regexp.MustCompile(`\s*[\(\[][^\)\]]*[\)\]]`)
+	discNumber = regexp.MustCompile(`(?:[ _-]+(?:DIS[CK]|CD)?|[ _-]*(?:DIS[CK]|CD))[ _-]*\d+$`)
+	runOnDigit = regexp.MustCompile(`([A-Z])(\d+)$`)
+)
 
 func suggestName(s string) string {
 	s = strings.TrimSuffix(filepath.Base(s), filepath.Ext(s))
 	s = strings.TrimSpace(tags.ReplaceAllString(s, ""))
-	if s == strings.ToUpper(s) { // a disc label: ANTARA_1
-		s = strings.TrimRight(strings.ReplaceAll(s, "_", " "), " 0123456789")
+	if s == strings.ToUpper(s) { // a disc label
+		s = discNumber.ReplaceAllString(s, "")
+		s = runOnDigit.ReplaceAllString(s, "$1 $2")
+		s = strings.TrimSpace(strings.ReplaceAll(s, "_", " "))
 		if s != "" {
 			s = strings.ToUpper(s[:1]) + strings.ToLower(s[1:])
 		}

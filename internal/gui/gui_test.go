@@ -146,6 +146,25 @@ func TestSortFiles(t *testing.T) {
 	}
 }
 
+func TestSuggestName(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"/d/Betrayal in Antara (USA) (Disc 1).cue", "Betrayal in Antara"},
+		{"/d/ANTARA_1.iso", "Antara"},
+		{"/d/MYST_CD2.iso", "Myst"},
+		{"/d/WING_DISC1.iso", "Wing"},
+		{"/d/FALCON3.ISO", "Falcon 3"},
+		{"/d/DOOM2.iso", "Doom 2"},
+		{"/d/SIMCITY2000.iso", "Simcity 2000"},
+		{"/d/DUNE2000.iso", "Dune 2000"},
+		{"/d/Quake 2.iso", "Quake 2"},
+	}
+	for _, tt := range tests {
+		if got := suggestName(tt.in); got != tt.want {
+			t.Errorf("suggestName(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
 func TestEditForm(t *testing.T) {
 	m, err := manifest.Parse([]byte("format = 1\nname = 'Betrayal in Antara'\n[boot]\nos = 'dosbox_pure/Win98'\n"), "x")
 	if err != nil {
