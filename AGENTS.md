@@ -516,7 +516,8 @@ waits on a game that needs it.
    and tested against byte layouts derived from the source, not yet live.
    Check in DOSBox Pure (`doszer run`, and RetroArch, ideally on a Steam
    Deck): that a generated `PADMAP.DBP` loads without "Corrupt gamepad
-   mapping data", bindings and stick axes behave, `DOS.YML` labels show in
+   mapping data" (in `doszer run` the core's errors now reach stderr and
+   the run's transcript as "DOSBox Pure: ..."), bindings and stick axes behave, `DOS.YML` labels show in
    the Controller Mapper and the action wheel, `menu`/`hold_portN` work,
    and resetting the mapper falls back to the `DOS.YML` mapping. The
    Betrayal in Antara example has a mapping (from `ANTARA.HLP`'s hotkey
