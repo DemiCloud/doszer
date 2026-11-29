@@ -77,6 +77,13 @@ type infoDialog struct {
 
 	idsLooked bool          // foundIDs has looked
 	ids       *manifest.IDs // what it found
+
+	// Find IDs: searching the Wikidata snapshot by hand, for a game whose
+	// archive name doesn't match a title exactly.
+	finding    bool
+	query      field
+	found      []wikidata.Game
+	findOnRead bool // open Find IDs once read (screenshots)
 }
 
 type infoResult struct {
@@ -97,14 +104,79 @@ func (a *app) openInfo(g *library.Game) {
 
 // infoRead takes a finished read, if it is for the dialog still open.
 func (a *app) infoRead(r infoResult) {
-	if a.info != nil && a.info.g.Path == r.path {
-		a.info.rep, a.info.err, a.info.reading = r.rep, r.err, false
+	if d := a.info; d != nil && d.g.Path == r.path {
+		d.rep, d.err, d.reading = r.rep, r.err, false
+		if d.findOnRead && d.rep != nil && d.rep.Manifest != nil {
+			a.startFind(d)
+		}
 	}
 }
 
-func (a *app) infoKey(sc int32) {
+func (a *app) infoKey(sc int32, ctrl bool) {
+	d := a.info
+	if d.finding {
+		switch {
+		case sc == scEscape:
+			d.finding, a.focus = false, nil
+		case sc == scReturn || sc == scKPEnter:
+			if len(d.found) > 0 {
+				a.saveIDs(d, d.found[0].IDs)
+			}
+		default:
+			if a.focus == &d.query {
+				a.focus.key(sc, ctrl)
+			}
+		}
+		return
+	}
 	if sc == scEscape || sc == scReturn || sc == scKPEnter {
 		a.info = nil
+	}
+}
+
+// startFind opens Find IDs, the search filled with the game's name.
+func (a *app) startFind(d *infoDialog) {
+	d.finding = true
+	d.query = field{placeholder: "Title", onChange: func() { d.found = wikidata.Search(d.query.text, 30) }}
+	d.query.set(d.rep.Manifest.Name)
+	d.found = wikidata.Search(d.query.text, 30)
+	a.focus = &d.query
+}
+
+// drawFind draws Find IDs over the body: the search, then each game it
+// finds with its year and which sites know it; a click saves its IDs.
+func (a *app) drawFind(d *infoDialog, x, y, w, h int32) {
+	a.drawField(&d.query, x, y, w)
+	y += a.px(44)
+	rh := a.px(34)
+	if len(d.found) == 0 {
+		a.text("No game in the Wikidata snapshot has those words", x, y+a.px(8), 13, false, colFaint)
+		return
+	}
+	a.pushClip(x, y, w, h-a.px(44))
+	defer a.popClip()
+	for _, g := range d.found {
+		hover := a.hovered(x, y, w, rh)
+		if hover {
+			a.round(x, y, w, rh, a.px(6), colCardHover)
+		}
+		title := g.Label
+		if g.Year > 0 {
+			title += " (" + itoa(g.Year) + ")"
+		}
+		var sites []string
+		for _, s := range []string{"MobyGames", "PCGamingWiki", "IGDB"} {
+			if g.IDs.URLs()[s] != "" {
+				sites = append(sites, s)
+			}
+		}
+		meta := strings.Join(sites, ", ")
+		mw := a.textWidth(meta, 12, false)
+		a.text(a.ellipsize(title, w-mw-a.px(36), 13, false), x+a.px(10), y+(rh-a.lineHeight(13, false))/2, 13, false, colText)
+		a.textRight(meta, x+w-a.px(10), y+(rh-a.lineHeight(12, false))/2, 12, false, colMuted)
+		ids := g.IDs
+		a.clipHit(x, y, w, rh, func(bool) { a.saveIDs(d, ids) })
+		y += rh + a.px(2)
 	}
 }
 
@@ -210,6 +282,12 @@ func (a *app) drawInfo() {
 	a.fill(x+p, top, w-2*p, a.px(1), colLine)
 	top += a.px(1)
 	bottom := y + h - p - a.px(48)
+	if d.finding {
+		a.drawFind(d, x+p, top+a.px(8), w-2*p, bottom-top-a.px(8))
+		cw := a.buttonW("Back")
+		a.button("Back", x+(w-cw)/2, y+h-p-a.px(34), btnNormal, func() { d.finding, a.focus = false, nil })
+		return
+	}
 	a.pushClip(x, top, w, bottom-top)
 	d.scroll = max(0, min(d.scroll, d.bodyH-(bottom-top)))
 	rp := a.newReporter(x+p, top+a.px(8)-d.scroll, w-2*p)
@@ -229,6 +307,9 @@ func (a *app) drawInfo() {
 	if found := d.foundIDs(); found != nil {
 		label := "Save IDs"
 		a.button(label, x+w-p-a.buttonW(label), by, btnNormal, func() { a.saveIDs(d, *found) })
+	} else if d.rep != nil && d.rep.Manifest != nil && len(d.rep.Manifest.IDs.URLs()) == 0 && wikidata.Loaded() {
+		label := "Find IDs…"
+		a.button(label, x+w-p-a.buttonW(label), by, btnNormal, func() { a.startFind(d) })
 	}
 }
 
@@ -270,7 +351,7 @@ func (a *app) saveIDs(d *infoDialog, ids manifest.IDs) {
 	tmp.Write(data)
 	tmp.Close()
 	path, name := d.g.Path, d.g.Name
-	a.info = nil
+	a.info, a.focus = nil, nil
 	a.runBackground("Saving "+name, path, "Saved "+name+"'s IDs", []string{"repack", "--manifest", tmp.Name(), path, path}, func(err error) {
 		os.Remove(tmp.Name())
 		if err == nil {

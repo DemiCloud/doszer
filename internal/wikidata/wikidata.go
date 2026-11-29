@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"embed"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -107,4 +108,67 @@ func Find(title string, year int) []Game {
 func Loaded() bool {
 	once.Do(load)
 	return len(games) > 0
+}
+
+// words are a title's words for Search: lower case, letters and digits.
+func words(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}
+
+// Search returns at most limit games whose title has every word of query
+// at the start of one of its words ("vinyl goddess" finds Vinyl Goddess
+// from Mars): an exact title first, then the shortest, then by title.
+func Search(query string, limit int) []Game {
+	once.Do(load)
+	q := words(query)
+	if len(q) == 0 {
+		return nil
+	}
+	exact := Normalize(query)
+	type hit struct {
+		g     Game
+		exact bool
+		extra int
+	}
+	var hits []hit
+	for k, gs := range games {
+		for _, g := range gs {
+			tw := words(g.Label)
+			all := true
+			for _, w := range q {
+				found := false
+				for _, t := range tw {
+					if strings.HasPrefix(t, w) {
+						found = true
+						break
+					}
+				}
+				if !found {
+					all = false
+					break
+				}
+			}
+			if all {
+				hits = append(hits, hit{g, k == exact, len(tw) - len(q)})
+			}
+		}
+	}
+	sort.Slice(hits, func(i, j int) bool {
+		a, b := hits[i], hits[j]
+		if a.exact != b.exact {
+			return a.exact
+		}
+		if a.extra != b.extra {
+			return a.extra < b.extra
+		}
+		return a.g.Label < b.g.Label
+	})
+	if len(hits) > limit {
+		hits = hits[:limit]
+	}
+	out := make([]Game, len(hits))
+	for i, h := range hits {
+		out[i] = h.g
+	}
+	return out
 }

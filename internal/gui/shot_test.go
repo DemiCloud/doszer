@@ -124,6 +124,14 @@ func TestScreenshot(t *testing.T) {
 				break
 			}
 		},
+		"infofind.png": func(a *App) { // Find IDs on a game whose name isn't a title: Vinyl Goddess
+			for _, i := range a.view {
+				if a.list[i].Name == "Vinyl Goddess" {
+					a.openInfo(&a.list[i])
+					a.info.findOnRead = true
+				}
+			}
+		},
 		"info.png": func(a *App) { // the first game's Info
 			if len(a.view) > 0 {
 				a.openInfo(&a.list[a.view[0]])

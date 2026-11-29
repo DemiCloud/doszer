@@ -577,7 +577,7 @@ func (a *app) key(sc int32, mod uint16) {
 		return
 	}
 	if a.info != nil {
-		a.infoKey(sc)
+		a.infoKey(sc, ctrl)
 		return
 	}
 	if a.padEd != nil && a.dialog == nil {

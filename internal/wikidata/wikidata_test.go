@@ -26,3 +26,19 @@ func TestFind(t *testing.T) {
 		t.Errorf("Find = %+v", gs)
 	}
 }
+
+func TestSearch(t *testing.T) {
+	if !Loaded() {
+		t.Skip("no snapshot built in (make wikidata)")
+	}
+	gs := Search("Vinyl Goddess", 10)
+	if len(gs) == 0 || gs[0].Label != "Vinyl Goddess from Mars" || gs[0].IDs.MobyGames != 1381 {
+		t.Errorf("Search = %+v", gs)
+	}
+	if gs := Search("betrayal in antara", 10); len(gs) == 0 || gs[0].IDs.Wikidata != "Q389138" {
+		t.Errorf("exact title not first: %+v", gs)
+	}
+	if Search("", 10) != nil || len(Search("zzzzqqq", 10)) != 0 {
+		t.Error("empty or nonsense query found games")
+	}
+}
