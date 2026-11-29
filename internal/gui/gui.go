@@ -101,7 +101,7 @@ type app struct {
 
 	customTitle bool       // the window is borderless: the menu bar is its title bar (titlebar.go)
 	title       titleSpans // its interactive parts, for the hit test
-	titleTip    string     // the icon's hover label, drawn last
+	tip         string     // the tooltip under the mouse this frame (tooltip), drawn last
 	dSaveOK     string     // an archive whose stale D: save the user agreed to (staleDSave)
 	checkTex    *texture
 	circle      *texture
@@ -760,7 +760,7 @@ func (a *app) render() {
 	a.drawInfo()
 	a.drawDialog()
 	a.drawPopup()
-	a.drawTitleTip()
+	a.drawTooltip()
 }
 
 func (a *app) drawToolbar() {

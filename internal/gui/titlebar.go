@@ -51,9 +51,7 @@ func (a *app) drawTitleIcon() int32 {
 	if t := a.appIcon(); t != nil {
 		a.image(t, x, y, s)
 	}
-	if a.hovered(x-a.px(4), 0, s+a.px(8), mh) {
-		a.titleTip = "doszer " + a.o.Version
-	}
+	a.tooltip(x-a.px(4), 0, s+a.px(8), mh, "doszer "+a.o.Version)
 	return x + s + a.px(10)
 }
 
@@ -120,17 +118,31 @@ func (a *app) drawTitleRest(menusEnd int32) {
 	}
 }
 
-// drawTitleTip draws the icon's hover label, over everything.
-func (a *app) drawTitleTip() {
-	if a.titleTip == "" {
+// tooltip shows text by the mouse while it is over x, y, w, h: what a
+// short label doesn't say. Drawn last, over everything (drawTooltip).
+func (a *app) tooltip(x, y, w, h int32, text string) {
+	if a.hovered(x, y, w, h) {
+		a.tip = text
+	}
+}
+
+// drawTooltip draws the tooltip set this frame below and right of the
+// mouse, kept inside the window.
+func (a *app) drawTooltip() {
+	if a.tip == "" {
 		return
 	}
-	tw := a.textWidth(a.titleTip, 12, false) + a.px(16)
+	tw := a.textWidth(a.tip, 12, false) + a.px(16)
 	th := a.lineHeight(12, false) + a.px(10)
-	x, y := a.px(8), a.menuH()+a.px(4)
+	x := min(a.mx+a.px(12), a.w-tw-a.px(4))
+	y := a.my + a.px(18)
+	if y+th > a.h {
+		y = a.my - th - a.px(6)
+	}
+	a.round(x-a.px(1), y-a.px(1), tw+a.px(2), th+a.px(2), a.px(5), colLine)
 	a.round(x, y, tw, th, a.px(5), colPopup)
-	a.text(a.titleTip, x+a.px(8), y+a.px(5), 12, false, colText)
-	a.titleTip = ""
+	a.text(a.tip, x+a.px(8), y+a.px(5), 12, false, colText)
+	a.tip = ""
 }
 
 // titleHit is the borderless window's hit test (window coordinates): its
