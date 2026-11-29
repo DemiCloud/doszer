@@ -1,0 +1,2 @@
+Wikidata snapshot staged by `make wikidata` (see internal/wikidata).
+This placeholder stays tracked so go:embed always has a directory.

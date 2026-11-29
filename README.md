@@ -497,7 +497,13 @@ igdb         = "betrayal-in-antara"
 ```
 
 Wikidata records the other three for many games (properties P11688,
-P6337 and P5794).
+P6337 and P5794). `init` fills `[ids]` in from a snapshot of Wikidata
+built into doszer (CC0; about 4,900 DOS, Windows 3.x and Windows games up
+to 2001 with a MobyGames ID, `make wikidata` refreshes it): the first of
+the game's name and its first disc's Redump name, region tags removed,
+that exactly one game has - "Ultimate Doom, The (USA, Europe) ..." is
+The Ultimate Doom. A title several games share is left for you to fill
+in, and `--no-ids` skips the lookup.
 
 ## Gamepad mappings
 

@@ -16,6 +16,8 @@ type TemplateOptions struct {
 	// a single disc is labelled with Name rather than its file name
 	Icon     *Icon  // [icon], nil to leave it commented out
 	IconFrom string // where init found Icon, for a comment
+	IDs      *IDs   // [ids], nil to leave the example commented out
+	IDsFrom  string // where init found IDs, for a comment
 }
 
 // Template returns a commented starting manifest for `init`.
@@ -133,14 +135,33 @@ func Template(o TemplateOptions) string {
 # mem_size     = 32768
 # mem_ems      = false
 # sound_card   = "sb16"
-
-# The game in outside databases (spec §5.13), for frontends to link.
-# [ids]
+`)
+	b.WriteString("\n# The game in outside databases (spec §5.13), for frontends to link.\n")
+	if ids := o.IDs; ids != nil {
+		if o.IDsFrom != "" {
+			b.WriteString("# " + o.IDsFrom + "\n")
+		}
+		b.WriteString("[ids]\n")
+		if ids.Wikidata != "" {
+			b.WriteString(line("wikidata", ids.Wikidata, ""))
+		}
+		if ids.MobyGames > 0 {
+			fmt.Fprintf(&b, "mobygames = %d\n", ids.MobyGames)
+		}
+		if ids.PCGamingWiki != "" {
+			b.WriteString(line("pcgamingwiki", ids.PCGamingWiki, ""))
+		}
+		if ids.IGDB != "" {
+			b.WriteString(line("igdb", ids.IGDB, ""))
+		}
+	} else {
+		b.WriteString(`# [ids]
 # wikidata     = "Q389138"
 # mobygames    = 695
 # pcgamingwiki = "Betrayal_in_Antara"
 # igdb         = "betrayal-in-antara"
 `)
+	}
 
 	b.WriteString(`
 # Disc images, identified by their tracks' content (spec §7), so a build

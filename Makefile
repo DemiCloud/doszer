@@ -76,13 +76,16 @@ PRESSKEY                := $(BUILTIN)/guest/PRESSKEY.EXE $(BUILTIN)/guest/PRESSK
 # to refresh it.
 REDUMP_DAT_URL := https://redump.info/datfile/PC
 REDUMP_DAT     := internal/redump/data/pc.dat.gz
+# A Wikidata snapshot (CC0): DOS and early Windows games' MobyGames,
+# PCGamingWiki and IGDB IDs, for init's [ids]. `make wikidata` refreshes it.
+WIKIDATA       := internal/wikidata/data/games.tsv.gz
 
 # Every core build writes the same output file in $(DBP_SRC).
 .NOTPARALLEL:
 
-.PHONY: build test vet install release clean help core core-all redumper redumper-all runexit presskey guest dat icon
+.PHONY: build test vet install release clean help core core-all redumper redumper-all runexit presskey guest dat wikidata icon
 
-build: core redumper guest $(REDUMP_DAT) ## Development build → build/doszer (debug symbols; version = "dev" if no tags)
+build: core redumper guest $(REDUMP_DAT) $(WIKIDATA) ## Development build → build/doszer (debug symbols; version = "dev" if no tags)
 	mkdir -p build
 	go mod tidy
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o build/$(NAME) ./cmd/doszer
@@ -98,7 +101,7 @@ install: build ## Copy the built binary to $(DESTDIR)$(BINDIR) (default: /usr/lo
 	install -D -m 0755 build/$(NAME) $(DESTDIR)$(BINDIR)/$(NAME)
 	@echo "Binary installed to $(DESTDIR)$(BINDIR)/$(NAME)."
 
-release: clean core-all redumper-all guest dat ## Stripped, trimpath, multi-arch release archives → dist/ + checksums.txt
+release: clean core-all redumper-all guest dat wikidata ## Stripped, trimpath, multi-arch release archives → dist/ + checksums.txt
 	mkdir -p dist
 	go mod tidy
 	@set -e; for platform in $(PLATFORMS); do \
@@ -145,6 +148,12 @@ dat: ## Download Redump's current PC datfile and stage it for embedding
 
 $(REDUMP_DAT):
 	$(MAKE) dat
+
+wikidata: ## Fetch the Wikidata snapshot of DOS and early Windows games' IDs and stage it for embedding
+	go run ./internal/wikidata/gen $(WIKIDATA)
+
+$(WIKIDATA):
+	$(MAKE) wikidata
 
 redumper: $(REDUMPER_HOST) ## Fetch and stage redumper for this host (linux)
 

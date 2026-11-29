@@ -38,6 +38,14 @@ func (ids IDs) validate() []error {
 	return errs
 }
 
+// Validate checks the IDs as §11 does [ids], nil if they're well formed.
+func (ids IDs) Validate() error {
+	if errs := ids.validate(); len(errs) > 0 {
+		return errs[0]
+	}
+	return nil
+}
+
 // URLs are the game's pages, by site, for the IDs set.
 func (ids IDs) URLs() map[string]string {
 	u := map[string]string{}

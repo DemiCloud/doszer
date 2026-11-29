@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
@@ -46,6 +47,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/start"
 	"github.com/DemiCloud/doszer/internal/status"
 	"github.com/DemiCloud/doszer/internal/verify"
+	"github.com/DemiCloud/doszer/internal/wikidata"
 )
 
 // errUsage signals that usage was already printed.
@@ -397,6 +399,7 @@ func runInit(args []string) error {
 	fs.StringVar(&o.Name, "name", "", "")
 	noMedia := fs.Bool("no-media", false, "")
 	noIcon := fs.Bool("no-icon", false, "")
+	noIDs := fs.Bool("no-ids", false, "")
 	fs.StringVar(&o.OS, "os", "", "")
 	fs.StringVar(&o.Shell, "shell", "", "")
 	systemDir := fs.String("system-dir", "", "")
@@ -413,6 +416,7 @@ Options:
   -f, --force             overwrite an existing manifest
       --name NAME         canonical name (default: source directory name)
       --no-icon           don't look for the game's icon
+      --no-ids            don't look the game up on Wikidata for [ids]
       --no-media          don't identify disc images in the source
       --os PATH           OS image model: OS image path, without extension
       --shell PATH        shell model: system shell path, without extension
@@ -504,6 +508,9 @@ Options:
 
 	if !*noIcon {
 		chooseIcon(&o, source)
+	}
+	if !*noIDs {
+		chooseIDs(&o)
 	}
 
 	content := manifest.Template(o)
@@ -3095,4 +3102,37 @@ func fileSHA1(p string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// redumpTags are a Redump name's parenthesized tags: region, version,
+// date ("Ultimate Doom, The (USA, Europe) (Rerelease) (1997-06-13)").
+var redumpTags = regexp.MustCompile(`\s*\([^)]*\)`)
+
+// chooseIDs fills o.IDs from the built-in Wikidata snapshot: the first of
+// the game's name and its first disc's Redump name (tags removed) that
+// exactly one game has. A title several games share is left alone.
+func chooseIDs(o *manifest.TemplateOptions) {
+	if !wikidata.Loaded() {
+		return
+	}
+	titles := []string{o.Name}
+	if len(o.Media) > 0 && o.Media[0].RedumpName != "" {
+		titles = append(titles, strings.TrimSpace(redumpTags.ReplaceAllString(o.Media[0].RedumpName, "")))
+	}
+	for _, t := range titles {
+		gs := wikidata.Find(t, 0)
+		switch {
+		case len(gs) == 1:
+			g := gs[0]
+			ids := g.IDs
+			o.IDs = &ids
+			o.IDsFrom = fmt.Sprintf("Wikidata's %s (%d), matched by title", g.Label, g.Year)
+			runlog.Decide("ids", g.IDs.Wikidata, "the only Wikidata game titled "+g.Label)
+			fmt.Fprintf(stdout, "Wikidata: %s (%d, %s)\n", g.Label, g.Year, g.IDs.Wikidata)
+			return
+		case len(gs) > 1:
+			fmt.Fprintf(stdout, "Wikidata: %d games titled %q; [ids] left for you to fill in\n", len(gs), t)
+			return
+		}
+	}
 }
