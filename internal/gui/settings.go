@@ -15,6 +15,7 @@ import (
 type settings struct {
 	fROMs             []*field // paths.roms: one field per folder
 	fSys, fSave, fDat field
+	fFloppyDat        field // build.floppy_dat
 	fSources          field
 	defOS, defShell   string
 	ogg               int
@@ -28,7 +29,7 @@ type settings struct {
 }
 
 func (a *app) initSettings() {
-	for _, f := range []*field{&a.fSys, &a.fSave, &a.fDat, &a.fSources} {
+	for _, f := range []*field{&a.fSys, &a.fSave, &a.fDat, &a.fFloppyDat, &a.fSources} {
 		f.onEnter = a.saveSettings
 	}
 }
@@ -66,6 +67,7 @@ func (a *app) loadSettings() {
 		"paths.saves":       str("paths.saves", file.Paths.Saves),
 		"paths.sources":     str("paths.sources", file.Paths.Sources),
 		"build.redump_dat":  str("build.redump_dat", file.Build.RedumpDAT),
+		"build.floppy_dat":  str("build.floppy_dat", file.Build.FloppyDAT),
 		"defaults.os":       str("defaults.os", file.Defaults.OS),
 		"defaults.shell":    str("defaults.shell", file.Defaults.Shell),
 		"build.ogg_quality": strconv.Itoa(file.Build.OggQuality),
@@ -81,6 +83,7 @@ func (a *app) loadSettings() {
 	a.fSave.set(a.saved["paths.saves"])
 	a.fSources.set(a.saved["paths.sources"])
 	a.fDat.set(a.saved["build.redump_dat"])
+	a.fFloppyDat.set(a.saved["build.floppy_dat"])
 	a.defOS, a.defShell = a.saved["defaults.os"], a.saved["defaults.shell"]
 	a.ogg = file.Build.OggQuality
 
@@ -97,6 +100,7 @@ func (a *app) loadSettings() {
 	a.fSave.placeholder = a.defaultHint("paths.saves")
 	a.fSources.placeholder = a.defaultHint("paths.sources")
 	a.fDat.placeholder = "Redump's own, embedded and updated weekly"
+	a.fFloppyDat.placeholder = "None: e.g. TOSEC's IBM PC Compatibles [IMG]"
 }
 
 // form is the page's values, keyed like the config file.
@@ -113,6 +117,7 @@ func (a *app) form() map[string]string {
 		"paths.saves":       a.fSave.text,
 		"paths.sources":     a.fSources.text,
 		"build.redump_dat":  a.fDat.text,
+		"build.floppy_dat":  a.fFloppyDat.text,
 		"defaults.os":       a.defOS,
 		"defaults.shell":    a.defShell,
 		"build.ogg_quality": strconv.Itoa(a.ogg),
@@ -440,6 +445,9 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 	note("-1 to 10 (default 6)", colFaint)
 	label("Redump datfile")
 	a.drawField(&a.fDat, fx, y, fw)
+	y += a.px(38)
+	label("Floppy datfile")
+	a.drawField(&a.fFloppyDat, fx, y, fw)
 	y += a.px(38)
 
 	a.settingsH, a.settingsViewH = y+a.settingsScroll-ay+p, ah
