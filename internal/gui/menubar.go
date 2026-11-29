@@ -217,7 +217,7 @@ func (a *app) drop(p string) {
 	case ext == ".cue" || ext == ".iso" || dump.IsDiskImage(p):
 		a.importFile(p)
 	default:
-		a.alert("Can't open "+filepath.Base(p), "Open a game's archive (.dosz, .zip), a disc image (.cue, .iso), a floppy image (.img, .ima, .vfd) or a game's folder.")
+		a.alert("Can't open "+filepath.Base(p), "Open a game's archive (.dosz, .zip), a disc image (.cue, .iso), a floppy image (.img, .ima, .vfd, .imd) or a game's folder.")
 	}
 }
 

@@ -66,7 +66,7 @@ func floppy(t *testing.T, files map[string]string, when time.Time) []byte {
 }
 
 // TestImportDisk: a floppy image is copied into the source as it is (a
-// .vfd as .img); an image no FAT volume or floppy size fits is refused.
+// .vfd as .img, an .imd converted to one); an image no FAT volume or floppy size fits is refused.
 func TestImportDisk(t *testing.T) {
 	when := time.Date(1993, 4, 1, 10, 0, 0, 0, time.Local)
 	dir := t.TempDir()
@@ -79,6 +79,9 @@ func TestImportDisk(t *testing.T) {
 	}{
 		{"floppy", "disk1.img", good, "disk1.img"},
 		{"vfd", "disk2.vfd", good, "disk2.img"},
+		{"imd", "disk3.imd", encodeIMD(good, 80, 2, 18, imdOpts{compress: true, interleave: true}), "disk3.img"},
+		{"imd not FAT", "blank.imd", encodeIMD(make([]byte, 1440*1024), 80, 2, 18, imdOpts{}), ""},
+		{"imd odd size", "odd.imd", encodeIMD(good[:79*2*18*512], 79, 2, 18, imdOpts{}), ""},
 		{"not FAT", "blank.ima", make([]byte, 1440*1024), ""},
 		{"odd size", "odd.img", odd, ""},
 	}
@@ -90,20 +93,21 @@ func TestImportDisk(t *testing.T) {
 			p := filepath.Join(dir, tt.file)
 			os.WriteFile(p, tt.data, 0o644)
 			src := t.TempDir()
-			got, err := ImportDisk(p, src)
+			res, err := ImportDisk(p, src)
 			if tt.want == "" {
 				if err == nil {
-					t.Fatalf("imported %s, want an error", got)
+					t.Fatalf("imported %s, want an error", res.Image)
 				}
 				return
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
+			got := res.Image
 			if filepath.Base(got) != tt.want {
 				t.Errorf("wrote %s, want %s", filepath.Base(got), tt.want)
 			}
-			if b, _ := os.ReadFile(got); !bytes.Equal(b, tt.data) {
+			if b, _ := os.ReadFile(got); !bytes.Equal(b, good) {
 				t.Error("copy differs from the image")
 			}
 		})

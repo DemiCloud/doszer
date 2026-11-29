@@ -1006,7 +1006,7 @@ Options:
       --drive DRIVE       drive to read, e.g. E: or /dev/sg1 (default: first drive with a disc)
       --floppy DRIVE      floppy drive to read to an image, e.g. A: or /dev/fd0
       --floppy-dat FILE   datfile to identify floppy images by (default: build.floppy_dat)
-      --from FILE         import a disc image (.cue, .iso, or a .zip of one), a floppy image (.img, .ima, .vfd) or a game's archive (.zip, or a .dosz without a valid manifest)
+      --from FILE         import a disc image (.cue, .iso, or a .zip of one), a floppy image (.img, .ima, .vfd, .imd) or a game's archive (.zip, or a .dosz without a valid manifest)
       --offset SAMPLES    --from: drive read offset the image's audio wasn't corrected for
 ` + flagNoLog + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 1); !ok {
@@ -1049,15 +1049,28 @@ Options:
 		}
 		status.Step("Copying the image's tracks")
 		if dump.IsDiskImage(*from) {
-			p, err := dump.ImportDisk(*from, fs.Arg(0))
+			res, err := dump.ImportDisk(*from, fs.Arg(0))
+			endSteps(err)
 			if err != nil {
 				return err
 			}
-			rec := &runlog.Dump{From: *from, Cue: p}
+			rec := &runlog.Dump{From: *from, Cue: res.Image}
+			for _, s := range res.Bad {
+				rec.Errors = append(rec.Errors, fmt.Sprintf("sector %d not imaged", s))
+			}
 			runlog.Update(func(r *runlog.Report) { r.Dump = rec })
-			fmt.Fprintf(stdout, "Imported %s\n", p)
-			if sum, err := fileSHA1(p); err == nil {
+			fmt.Fprintf(stdout, "Imported %s\n", res.Image)
+			if sum, err := fileSHA1(res.Image); err == nil {
 				identifyFloppy(rec, sum, stringOr(*floppyDat, cfg.Build.FloppyDAT))
+			}
+			if n := len(res.Bad); n > 0 {
+				fmt.Fprintf(stderr, "[WARN] %s not imaged, left as zeros: %s\n", plural(n, "sector"), sectorList(res.Bad))
+			}
+			if n := len(res.Errors); n > 0 {
+				fmt.Fprintf(stderr, "[WARN] %s imaged with a read error: %s\n", plural(n, "sector"), sectorList(res.Errors))
+			}
+			if n := len(res.Deleted); n > 0 {
+				fmt.Fprintf(stderr, "[WARN] %s marked deleted (copy protection?): %s\n", plural(n, "sector"), sectorList(res.Deleted))
 			}
 			return nil
 		}

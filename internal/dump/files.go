@@ -1,6 +1,7 @@
 package dump
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -11,13 +12,22 @@ import (
 )
 
 // IsDiskImage reports whether p names a floppy or hard disk image by its
-// extension: .img, .ima or .vfd (a raw FAT disk, partitioned or not).
+// extension: .img, .ima or .vfd (a raw FAT disk, partitioned or not), or
+// .imd (ImageDisk, converted).
 func IsDiskImage(p string) bool {
 	switch strings.ToLower(filepath.Ext(p)) {
-	case ".img", ".ima", ".vfd":
+	case ".img", ".ima", ".vfd", ".imd":
 		return true
 	}
 	return false
+}
+
+// DiskResult is what ImportDisk wrote.
+type DiskResult struct {
+	Image string
+	// An ImageDisk image's sectors not imaged (left as zeros), imaged
+	// with a data error (kept as read) and with a deleted-data mark.
+	Bad, Errors, Deleted []int64
 }
 
 // ImportDisk copies a FAT disk image (a floppy, or a hard disk) into dir
@@ -25,41 +35,57 @@ func IsDiskImage(p string) bool {
 // image in the content as A: (dosbox_pure_libretro.cpp, init_dosbox:
 // "Mount the first found cdrom image as well as the first found
 // floppy"), so an installer runs from A: as from its disk. A .vfd is
-// copied as .img, which DOSBox Pure takes; DOSBox Pure checks a floppy
-// image's size against its geometry list (init_dosbox_parse_drives), so
-// one of another size is refused here. It returns the file written.
-func ImportDisk(image, dir string) (string, error) {
+// copied as .img, which DOSBox Pure takes; an ImageDisk .imd, which it
+// doesn't (only IMG, IMA, VHD and JRC: DBP_Mount), is converted to .img.
+// DOSBox Pure checks a floppy image's size against its geometry list
+// (init_dosbox_parse_drives), so one of another size is refused here.
+func ImportDisk(image, dir string) (*DiskResult, error) {
 	f, err := os.Open(image)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer f.Close()
-	if _, err := fat.Open(f); err != nil {
-		return "", fmt.Errorf("%s: %w", image, err)
-	}
 	fi, err := f.Stat()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if fi.Size() < 2949120 && !floppySize(fi.Size()) {
-		return "", fmt.Errorf("%s: %d bytes is no floppy size DOSBox Pure mounts", image, fi.Size())
+	res := &DiskResult{}
+	var src interface {
+		io.ReadSeeker
+		io.ReaderAt
+	} = f
+	size := fi.Size()
+	ext := strings.ToLower(filepath.Ext(image))
+	if ext == ".imd" {
+		disk, err := decodeIMD(f)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", image, err)
+		}
+		res.Bad, res.Errors, res.Deleted = disk.Bad, disk.Errors, disk.Deleted
+		src, size = bytes.NewReader(disk.Data), int64(len(disk.Data))
+	}
+	if _, err := fat.Open(src); err != nil {
+		return nil, fmt.Errorf("%s: %w", image, err)
+	}
+	if size < 2949120 && !floppySize(size) {
+		return nil, fmt.Errorf("%s: %d bytes is no floppy size DOSBox Pure mounts", image, size)
 	}
 	name := filepath.Base(image)
-	if strings.EqualFold(filepath.Ext(name), ".vfd") {
+	if ext == ".vfd" || ext == ".imd" {
 		name = strings.TrimSuffix(name, filepath.Ext(name)) + ".img"
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
+		return nil, err
 	}
-	dst := filepath.Join(dir, name)
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return "", err
+	res.Image = filepath.Join(dir, name)
+	if _, err := src.Seek(0, io.SeekStart); err != nil {
+		return nil, err
 	}
-	if err := writeNew(dst, func(w io.Writer) error { _, err := io.Copy(w, f); return err }); err != nil {
-		return "", err
+	if err := writeNew(res.Image, func(w io.Writer) error { _, err := io.Copy(w, src); return err }); err != nil {
+		return nil, err
 	}
-	os.Chtimes(dst, fi.ModTime(), fi.ModTime())
-	return dst, nil
+	os.Chtimes(res.Image, fi.ModTime(), fi.ModTime())
+	return res, nil
 }
 
 // floppySize reports whether size is a floppy DOSBox Pure mounts: a size

@@ -208,7 +208,7 @@ func pickFiles(title string, kind int) []string {
 }
 
 func pickFilesFlags(title string, kind int, flags uint32) []string {
-	types := [][2]string{{"Disc images and game archives (*.cue, *.iso, *.zip, *.dosz, *.img, *.ima, *.vfd)", "*.cue;*.iso;*.zip;*.dosz;*.img;*.ima;*.vfd"}, {"All files", "*.*"}}
+	types := [][2]string{{"Disc images and game archives (*.cue, *.iso, *.zip, *.dosz, *.img, *.ima, *.vfd, *.imd)", "*.cue;*.iso;*.zip;*.dosz;*.img;*.ima;*.vfd;*.imd"}, {"All files", "*.*"}}
 	switch kind {
 	case fileArchive:
 		types = [][2]string{{"DOSBox Pure archives (*.dosz, *.dosp)", "*.dosz;*.dosp"}, {"All files", "*.*"}}
@@ -220,7 +220,7 @@ func pickFilesFlags(title string, kind int, flags uint32) []string {
 	if paths, err := shellDialog(false, false, flags&0x200 != 0, title, "", "", "", types); err == nil {
 		return paths
 	}
-	filter := utf16z("Disc images and game archives (*.cue, *.iso, *.zip, *.dosz, *.img, *.ima, *.vfd)\x00*.cue;*.iso;*.zip;*.dosz;*.img;*.ima;*.vfd\x00All files\x00*.*\x00")
+	filter := utf16z("Disc images and game archives (*.cue, *.iso, *.zip, *.dosz, *.img, *.ima, *.vfd, *.imd)\x00*.cue;*.iso;*.zip;*.dosz;*.img;*.ima;*.vfd;*.imd\x00All files\x00*.*\x00")
 	switch kind {
 	case fileArchive:
 		filter = utf16z("DOSBox Pure archives (*.dosz, *.dosp)\x00*.dosz;*.dosp\x00All files\x00*.*\x00")

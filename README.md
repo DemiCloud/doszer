@@ -39,7 +39,7 @@ checked, edited and rebuilt byte for byte.
 ### From disc to archive in one step
 
 - **Drag and drop** a disc image (`.cue`, `.iso`, a zip of one), floppy
-  image, game ZIP or folder onto the window - or use Build > Import a
+  image (`.img`, ImageDisk `.imd`), game ZIP or folder onto the window - or use Build > Import a
   disc - and doszer dumps, writes the manifest, runs the game's
   installer, picks the start program and builds the archive.
 - **Dump real CDs** with the embedded [redumper](https://github.com/superg/redumper)
