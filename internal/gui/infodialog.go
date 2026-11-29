@@ -234,15 +234,9 @@ func (a *app) drawInfo() {
 		}
 		bx += a.badge(osl, nc, bx, ty) + a.px(6)
 	}
-	switch {
-	case g.Verified && g.Disc == "" && g.PureDOS != nil:
-		a.badge("PureDOS", colDOS, bx, ty)
-	case g.Verified:
-		a.badge("Redump", colDOS, bx, ty)
-	case g.Identified:
-		a.badge("Identified", colShell, bx, ty)
-	case g.Disc != "":
-		a.badge("Unverified", colFaint, bx, ty)
+	if g.Err == "" {
+		vl, vc := verification(g)
+		a.badge(vl, vc, bx, ty)
 	}
 	ty += a.lineHeight(12, false) + a.px(14)
 	if canOpen() {

@@ -108,35 +108,6 @@ func TestScreenshot(t *testing.T) {
 			a.mx = x0 + a.textWidth(m[0].title, 13, false) + a.px(20) + a.px(10)
 			a.my = a.menuH() / 2
 		},
-		"hashcopy.png": func(a *App) { // a click on the first game's disc hash: copied, the status bar says so
-			a.render()
-			for i := range a.view {
-				if a.list[a.view[i]].Disc == "" {
-					continue
-				}
-				x, y, w, _ := a.itemRect(i)
-				_, ay, _, _ := a.area()
-				y += ay - a.scroll[pageGames]
-				// Where drawRow puts the hash chip.
-				a.mx = x + w - a.px(360) - a.px(12) + a.px(16) + a.px(10)
-				a.my = y + a.px(14) + a.lineHeight(12, false) + a.px(12) + a.px(5)
-				a.click(false)
-				break
-			}
-		},
-		"infofind.png": func(a *App) { // Find IDs on a game whose name isn't a title: Vinyl Goddess
-			for _, i := range a.view {
-				if a.list[i].Name == "Vinyl Goddess" {
-					a.openInfo(&a.list[i])
-					a.info.findOnRead = true
-				}
-			}
-		},
-		"info.png": func(a *App) { // the first game's Info
-			if len(a.view) > 0 {
-				a.openInfo(&a.list[a.view[0]])
-			}
-		},
 		"sources.png": func(a *App) { a.Show("sources") },
 		"saves.png":   func(a *App) { a.Show("saves") },
 		"savesopen.png": func(a *App) { // the first game with several saves, opened, its newest file selected

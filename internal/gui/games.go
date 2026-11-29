@@ -496,40 +496,12 @@ func (a *app) drawRow(g *library.Game, x, y, w, h int32, sel, hover bool) {
 		a.badge(strings.TrimPrefix(osl, "Needs "), c, mx, my)
 	}
 	my += a.lineHeight(12, false) + a.px(12)
-	switch {
-	case g.Err != "":
-	case g.Disc == "" && g.PureDOS != nil:
-		// Its files are a Pure DOS DAT set.
-		a.badge("PureDOS", colDOS, mx, my)
-	case g.Disc == "" && g.Identified:
-		// No datfile vouches for its files, but its [ids] say which game.
-		a.badge("Identified", colShell, mx, my)
-	case g.Disc == "":
-		// Nothing a datfile vouches for: no disc to check against Redump.
-		a.badge("Unverified", colFaint, mx, my)
-	default:
-		id := g.Disc[:8]
-		iw := a.textWidth(id, 12, false) + a.px(16)
-		ih := a.lineHeight(12, false) + a.px(6)
-		bg := rgba{72, 72, 80, 255}
-		if a.hovered(mx, my, iw, ih) {
-			bg = colCardSel
-		}
-		a.round(mx, my, iw, ih, a.px(5), bg)
-		a.monoText(id, mx+a.px(8), my+a.px(3), colText)
-		full := g.Disc
-		a.clipHit(mx, my, iw, ih, func(bool) {
-			a.copyText(full)
-			a.say("Copied the disc's SHA-1: "+full, false)
-		})
-		switch {
-		case g.Verified:
-			a.text("Redump", mx+iw+a.px(8), my+a.px(3), 12, false, colDOS)
-		case g.Identified:
-			a.text("Identified", mx+iw+a.px(8), my+a.px(3), 12, false, colShell)
-		default:
-			a.text("Unverified", mx+iw+a.px(8), my+a.px(3), 12, false, colFaint)
-		}
+	// Whether we know the game: a datfile matched its disc or files
+	// (Redump, the Pure DOS DAT), its [ids] say which it is, or neither.
+	// Which datfile, and the hashes, are Info's.
+	if g.Err == "" {
+		label, c := verification(g)
+		a.badge(label, c, mx, my)
 	}
 	played := "Never played"
 	if !g.LastPlayed.IsZero() {
@@ -921,4 +893,17 @@ func (a *app) loadPureDOS() {
 func (a *app) pureDOSLoaded(db *puredos.DB) {
 	a.pureDOS = db
 	a.rescan()
+}
+
+// verification is a game's verification tag: Verified when a datfile
+// matched its disc (Redump) or files (Pure DOS DAT), Identified when its
+// manifest has [ids], else Unverified.
+func verification(g *library.Game) (string, rgba) {
+	switch {
+	case g.Verified:
+		return "Verified", colDOS
+	case g.Identified:
+		return "Identified", colShell
+	}
+	return "Unverified", colFaint
 }
