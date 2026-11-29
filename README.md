@@ -11,6 +11,15 @@ it to RetroArch/RetroDECK, where it starts straight into the game - no
 per-game frontend setup, no `dosbox.conf`, no install step on the
 player's side.
 
+## Why DOSZ?
+
+An old PC game needs more than its files to run: an installer, CD images
+in the right layout, a Windows install to boot, path fixes, a CPU speed,
+a controller mapping - usually set up again in every frontend, on every
+machine. A `.dosz` carries all of it in one ZIP that DOSBox Pure opens
+directly, so a game is set up once, by whoever packages it, and plays
+anywhere DOSBox Pure runs.
+
 doszer is a desktop app with a built-in player
 ([DOSBox Pure](https://codeberg.org/schelling/dosbox-pure), embedded)
 and a full command line behind it. It's the reference implementation of
