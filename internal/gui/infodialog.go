@@ -120,7 +120,7 @@ func (a *app) infoKey(sc int32, ctrl bool) {
 			d.finding, a.focus = false, nil
 		case sc == scReturn || sc == scKPEnter:
 			if len(d.found) > 0 {
-				a.saveIDs(d, d.found[0].IDs)
+				a.saveIDs(d, d.found[0].IDs, d.found[0].Label)
 			}
 		default:
 			if a.focus == &d.query {
@@ -174,8 +174,8 @@ func (a *app) drawFind(d *infoDialog, x, y, w, h int32) {
 		mw := a.textWidth(meta, 12, false)
 		a.text(a.ellipsize(title, w-mw-a.px(36), 13, false), x+a.px(10), y+(rh-a.lineHeight(13, false))/2, 13, false, colText)
 		a.textRight(meta, x+w-a.px(10), y+(rh-a.lineHeight(12, false))/2, 12, false, colMuted)
-		ids := g.IDs
-		a.clipHit(x, y, w, rh, func(bool) { a.saveIDs(d, ids) })
+		ids, label := g.IDs, g.Label
+		a.clipHit(x, y, w, rh, func(bool) { a.saveIDs(d, ids, label) })
 		y += rh + a.px(2)
 	}
 }
@@ -306,7 +306,7 @@ func (a *app) drawInfo() {
 	a.button("Close", x+(w-cw)/2, by, btnNormal, func() { a.info = nil })
 	if found := d.foundIDs(); found != nil {
 		label := "Save IDs"
-		a.button(label, x+w-p-a.buttonW(label), by, btnNormal, func() { a.saveIDs(d, *found) })
+		a.button(label, x+w-p-a.buttonW(label), by, btnNormal, func() { a.saveIDs(d, *found, "") })
 	} else if d.rep != nil && d.rep.Manifest != nil && len(d.rep.Manifest.IDs.URLs()) == 0 && wikidata.Loaded() {
 		label := "Find IDs…"
 		a.button(label, x+w-p-a.buttonW(label), by, btnNormal, func() { a.startFind(d) })
@@ -331,10 +331,17 @@ func (d *infoDialog) foundIDs() *manifest.IDs {
 }
 
 // saveIDs writes ids into the archive's manifest (repack --manifest, as
-// Edit saves), in the background.
-func (a *app) saveIDs(d *infoDialog, ids manifest.IDs) {
+// Edit saves), in the background, and name too unless it is "": the
+// title the game was found by, so the archive is named as its IDs say.
+// The archive's file keeps its name: DOSBox Pure names saves after it.
+func (a *app) saveIDs(d *infoDialog, ids manifest.IDs, name string) {
 	m := *d.rep.Manifest
 	m.IDs = ids
+	done := "Saved " + d.g.Name + "'s IDs"
+	if name != "" && name != m.Name {
+		done = "Saved " + d.g.Name + " as " + name
+		m.Name = name
+	}
 	data, err := toml.Marshal(&m)
 	if err == nil {
 		_, err = manifest.Parse(data, m.Name)
@@ -352,7 +359,7 @@ func (a *app) saveIDs(d *infoDialog, ids manifest.IDs) {
 	tmp.Close()
 	path, name := d.g.Path, d.g.Name
 	a.info, a.focus = nil, nil
-	a.runBackground("Saving "+name, path, "Saved "+name+"'s IDs", []string{"repack", "--manifest", tmp.Name(), path, path}, func(err error) {
+	a.runBackground("Saving "+name, path, done, []string{"repack", "--manifest", tmp.Name(), path, path}, func(err error) {
 		os.Remove(tmp.Name())
 		if err == nil {
 			a.rescan()
