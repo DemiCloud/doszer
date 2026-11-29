@@ -1,6 +1,7 @@
 package build
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -164,7 +165,7 @@ l3 = "menu"
 			if !ok {
 				t.Fatal("missing DOS.YML")
 			}
-			if data, _ := yml.bytes(); string(data) != tt.wantYML {
+			if data, _ := yml.bytes(); unpad(t, data) != tt.wantYML {
 				t.Errorf("DOS.YML = %q, want %q", data, tt.wantYML)
 			}
 			if !yml.modified.Equal(Epoch) || !pad.modified.Equal(Epoch) {
@@ -210,7 +211,7 @@ func TestMachineDOSYML(t *testing.T) {
 				existing = []byte(tt.existing)
 			}
 			got := BuildDOSYML(m, existing)
-			if string(got) != tt.want {
+			if unpad(t, got) != tt.want {
 				t.Errorf("DOS.YML = %q, want %q", got, tt.want)
 			}
 			if again := BuildDOSYML(m, got); string(again) != string(got) {
@@ -232,7 +233,34 @@ func TestInputDOSYML(t *testing.T) {
 	}
 	got := BuildDOSYML(m, []byte("run_input: (esc)\nsound_card: sb16\n"))
 	want := "sound_card: sb16\r\nrun_input: (wait:1000)(enter)\r\nmem_ems: false\r\n"
-	if string(got) != want {
+	if unpad(t, got) != want {
 		t.Errorf("DOS.YML = %q, want %q", got, want)
+	}
+}
+
+// unpad checks data is padded to padBlock (§6.8.3, §8.3) and returns it
+// without its padding line.
+func unpad(t *testing.T, data []byte) string {
+	t.Helper()
+	if len(data)%padBlock != 0 {
+		t.Errorf("%d bytes: not padded to %d", len(data), padBlock)
+	}
+	s := string(data)
+	if i := strings.LastIndex(strings.TrimRight(s, "\r\n"), "\n"); i >= 0 && strings.HasPrefix(s[i+1:], "#") {
+		return s[:i+1]
+	}
+	return s
+}
+
+func TestPad(t *testing.T) {
+	for _, n := range []int{0, 1, 100, padBlock - 3, padBlock - 2, padBlock - 1, padBlock, padBlock + 5} {
+		data := []byte(strings.Repeat("x", n))
+		got := pad(append([]byte(nil), data...), "\r\n")
+		if len(got)%padBlock != 0 || string(got[:n]) != string(data) {
+			t.Errorf("pad(%d bytes) = %d bytes", n, len(got))
+		}
+		if n%padBlock != 0 && !strings.HasSuffix(string(got), " \r\n") && !strings.HasSuffix(string(got), "#\r\n") {
+			t.Errorf("pad(%d bytes): no padding line", n)
+		}
 	}
 }

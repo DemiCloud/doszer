@@ -1,13 +1,16 @@
 package gui
 
 import (
+	"archive/zip"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 
+	"github.com/DemiCloud/doszer/internal/build"
 	"github.com/DemiCloud/doszer/internal/info"
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/library"
@@ -339,7 +342,15 @@ func (d *infoDialog) foundIDs() *manifest.IDs {
 // image game's D: save won't apply to the repacked archive: asked first.
 func (a *app) saveIDs(d *infoDialog, ids manifest.IDs, name string) {
 	saveDir, _ := install.GameSaveDir(d.g.Path, a.saveDirSetting())
-	if a.staleDSave(d.g.Path, d.g.Name, func() { a.saveIDs(d, ids, name) }) {
+	keeps := func() bool {
+		m := *d.rep.Manifest
+		m.IDs = ids
+		if name != "" {
+			m.Name = name
+		}
+		return sameSizes(d.g.Path, &m, nil)
+	}
+	if a.staleDSave(d.g.Path, d.g.Name, keeps, func() { a.saveIDs(d, ids, name) }) {
 		return
 	}
 	m := *d.rep.Manifest
@@ -554,9 +565,16 @@ func (a *app) infoLinkRow(rp *reporter, label, value string, open func()) {
 // belong to the archive's old files, DOSZ.TOML included), and reports
 // whether it asked; agreed, retry runs the save again, which then goes
 // ahead. Every window action that repacks for a manifest change calls it.
-func (a *app) staleDSave(path, name string, retry func()) bool {
+//
+// keeps, if not nil, reports that the save keeps every file D: shows the
+// same size (sameSizes): a D: save then still applies, and nothing is
+// asked.
+func (a *app) staleDSave(path, name string, keeps func() bool, retry func()) bool {
 	if a.dSaveOK == path {
 		a.dSaveOK = ""
+		return false
+	}
+	if keeps != nil && keeps() {
 		return false
 	}
 	saveDir, err := install.GameSaveDir(path, a.saveDirSetting())
@@ -571,5 +589,50 @@ func (a *app) staleDSave(path, name string, retry func()) bool {
 		a.dSaveOK = path
 		retry()
 	}, append([]string{"Its D: save won't apply to the repacked archive (its files change), so its progress there starts over:"}, stale...)...)
+	return true
+}
+
+// sameSizes reports whether repacking the archive at path with manifest m
+// keeps the files D: shows the same size - DOSZ.TOML padded (§8.3) and,
+// when dosYML isn't nil, DOS.YML as m generates it over the archive's own
+// (§6.8.3) - so an OS image game's D: save, named and laid out by them,
+// still applies (DBP_GetSaveFile). Other files are the caller's to keep.
+func sameSizes(path string, m *manifest.Manifest, dosYML func(existing []byte) []byte) bool {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return false
+	}
+	defer zr.Close()
+	var cur, yml *zip.File
+	for _, f := range zr.File {
+		switch {
+		case strings.EqualFold(f.Name, manifest.FileName):
+			cur = f
+		case strings.EqualFold(f.Name, "DOS.YML"):
+			yml = f
+		}
+	}
+	data, err := build.EmbeddedManifest(m, m.Name)
+	if err != nil || cur == nil || int64(len(data)) != int64(cur.UncompressedSize64) {
+		return false
+	}
+	if dosYML != nil {
+		var existing []byte
+		if yml != nil {
+			rc, err := yml.Open()
+			if err != nil {
+				return false
+			}
+			existing, err = io.ReadAll(rc)
+			rc.Close()
+			if err != nil {
+				return false
+			}
+		}
+		next := dosYML(existing)
+		if (yml == nil) != (next == nil) || yml != nil && int64(len(next)) != int64(yml.UncompressedSize64) {
+			return false
+		}
+	}
 	return true
 }

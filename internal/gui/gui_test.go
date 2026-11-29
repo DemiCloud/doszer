@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"archive/zip"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DemiCloud/doszer/internal/build"
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/library"
 	"github.com/DemiCloud/doszer/internal/manifest"
@@ -228,5 +230,41 @@ func TestEditMachine(t *testing.T) {
 	e.toManifest()
 	if _, ok := m.Machine["cpu_max_year"]; ok {
 		t.Errorf("Default kept cpu_max_year: %v", m.Machine)
+	}
+}
+
+// TestSameSizes: an edit that keeps the padded DOSZ.TOML's size keeps a
+// D: save applying; one past the block, or an unpadded archive, doesn't.
+func TestSameSizes(t *testing.T) {
+	m, err := manifest.Parse([]byte("format = 1\nname = \"Game\"\n[boot]\nos = \"a/Win98\"\n"), "Game")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(toml []byte) string {
+		p := filepath.Join(t.TempDir(), "Game.dosz")
+		f, _ := os.Create(p)
+		zw := zip.NewWriter(f)
+		w, _ := zw.Create("DOSZ.TOML")
+		w.Write(toml)
+		zw.Close()
+		f.Close()
+		return p
+	}
+	padded, _ := build.EmbeddedManifest(m, m.Name)
+	p := write(padded)
+
+	ids := *m
+	ids.IDs = manifest.IDs{Wikidata: "Q389138", MobyGames: 695}
+	ids.Name = "Game Renamed"
+	if !sameSizes(p, &ids, nil) {
+		t.Error("a small edit changed the padded size")
+	}
+	big := *m
+	big.Notes = strings.Repeat("x", 5000)
+	if sameSizes(p, &big, nil) {
+		t.Error("an edit past the block kept the size")
+	}
+	if sameSizes(write([]byte("format = 1\nname = \"Game\"\n")), &ids, nil) {
+		t.Error("an unpadded archive kept the size")
 	}
 }

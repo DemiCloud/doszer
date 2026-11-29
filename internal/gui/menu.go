@@ -8,7 +8,9 @@ import (
 	"github.com/DemiCloud/doszer/internal/chain"
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/library"
+	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
+	"github.com/DemiCloud/doszer/internal/repack"
 	"github.com/DemiCloud/doszer/internal/runlog"
 )
 
@@ -93,7 +95,7 @@ func (a *app) parentItems(g *library.Game) []menuItem {
 						}
 					})
 				}
-				if !a.staleDSave(path, name, run) {
+				if !a.staleDSave(path, name, nil, run) {
 					run()
 				}
 			}, "Gives "+filepath.Base(path)+" "+what+".")
@@ -195,7 +197,23 @@ func (a *app) bootItems(g *library.Game) []menuItem {
 							}
 						})
 					}
-					if !a.staleDSave(path, name, run) {
+					keeps := func() bool { // only boot.shell or boot.os changes
+						data, _, err := repack.EmbeddedManifest(path)
+						if err != nil {
+							return false
+						}
+						m, err := manifest.Parse(data, name)
+						if err != nil {
+							return false
+						}
+						if flag == "--os" {
+							m.Boot.OS = n
+						} else {
+							m.Boot.Shell = n
+						}
+						return sameSizes(path, m, nil)
+					}
+					if !a.staleDSave(path, name, keeps, run) {
 						run()
 					}
 				}})

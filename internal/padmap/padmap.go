@@ -314,6 +314,9 @@ func MergeDOSYML(existing []byte, lines []string, replace func(key string) bool)
 	var b bytes.Buffer
 	for _, l := range splitLines(existing) {
 		key, _, _ := strings.Cut(l, ":")
+		if isPadding(l) {
+			continue // a padding line (§6.8.3): the file is padded again
+		}
 		if !IsInputLine(l) && (replace == nil || !replace(strings.TrimSpace(key))) {
 			b.WriteString(l + "\r\n")
 		}
@@ -403,4 +406,9 @@ func Warnings(pads []Pad) []string {
 func IsKeyName(name string) bool {
 	c, ok := codes[name]
 	return ok && int(c) < len(keyNames)
+}
+
+// isPadding reports a padding line (§6.8.3): "#" and nothing but spaces.
+func isPadding(line string) bool {
+	return strings.HasPrefix(line, "#") && strings.TrimRight(line[1:], " ") == ""
 }

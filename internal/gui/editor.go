@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/draw"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/DemiCloud/doszer/internal/build"
 	"github.com/DemiCloud/doszer/internal/chain"
 	"github.com/DemiCloud/doszer/internal/icon"
 	"github.com/DemiCloud/doszer/internal/library"
@@ -382,7 +384,22 @@ func (a *app) closeEditor() {
 // saveEditor checks the manifest and repacks the archive with it.
 func (a *app) saveEditor() {
 	e := a.edit
-	if a.staleDSave(e.path, e.name, a.saveEditor) {
+	// The form keeps D:'s files the same size unless it changes
+	// WINDOWS.BAT, the icon or flattening (which moves files): then
+	// DOSZ.TOML and DOS.YML decide. Text edits always ask.
+	keeps := func() bool {
+		if e.mode != editSettings || e.bat.changed || e.iconChanged || e.flatten != e.m.Layout.Flatten {
+			return false
+		}
+		m := *e.m
+		m.Machine = maps.Clone(e.m.Machine) // toManifest writes into it
+		saved := e.m
+		e.m = &m
+		e.toManifest()
+		e.m = saved
+		return sameSizes(e.path, &m, func(existing []byte) []byte { return build.BuildDOSYML(&m, existing) })
+	}
+	if a.staleDSave(e.path, e.name, keeps, a.saveEditor) {
 		return
 	}
 	switch e.mode {

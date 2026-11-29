@@ -68,7 +68,7 @@ func BuildDOSYML(m *manifest.Manifest, existing []byte) []byte {
 	replace := func(key string) bool {
 		return m.Machine.Sets(key) || key == "run_input" && m.Boot.Input != ""
 	}
-	return padmap.MergeDOSYML(existing, lines, replace)
+	return pad(padmap.MergeDOSYML(existing, lines, replace), "\r\n")
 }
 
 // effectiveManifest re-serializes m with the effective name set (§8.3).
@@ -80,7 +80,7 @@ func effectiveManifest(m *manifest.Manifest, name string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshal effective manifest: %w", err)
 	}
-	return data, nil
+	return pad(data, "\n"), nil
 }
 
 // addRuntimeFiles generates §6.8's files, replacing any file of the same

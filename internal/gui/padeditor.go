@@ -9,6 +9,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/DemiCloud/doszer/internal/build"
 	"github.com/DemiCloud/doszer/internal/gamepad"
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/library"
@@ -411,7 +412,17 @@ func (a *app) padKey(sc int32, ctrl bool) {
 // savePadEditor writes the mapping into the manifest and repacks.
 func (a *app) savePadEditor() {
 	e := a.padEd
-	if a.staleDSave(e.path, e.name, a.savePadEditor) {
+	keeps := func() bool {
+		m := *e.m
+		m.Input = manifest.Input{}
+		for _, p := range e.pads {
+			if len(p.Controls) > 0 || len(p.Wheel) > 0 {
+				m.Input.Pad = append(m.Input.Pad, manifest.PadFrom(p))
+			}
+		}
+		return sameSizes(e.path, &m, func(existing []byte) []byte { return build.BuildDOSYML(&m, existing) })
+	}
+	if a.staleDSave(e.path, e.name, keeps, a.savePadEditor) {
 		return
 	}
 	pads := e.pads

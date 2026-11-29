@@ -510,8 +510,11 @@ end with CRLF.
 
 If the build already contains a `DOS.YML` at its root, its lines (separated
 by CRLF, LF or CR) whose key begins with `input_pad_` or `input_wheel_`, is
-a key `[machine]` sets, or is `run_input` when `input` is set, are removed. Its other lines are kept in order, each ending with CRLF, followed
-by the generated lines.
+a key `[machine]` sets, or is `run_input` when `input` is set, are removed,
+as are padding lines (a number sign and nothing but spaces). Its other lines are kept in order, each ending with CRLF, followed
+by the generated lines, then a padding line - a number sign, spaces and
+CRLF - making the file's size a multiple of 4096 bytes (a whole 4096 more
+when fewer than three remain), for the reason §8.3 gives.
 
 #### 6.8.4 `DOSZ.ICO`
 
@@ -646,6 +649,17 @@ without changing its source; its modification time is unaffected.
 
 The archive MUST contain the manifest used for the build as `DOSZ.TOML`, with
 `name` set to the effective name.
+
+Its size SHOULD be a multiple of 4096 bytes: after the manifest, a padding
+line - a number sign, spaces, and a line feed - of the length that makes it
+one, a whole 4096 bytes more when fewer than two remain. An implementation
+re-serializing a manifest removes such lines first.
+
+> DOSBox Pure names an OS image game's D: save after the sizes, dates and
+> paths of the files it shows on D:, `DOSZ.TOML` among them, and stores its
+> sectors over a disk laid out from them. A manifest edit that keeps the
+> padded size (a name, notes, `[ids]`, a boot setting) leaves both alone, so
+> the save still applies.
 
 ### 8.4 Archive comment
 
