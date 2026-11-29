@@ -128,7 +128,7 @@ func (a *app) runExport() {
 		a.runDoszer(e.title, args, nil)
 	}
 	if prune {
-		a.confirm("Sync RetroDECK?", "Sync", run, "Deletes archives there that aren't in this library.")
+		a.confirm("Delete games not in this library?", "Sync", run)
 		return
 	}
 	run()
@@ -261,15 +261,15 @@ func (a *app) drawExport() {
 		ox += w + a.px(24)
 	}
 	if e.kind != exportZip { // a ZIP is a new file: nothing to overwrite or delete
-		option(e.overwrite, "Overwrite", "Replace archives there that differ (never a shell or OS image)", func() { e.overwrite = !e.overwrite })
+		option(e.overwrite, "Overwrite", "Replace changed games", func() { e.overwrite = !e.overwrite })
 	}
-	option(e.saves, "Saves", "Copy the games' saves too; a newer save there is kept", func() { e.saves = !e.saves })
+	option(e.saves, "Saves", "Export save files", func() { e.saves = !e.saves })
 	if e.kind != exportZip {
 		var toggle func()
 		if e.files == nil {
 			toggle = func() { e.prune = !e.prune }
 		}
-		option(e.prune && toggle != nil, "Sync", "Delete archives there that aren't in this library (every game only)", toggle)
+		option(e.prune && toggle != nil, "Sync", "Delete games not in this library", toggle)
 	}
 
 	by := y + h - p - a.px(32)

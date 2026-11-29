@@ -155,7 +155,7 @@ func (a *app) drawFind(d *infoDialog, x, y, w, h int32) {
 	y += a.px(44)
 	rh := a.px(34)
 	if len(d.found) == 0 {
-		a.text("No game in the Wikidata snapshot has those words", x, y+a.px(8), 13, false, colFaint)
+		a.text("No match", x, y+a.px(8), 13, false, colFaint)
 		return
 	}
 	a.pushClip(x, y, w, h-a.px(44))
@@ -584,7 +584,7 @@ func (a *app) staleDSave(path, name string, keeps func() bool, retry func()) boo
 	a.confirm("Repack "+name+"?", "Repack", func() {
 		a.dSaveOK = path
 		retry()
-	}, append([]string{"Its D: save won't apply to the repacked archive (its files change), so its progress there starts over:"}, stale...)...)
+	}, append([]string{"Its D: save will be lost:"}, stale...)...)
 	return true
 }
 
