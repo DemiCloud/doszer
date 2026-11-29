@@ -102,8 +102,8 @@ checked, edited and rebuilt byte for byte.
 ### Play, organize, share
 
 - **Built-in player**: the embedded DOSBox Pure core in its own window,
-  with controllers, fullscreen, fast-forward, screenshots and disc
-  swapping. No RetroArch needed; saves are shared with RetroDECK.
+  with controllers, a status bar, fullscreen, fast-forward, screenshots
+  and disc swapping. No RetroArch needed; saves are shared with RetroDECK.
 - **Library window**: games as a list or grid with search and filters;
   pages for parents, Windows shells and images, source folders and saves;
   a dashboard flagging broken chains, missing systems and failed builds.

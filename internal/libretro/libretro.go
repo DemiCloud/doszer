@@ -145,6 +145,13 @@ var core struct {
 	loadGame            func(*gameInfo) bool
 	unloadGame          func()
 	run                 func()
+	getSystemInfo       func(*systemInfo)
+}
+
+// systemInfo is struct retro_system_info.
+type systemInfo struct {
+	LibraryName, LibraryVersion, ValidExtensions *byte
+	NeedFullpath, BlockExtract                   bool
 }
 
 // host is the running core's frontend state.
@@ -195,6 +202,8 @@ type host struct {
 
 	onFrame func(frame int, pix []byte, width, height, pitch int)
 	frame   int
+
+	status statusBar
 }
 
 var h *host
@@ -237,6 +246,9 @@ func Run(cfg Config) error {
 	for k, v := range cfg.Options {
 		h.options[k] = cString(v)
 	}
+	var info systemInfo
+	core.getSystemInfo(&info)
+	h.status.core = "DOSBox Pure " + goString(info.LibraryVersion)
 	registerCallbacks()
 
 	core.init()
@@ -261,7 +273,11 @@ func Run(cfg Config) error {
 	if sdl.GetDisplayUsableBounds(0, &usable) != 0 {
 		usable = sdl.Rect{W: 1600, H: 1000}
 	}
+	// Room for the status bar below the game, in window coordinates.
+	bar := int32(math.Round(barHeight * displayScale(0)))
+	usable.H -= bar
 	w, ht := windowSize(h.av.geometry, usable)
+	ht += bar
 	h.title = cfg.Title
 	// Hidden until the renderer exists: an OpenGL renderer recreates a
 	// window that wasn't made for it, which showed it twice.
@@ -279,6 +295,7 @@ func Run(cfg Config) error {
 	}
 	defer sdl.DestroyRenderer(h.renderer)
 	defer func() {
+		h.status.clearTexts()
 		for _, t := range []uintptr{h.texture, h.prescale} {
 			if t != 0 {
 				sdl.DestroyTexture(t)
@@ -327,6 +344,7 @@ func Run(cfg Config) error {
 			continue
 		}
 		core.run()
+		h.status.counted(time.Now())
 		if frame == probeSwapAt {
 			h.nextDisc()
 		}
@@ -406,6 +424,7 @@ func loadCore(path string) error {
 		{&core.loadGame, "retro_load_game"},
 		{&core.unloadGame, "retro_unload_game"},
 		{&core.run, "retro_run"},
+		{&core.getSystemInfo, "retro_get_system_info"},
 	} {
 		p, err := dl.Sym(handle, f.name)
 		if err != nil {
@@ -477,10 +496,14 @@ func (h *host) draw() {
 	sdl.SetRenderTarget(r, 0)
 	sdl.SetRenderDrawColor(r, 0, 0, 0, 255)
 	sdl.RenderClear(r)
+	var ow, oh int32
+	sdl.GetRendererOutputSize(r, &ow, &oh)
+	bar := h.barPixels()
+	if bar > 0 {
+		h.drawBar(ow, oh, bar)
+	}
 	if h.texture != 0 {
-		var ow, oh int32
-		sdl.GetRendererOutputSize(r, &ow, &oh)
-		dst := fit(ow, oh, aspect(h.av.geometry, h.texH))
+		dst := fit(ow, oh-bar, aspect(h.av.geometry, h.texH))
 		kx, ky := max(1, dst.W/int32(h.texW)), max(1, dst.H/int32(h.texH))
 		pw, ph := int32(h.texW)*kx, int32(h.texH)*ky
 		if h.prescale == 0 || pw != h.preW || ph != h.preH {
@@ -834,6 +857,7 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 func (h *host) setPaused(on bool) {
 	h.paused = on
 	h.fast = false
+	h.status.reset()
 	if on {
 		h.capture(false)
 		if h.audio != 0 {
