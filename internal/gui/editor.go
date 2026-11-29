@@ -382,6 +382,9 @@ func (a *app) closeEditor() {
 // saveEditor checks the manifest and repacks the archive with it.
 func (a *app) saveEditor() {
 	e := a.edit
+	if a.staleDSave(e.path, e.name, a.saveEditor) {
+		return
+	}
 	switch e.mode {
 	case editToml:
 		m, err := manifest.Parse([]byte(e.toml.text()), e.name)

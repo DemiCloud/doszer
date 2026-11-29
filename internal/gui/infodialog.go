@@ -86,7 +86,6 @@ type infoDialog struct {
 	query      field
 	found      []wikidata.Game
 	findOnRead bool // open Find IDs once read (screenshots)
-	staleOK    bool // the user agreed a D: save goes stale
 }
 
 type infoResult struct {
@@ -340,11 +339,7 @@ func (d *infoDialog) foundIDs() *manifest.IDs {
 // image game's D: save won't apply to the repacked archive: asked first.
 func (a *app) saveIDs(d *infoDialog, ids manifest.IDs, name string) {
 	saveDir, _ := install.GameSaveDir(d.g.Path, a.saveDirSetting())
-	if stale := library.DSaves(d.g.Path, saveDir); len(stale) > 0 && !d.staleOK {
-		a.confirm("Repack "+d.g.Name+"?", "Repack", func() {
-			d.staleOK = true
-			a.saveIDs(d, ids, name)
-		}, append([]string{"Its D: save won't apply to the repacked archive (its files change), so its progress there starts over:"}, stale...)...)
+	if a.staleDSave(d.g.Path, d.g.Name, func() { a.saveIDs(d, ids, name) }) {
 		return
 	}
 	m := *d.rep.Manifest
@@ -552,4 +547,29 @@ func (a *app) infoLinkRow(rp *reporter, label, value string, open func()) {
 	a.fill(x, rp.y+a.lineHeight(13, false)-a.px(1), w, a.px(1), c)
 	a.clipHit(x, rp.y, w, rp.lh, func(bool) { open() })
 	rp.y += rp.lh
+}
+
+// staleDSave asks before a repack of the archive at path would leave an
+// OS image game's D: save behind (library.DSaves: its hash and sectors
+// belong to the archive's old files, DOSZ.TOML included), and reports
+// whether it asked; agreed, retry runs the save again, which then goes
+// ahead. Every window action that repacks for a manifest change calls it.
+func (a *app) staleDSave(path, name string, retry func()) bool {
+	if a.dSaveOK == path {
+		a.dSaveOK = ""
+		return false
+	}
+	saveDir, err := install.GameSaveDir(path, a.saveDirSetting())
+	if err != nil {
+		return false
+	}
+	stale := library.DSaves(path, saveDir)
+	if len(stale) == 0 {
+		return false
+	}
+	a.confirm("Repack "+name+"?", "Repack", func() {
+		a.dSaveOK = path
+		retry()
+	}, append([]string{"Its D: save won't apply to the repacked archive (its files change), so its progress there starts over:"}, stale...)...)
+	return true
 }

@@ -411,6 +411,9 @@ func (a *app) padKey(sc int32, ctrl bool) {
 // savePadEditor writes the mapping into the manifest and repacks.
 func (a *app) savePadEditor() {
 	e := a.padEd
+	if a.staleDSave(e.path, e.name, a.savePadEditor) {
+		return
+	}
 	pads := e.pads
 	// Trailing unmapped ports say nothing.
 	for len(pads) > 0 && len(pads[len(pads)-1].Controls) == 0 && len(pads[len(pads)-1].Wheel) == 0 {

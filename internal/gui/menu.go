@@ -86,11 +86,16 @@ func (a *app) parentItems(g *library.Game) []menuItem {
 	set := func(label string, args []string, what string) menuItem {
 		return menuItem{label: label, fn: func() {
 			a.confirm("Change "+name+"'s parent?", "Change", func() {
-				a.runDoszer("Parent: "+name, args, func(err error) {
-					if err == nil {
-						a.rescan()
-					}
-				})
+				run := func() {
+					a.runDoszer("Parent: "+name, args, func(err error) {
+						if err == nil {
+							a.rescan()
+						}
+					})
+				}
+				if !a.staleDSave(path, name, run) {
+					run()
+				}
 			}, "Gives "+filepath.Base(path)+" "+what+".")
 		}}
 	}
@@ -183,11 +188,16 @@ func (a *app) bootItems(g *library.Game) []menuItem {
 						a.say("Still saving "+name, false)
 						return
 					}
-					a.runBackground("Saving "+name, path, name+" boots "+n, []string{"set", flag, n, path}, func(err error) {
-						if err == nil {
-							a.rescan()
-						}
-					})
+					run := func() {
+						a.runBackground("Saving "+name, path, name+" boots "+n, []string{"set", flag, n, path}, func(err error) {
+							if err == nil {
+								a.rescan()
+							}
+						})
+					}
+					if !a.staleDSave(path, name, run) {
+						run()
+					}
 				}})
 			default:
 				group = append(group, menuItem{label: n, fn: editAs(model, n)})
