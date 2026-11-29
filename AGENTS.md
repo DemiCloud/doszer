@@ -498,12 +498,13 @@ waits on a game that needs it.
    Check keyboard (scancode table in `internal/libretro/keys.go`), mouse
    capture in Windows 9x, and audio. Checked live (2026-11-24/25, Windows
    build): Betrayal in Antara to its menu with audio and mouse, quitting
-   closed doszer; keyboard in Recoil. Not done yet: Ctrl+F10, gamepads
+   closed doszer; keyboard in Recoil; Alt+F12 fast-forward through an
+   install (2026-11-29). Not done yet: Ctrl+F10, gamepads
    (implemented 2026-11-27, internal/gamepad: the gamepad editor's
    detection and live view checked with an Xbox One controller on
    Windows, and Betrayal in Antara played with its mapping in doszer
    run, 2026-11-27),
-   fullscreen, fast-forward, a Linux/WSLg session, `install`.
+   fullscreen, a Linux/WSLg session, `install`.
 2. Finish the live `install` test against real DOSBox Pure. Passed
    (2026-11-13): a plain session (Descent II, 32 files from the
    `.pure.zip`), and an OS image session with `--drive c` on a fixed
