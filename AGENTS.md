@@ -500,7 +500,7 @@ waits on a game that needs it.
    capture in Windows 9x, and audio. Checked live (2026-11-24/25, Windows
    build): Betrayal in Antara to its menu with audio and mouse, quitting
    closed doszer; keyboard in Recoil; Alt+F12 fast-forward through an
-   install (2026-11-29). Not done yet: Ctrl+F10, gamepads
+   install, and the status bar in Betrayal in Antara (2026-11-29). Not done yet: Ctrl+F10, gamepads
    (implemented 2026-11-27, internal/gamepad: the gamepad editor's
    detection and live view checked with an Xbox One controller on
    Windows, and Betrayal in Antara played with its mapping in doszer
