@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
+
+	"github.com/DemiCloud/doszer/internal/sdl"
 )
 
 // hideConsole keeps a game's `doszer run` from opening a console window:
@@ -291,4 +293,21 @@ func utf16z(s string) []uint16 {
 		out = append(out, uint16(r))
 	}
 	return append(out, 0)
+}
+
+// dwmSetWindowAttribute sets a window's desktop window manager attribute.
+var dwmSetWindowAttribute = syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+
+// roundCorners asks Windows 11 to round the borderless window's corners,
+// as it does a framed window's (DWMWA_WINDOW_CORNER_PREFERENCE,
+// DWMWCP_ROUND); Windows 10, which has no such attribute, keeps square
+// ones.
+func roundCorners(win uintptr) {
+	hwnd := sdl.WindowHandle(win)
+	if hwnd == 0 || dwmSetWindowAttribute.Find() != nil {
+		return
+	}
+	const cornerPreference, round = 33, 2
+	pref := uint32(round)
+	dwmSetWindowAttribute.Call(hwnd, cornerPreference, uintptr(unsafe.Pointer(&pref)), unsafe.Sizeof(pref))
 }

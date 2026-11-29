@@ -243,6 +243,7 @@ func Run(o Options) error {
 		if err := sdl.SetHitTest(win, a.titleHit); err != nil {
 			return err
 		}
+		roundCorners(win)
 	}
 	for i, l := range padLayouts {
 		if l.name == st.PadLayout {

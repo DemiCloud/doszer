@@ -261,6 +261,8 @@ var (
 	MaximizeWindow            func(w uintptr)
 	RestoreWindow             func(w uintptr)
 	setWindowHitTest          func(w uintptr, cb uintptr, data uintptr) int32
+	getVersion                func(v *[3]byte)
+	getWindowWMInfo           func(w uintptr, info *[64]byte) int32
 	RenderReadPixels          func(r uintptr, rect *Rect, format uint32, pixels unsafe.Pointer, pitch int32) int32
 )
 
@@ -354,6 +356,8 @@ func Load(handle uintptr, sym func(uintptr, string) (uintptr, error)) (err error
 	bind(&MaximizeWindow, "SDL_MaximizeWindow")
 	bind(&RestoreWindow, "SDL_RestoreWindow")
 	bind(&setWindowHitTest, "SDL_SetWindowHitTest")
+	bind(&getVersion, "SDL_GetVersion")
+	bind(&getWindowWMInfo, "SDL_GetWindowWMInfo")
 	if err == nil {
 		loaded = true
 	}
@@ -428,4 +432,24 @@ func SetHitTest(w uintptr, fn func(x, y int32) int) error {
 		return Error("SDL_SetWindowHitTest")
 	}
 	return nil
+}
+
+// WindowHandle returns a window's native handle on Windows (its HWND), or
+// 0 elsewhere or when SDL can't say (SDL_GetWindowWMInfo). The struct:
+// SDL_version (3 bytes, set to the library's), SDL_SYSWM_TYPE (4 bytes,
+// at 4), then the union, whose first member for Windows is the HWND (at
+// 8).
+func WindowHandle(w uintptr) uintptr {
+	var info [64]byte
+	var v [3]byte
+	getVersion(&v)
+	copy(info[:3], v[:])
+	if getWindowWMInfo(w, &info) == 0 {
+		return 0
+	}
+	const sysWMWindows = 1
+	if *(*uint32)(unsafe.Pointer(&info[4])) != sysWMWindows {
+		return 0
+	}
+	return *(*uintptr)(unsafe.Pointer(&info[8]))
 }

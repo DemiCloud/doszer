@@ -184,3 +184,6 @@ func pickSave(title, name string) (string, bool) {
 	p := strings.TrimSpace(string(out))
 	return p, p != ""
 }
+
+// roundCorners is Windows' (the window manager rounds corners here).
+func roundCorners(win uintptr) {}
