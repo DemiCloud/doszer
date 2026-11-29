@@ -1,5 +1,5 @@
 // Package prepare makes a game-ready copy of a Windows environment for
-// DOSBox Pure (README "Preparing a shell"): `doszer prepare shell` turns a
+// DOSBox Pure (wiki "Preparing a shell"): `doszer prepare shell` turns a
 // Windows 3.x system shell into one that runs a game and closes. The result
 // is a new file built for running games, not a faithful copy: files Windows
 // can do without are left out, and settings are changed.
@@ -49,7 +49,7 @@ type Report struct {
 
 // RunExit's place in a prepared shell: `WIN C:\RUNEXIT\RUNEXIT.EXE GAME.EXE`
 // runs the game and exits Windows when it quits, which ends the shell's
-// startup batch file and so the DOSBox Pure session (README).
+// startup batch file and so the DOSBox Pure session (wiki "Preparing a shell").
 const (
 	runExitDir = "RUNEXIT"
 	// runExitDateStr dates RunExit's files in the output: its release's date.
@@ -119,7 +119,7 @@ func (t tree) spell(name string) string {
 	return t.spell(dir) + "/" + base
 }
 
-// Shell writes a prepared copy of a Windows 3.x shell (README "Preparing a
+// Shell writes a prepared copy of a Windows 3.x shell (wiki "Preparing a
 // shell"). Nothing is written when opts.DryRun is set.
 func Shell(opts ShellOptions) (*Report, error) {
 	exe, license, err := builtin.RunExit()

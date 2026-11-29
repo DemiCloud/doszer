@@ -1,4 +1,4 @@
-// Package config loads doszer's configuration (README "Configuration"),
+// Package config loads doszer's configuration (wiki "Configuration"),
 // merging, lowest precedence first: built-in defaults, the user config file
 // (config.toml beside the executable when portable, else
 // $XDG_CONFIG_HOME's), and a source's own DOSZ.TOML [x-doszer] table. Command-line flags, the highest layer, are applied by
@@ -25,7 +25,7 @@ import (
 // in: a config.toml in the working directory is some other program's.
 const FileName = "config.toml"
 
-// Config holds every doszer setting (README "Configuration"), in the
+// Config holds every doszer setting (wiki "Configuration"), in the
 // config file's tables.
 type Config struct {
 	Paths    Paths    `toml:"paths"`

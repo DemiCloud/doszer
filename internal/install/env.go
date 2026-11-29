@@ -1,7 +1,7 @@
 // Package install implements `doszer install`: it runs an installer under
 // DOSBox Pure, the core embedded in doszer, against a temporary copy of a
 // source, then extracts what the installer wrote from DOSBox Pure's save
-// files (README "Install"). It also runs a built archive (Play).
+// files (wiki "Install"). It also runs a built archive (Play).
 package install
 
 import (
@@ -149,7 +149,7 @@ func runBuiltin(e Env, s *Session) error {
 }
 
 // Well-known names of a Windows 3.x shell and a Windows 9x image, in the
-// order FindSystemFile tries them (README "Boot models").
+// order FindSystemFile tries them (wiki "Boot models").
 var (
 	ShellNames = []string{"Windows 3.1", "Windows 3.11", "Win31", "Win311", "WFW311"}
 	Win98Names = []string{"Windows 98 (games)", "Windows 98", "Win98", "Windows 98 SE", "Win98SE"}

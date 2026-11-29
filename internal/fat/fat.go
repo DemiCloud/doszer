@@ -1,6 +1,6 @@
 // Package fat reads FAT12, FAT16 and FAT32 file systems, with VFAT long
 // file names, as a read-only io/fs.FS - the file systems in the OS images
-// and disk images `install` extracts from (README "Install").
+// and disk images `install` extracts from (wiki "Install").
 //
 // Format: Microsoft "FAT: General Overview of On-Disk Format" (fatgen103).
 // All fields are little-endian.

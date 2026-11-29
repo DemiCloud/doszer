@@ -13,7 +13,14 @@ specification, not this code, defines the format.
 
 - **The specification is normative.** Change `spec/MANIFEST.md` first, then
   the code. Behaviour not described in the specification belongs in
-  `README.md` as implementation detail.
+  the wiki as implementation detail.
+- **The README is short**: what doszer is, a quick start, requirements,
+  building, credits, links. Usage, options and how doszer decides go in
+  the GitHub wiki, cloned to `.wiki/` (gitignored, its own repository;
+  commit and push there). Wiki text is for technical users: explain
+  doszer's logic, not what an ISO or a CLI flag is. Regenerate
+  `Commands.md` with `.wiki/tools/commands.sh build/doszer` when help
+  output changes.
 - **Keep the specification implementation-neutral.** No `doszer` CLI flags,
   config files or workflows in `spec/`. Use RFC 2119/8174 keywords there.
 - **Verify DOSBox Pure behaviour against its source**, not tutorials or
@@ -31,7 +38,7 @@ internal/manifest/   DOSZ.TOML parsing, key checking, validation, init template
 internal/build/      build pipeline (spec §6), archive-content validation (§11)
 internal/zipw/       deterministic ZIP writer (spec §8)
 internal/icon/       DOSZ.ICO (spec §6.8.4): ICO file or NE/PE icon group to ICO; ICO decoding (PNG, DIB) for the window
-internal/config/     configuration layering (README "Configuration": [paths] roms/system/saves, [defaults], [build], [install.os], [install.templates]; keys dotted), portable mode, default directories (system, saves, ROMs - several) and RetroDECK's
+internal/config/     configuration layering (wiki "Configuration": [paths] roms/system/saves, [defaults], [build], [install.os], [install.templates]; keys dotted), portable mode, default directories (system, saves, ROMs - several) and RetroDECK's
 internal/cue/        CUE parsing, track byte ranges, normalized track hash (§7.2)
 internal/iso9660/    ISO 9660 reader, for [[extract]] (§5.7)
 internal/padmap/     [[input.pad]] (§5.9): PADMAP.DBP and DOS.YML encoding (§6.8.2, §6.8.3); decoding PADMAP.DBP as DOSBox Pure's mapper saves it, labels from DOS.YML (doszer pad)
@@ -71,7 +78,7 @@ assets/              the icon (doszer.svg; doszer-small.svg for 16/24 px), its .
 examples/            complete example manifests (checked by internal/manifest's TestExamples)
 Makefile             build/test/vet/install/release (see `make help`)
 spec/MANIFEST.md     The specification (normative)
-README.md            doszer usage, configuration, install workflow
+README.md            overview, quick start, building, credits; links to the wiki (.wiki/)
 ```
 
 
@@ -503,7 +510,7 @@ waits on a game that needs it.
    DOSBox Pure's lost-write bug (DOSBox Pure facts table), which
    `install` now refuses. Still unchecked live: a D: extraction, `--os`
    with a second image.
-3. Specification §12's OS image startup (README "Windows 9x OS image").
+3. Specification §12's OS image startup (wiki "Windows 9x OS image").
    Passed (2026-11-14) with the Betrayal in Antara example on the Win98
    image, under `diff`: `WINDOWS.BAT`'s `QUICKRES_RUNDLLENTRY 640x480x8`
    switched modes without a restart prompt (no 256-colour warning), the
@@ -548,7 +555,7 @@ waits on a game that needs it.
    enforces. PRESSKEY remains for launchers whose timing varies: it waits
    for a window, `input` for a fixed time.
 
-`internal/config` is implemented (README "Configuration"); `build` and
+`internal/config` is implemented (wiki "Configuration"); `build` and
 `repack` consume `build.ogg_quality`, `install` and `run` the rest. With the OS image
 session using "Save Difference Per Content", `install.templates` only matter for
 `install --from` a whole `.vhd`/`.img`.

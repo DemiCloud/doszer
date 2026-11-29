@@ -1,5 +1,5 @@
 // Package vdisk reconstructs the D: drive DOSBox Pure presents to an
-// installed operating system (the OS image model, README "Install"): a FAT
+// installed operating system (the OS image model, wiki "Install"): a FAT
 // disk it synthesizes from the content archive at boot, with the guest's
 // changes stored separately in a `<content>-<HASH>.sav` sector diff.
 //

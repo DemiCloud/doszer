@@ -1,6 +1,6 @@
 // Package vhd reads Microsoft Virtual Hard Disk (VHD) images, fixed and
 // dynamic, as a flat io.ReaderAt over the virtual disk - the OS images
-// DOSBox Pure boots (README "Install"). Differencing disks are rejected,
+// DOSBox Pure boots (wiki "Install"). Differencing disks are rejected,
 // as DOSBox Pure itself does (src/ints/bios_disk.cpp, sparseVhd::Init).
 //
 // Format: Microsoft "Virtual Hard Disk Image Format Specification" 1.0.

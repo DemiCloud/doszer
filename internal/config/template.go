@@ -28,7 +28,7 @@ var docs = map[string]string{
 // there is one.
 func Template(set Config, keys map[string]bool) string {
 	var b strings.Builder
-	b.WriteString("# doszer configuration (README \"Configuration\").\n# Relative paths are relative to this file.\n")
+	b.WriteString("# doszer configuration: https://github.com/DemiCloud/doszer/wiki/Configuration\n# Relative paths are relative to this file.\n")
 	def := Default()
 	table := ""
 	for _, k := range Keys {

@@ -1,7 +1,7 @@
 // Package start implements `doszer start`: which program a source's game
 // starts with. Under the plain model that is boot.exec (spec §5.3); under
 // the shell and OS image models, a WINDOWS.BAT in the source's root,
-// which the shell (README "Preparing a shell") or the OS image (spec §12)
+// which the shell (wiki "Preparing a shell") or the OS image (spec §12)
 // runs at startup.
 package start
 

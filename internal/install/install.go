@@ -81,7 +81,7 @@ func checkDiffSafe(systemDir, osPath string) error {
 	}
 	defer d.Close()
 	if d.Type() == vhd.TypeDynamic {
-		return fmt.Errorf("%s is a dynamic VHD: DOSBox Pure's Save Difference mode loses writes on one (README \"Install\"); convert it to a fixed VHD or raw .img, e.g. qemu-img convert -O vpc -o subformat=fixed", img)
+		return fmt.Errorf("%s is a dynamic VHD: DOSBox Pure's Save Difference mode loses writes on one (https://github.com/DemiCloud/doszer/wiki/Install); convert it to a fixed VHD or raw .img, e.g. qemu-img convert -O vpc -o subformat=fixed", img)
 	}
 	return nil
 }

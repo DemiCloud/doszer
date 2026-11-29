@@ -30,7 +30,7 @@ type OSOptions struct {
 }
 
 // startRun is C:\WINDOWS\STARTRUN.VBS, the shell a prepared image starts
-// instead of Explorer (README "Windows 9x OS image"): the game's
+// instead of Explorer (wiki "Windows 9x OS image"): the game's
 // D:\WINDOWS.BAT, hidden, then shut down; without one, Program Manager.
 // The batch file's output goes to NUL: a hidden DOS window that has shown
 // any output stays open, finished, when the batch file ends, so the
@@ -93,8 +93,8 @@ func openImage(p string) (*image, error) {
 	return &image{disk: f, size: fi.Size(), close: f.Close}, nil
 }
 
-// OS writes a prepared copy of a Windows 9x OS image (README "Preparing
-// an OS image"). Nothing is written when opts.DryRun is set.
+// OS writes a prepared copy of a Windows 9x OS image (wiki "Windows
+// 9x OS image"). Nothing is written when opts.DryRun is set.
 func OS(opts OSOptions) (*Report, error) {
 	pk, pkLicense, err := builtin.Presskey()
 	if err != nil {
