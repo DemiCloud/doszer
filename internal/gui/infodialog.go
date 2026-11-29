@@ -5,9 +5,11 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/info"
+	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/library"
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/puredos"
@@ -84,6 +86,7 @@ type infoDialog struct {
 	query      field
 	found      []wikidata.Game
 	findOnRead bool // open Find IDs once read (screenshots)
+	staleOK    bool // the user agreed a D: save goes stale
 }
 
 type infoResult struct {
@@ -332,9 +335,18 @@ func (d *infoDialog) foundIDs() *manifest.IDs {
 
 // saveIDs writes ids into the archive's manifest (repack --manifest, as
 // Edit saves), in the background, and name too unless it is "": the
-// title the game was found by, so the archive is named as its IDs say.
-// The archive's file keeps its name: DOSBox Pure names saves after it.
+// title the game was found by. Then the archive's file is renamed after
+// it, with the saves that follow its name (library.RenameArchive). An OS
+// image game's D: save won't apply to the repacked archive: asked first.
 func (a *app) saveIDs(d *infoDialog, ids manifest.IDs, name string) {
+	saveDir, _ := install.GameSaveDir(d.g.Path, a.saveDirSetting())
+	if stale := library.DSaves(d.g.Path, saveDir); len(stale) > 0 && !d.staleOK {
+		a.confirm("Repack "+d.g.Name+"?", "Repack", func() {
+			d.staleOK = true
+			a.saveIDs(d, ids, name)
+		}, append([]string{"Its D: save won't apply to the repacked archive (its files change), so its progress there starts over:"}, stale...)...)
+		return
+	}
 	m := *d.rep.Manifest
 	m.IDs = ids
 	done := "Saved " + d.g.Name + "'s IDs"
@@ -359,11 +371,28 @@ func (a *app) saveIDs(d *infoDialog, ids manifest.IDs, name string) {
 	tmp.Close()
 	path, name := d.g.Path, d.g.Name
 	a.info, a.focus = nil, nil
+	title := m.Name
+	rename := title != d.g.Name && name != ""
 	a.runBackground("Saving "+name, path, done, []string{"repack", "--manifest", tmp.Name(), path, path}, func(err error) {
 		os.Remove(tmp.Name())
-		if err == nil {
-			a.rescan()
+		if err != nil {
+			return
 		}
+		if rename {
+			renamed, moved, err := library.RenameArchive(path, title, saveDir, a.stats)
+			switch {
+			case err != nil:
+				a.say("Kept the file name: "+err.Error(), true)
+			case renamed != path:
+				msg := "Renamed to " + filepath.Base(renamed)
+				if len(moved) > 0 {
+					msg += ", with " + plural(len(moved), "save")
+				}
+				a.say(msg, false)
+				a.selectAfterScan = renamed
+			}
+		}
+		a.rescan()
 	})
 }
 

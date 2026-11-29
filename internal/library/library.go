@@ -303,6 +303,26 @@ func (s *Stats) Add(archive string, start time.Time, d time.Duration) error {
 	p.Seconds += int64(d.Round(time.Second) / time.Second)
 	p.Sessions++
 	s.Games[k] = p
+	return s.saveLocked()
+}
+
+// Rename moves archive's statistics to renamed (the same game under a new
+// file name), and writes the file.
+func (s *Stats) Rename(archive, renamed string) error {
+	s.mu.Lock()
+	from, to := s.key(archive), s.key(renamed)
+	p, ok := s.Games[from]
+	if !ok {
+		s.mu.Unlock()
+		return nil
+	}
+	delete(s.Games, from)
+	s.Games[to] = p
+	return s.saveLocked()
+}
+
+// saveLocked writes the file, s.mu held; it unlocks it.
+func (s *Stats) saveLocked() error {
 	if s.path == "" {
 		s.mu.Unlock()
 		return nil // kept for the session only
