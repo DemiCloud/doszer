@@ -504,7 +504,9 @@ to 2001 with a MobyGames ID, `make wikidata` refreshes it): the first of
 the game's name and its first disc's Redump name, region tags removed,
 that exactly one game has - "Ultimate Doom, The (USA, Europe) ..." is
 The Ultimate Doom. A title several games share is left for you to fill
-in, and `--no-ids` skips the lookup.
+in, and `--no-ids` skips the lookup. For an archive built without them,
+the window's Info links the snapshot's match and offers Save IDs, which
+writes them into its manifest (`repack --manifest`).
 
 ## Gamepad mappings
 

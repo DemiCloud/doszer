@@ -9,7 +9,11 @@ import (
 
 	"github.com/DemiCloud/doszer/internal/info"
 	"github.com/DemiCloud/doszer/internal/library"
+	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/puredos"
+	"github.com/DemiCloud/doszer/internal/wikidata"
+
+	"github.com/pelletier/go-toml/v2"
 )
 
 // The Info dialog: what a game's archive holds (info.Read, the same
@@ -70,6 +74,9 @@ type infoDialog struct {
 	reading bool
 	scroll  int32
 	bodyH   int32 // the body's content height, last drawn
+
+	idsLooked bool          // foundIDs has looked
+	ids       *manifest.IDs // what it found
 }
 
 type infoResult struct {
@@ -178,6 +185,11 @@ func (a *app) drawInfo() {
 		var direct map[string]string
 		if d.rep != nil && d.rep.Manifest != nil {
 			direct = d.rep.Manifest.IDs.URLs()
+			if len(direct) == 0 {
+				if found := d.foundIDs(); found != nil {
+					direct = found.URLs() // the snapshot's match, until saved
+				}
+			}
 		}
 		for _, site := range []struct {
 			name   string
@@ -209,9 +221,62 @@ func (a *app) drawInfo() {
 		a.fill(x+p, bottom, w-2*p, a.px(1), colLine)
 	}
 
-	// Footer: Close.
+	// Footer: Close, and Save IDs when the manifest has none and the
+	// built-in Wikidata snapshot has exactly one game of this name.
 	cw := a.buttonW("Close")
-	a.button("Close", x+(w-cw)/2, y+h-p-a.px(34), btnNormal, func() { a.info = nil })
+	by := y + h - p - a.px(34)
+	a.button("Close", x+(w-cw)/2, by, btnNormal, func() { a.info = nil })
+	if found := d.foundIDs(); found != nil {
+		label := "Save IDs"
+		a.button(label, x+w-p-a.buttonW(label), by, btnNormal, func() { a.saveIDs(d, *found) })
+	}
+}
+
+// foundIDs are the [ids] the Wikidata snapshot has for the game, when its
+// manifest has none and exactly one game has its name; else nil. Looked
+// up once.
+func (d *infoDialog) foundIDs() *manifest.IDs {
+	if d.rep == nil || d.rep.Manifest == nil || len(d.rep.Manifest.IDs.URLs()) > 0 {
+		return nil
+	}
+	if !d.idsLooked {
+		d.idsLooked = true
+		if gs := wikidata.Find(d.rep.Manifest.Name, 0); len(gs) == 1 {
+			ids := gs[0].IDs
+			d.ids = &ids
+		}
+	}
+	return d.ids
+}
+
+// saveIDs writes ids into the archive's manifest (repack --manifest, as
+// Edit saves), in the background.
+func (a *app) saveIDs(d *infoDialog, ids manifest.IDs) {
+	m := *d.rep.Manifest
+	m.IDs = ids
+	data, err := toml.Marshal(&m)
+	if err == nil {
+		_, err = manifest.Parse(data, m.Name)
+	}
+	if err != nil {
+		a.alert("Can't save the IDs", err.Error())
+		return
+	}
+	tmp, err := os.CreateTemp("", "doszer-manifest-*.toml")
+	if err != nil {
+		a.alert("Can't save the IDs", err.Error())
+		return
+	}
+	tmp.Write(data)
+	tmp.Close()
+	path, name := d.g.Path, d.g.Name
+	a.info = nil
+	a.runBackground("Saving "+name, path, "Saved "+name+"'s IDs", []string{"repack", "--manifest", tmp.Name(), path, path}, func(err error) {
+		os.Remove(tmp.Name())
+		if err == nil {
+			a.rescan()
+		}
+	})
 }
 
 // infoBody draws the report's sections.
