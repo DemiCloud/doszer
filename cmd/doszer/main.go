@@ -1494,14 +1494,14 @@ func runRun(args []string) error {
 	fs := newFlags("run")
 	options := fs.StringArray("option", nil, "")
 	saveDir := fs.String("save-dir", "", "")
-	fresh := fs.Bool("fresh", false, "")
+	fresh := fs.Bool("no-saves", false, "")
 	systemDir := fs.String("system-dir", "", "")
 	const help = `doszer run - play an archive in DOSBox Pure
 
 Usage: doszer run [options] ARCHIVE.dosz
 
 Options:
-      --fresh             play without saves: none read, none kept
+      --no-saves          play without saves: none read, none kept
       --option KEY=VALUE  DOSBox Pure core option for this session (repeatable)
       --save-dir DIR      DOSBox Pure save directory (default: paths.saves, else ./saves, else RetroDECK's)
 ` + flagSystemDir + flagFormatText + flagHelp
@@ -1523,13 +1523,13 @@ Options:
 	fmt.Fprintln(stderr, windowHelp)
 	status.Step("Playing %s", filepath.Base(fs.Arg(0)))
 	if *fresh && *saveDir != "" {
-		return errors.New("--fresh and --save-dir: choose one")
+		return errors.New("--no-saves and --save-dir: choose one")
 	}
 	env, err := install.Play(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), stringOr(*saveDir, cfg.Paths.Saves), *fresh, opts)
 	endSteps(err)
 	if err == nil {
 		if *fresh {
-			fmt.Fprintln(stdout, "Saves: none kept (--fresh)")
+			fmt.Fprintln(stdout, "Saves: none read or kept (--no-saves)")
 		} else if env.Temporary {
 			fmt.Fprintln(stdout, "Saves: none kept (doszer isn't set up: run doszer gui, or doszer config init)")
 		} else {

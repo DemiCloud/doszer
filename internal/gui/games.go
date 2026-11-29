@@ -643,7 +643,7 @@ func (a *app) play() {
 // playFile runs an archive with `doszer run`, one at a time: from the
 // list, File > Open or a drop.
 //
-// fresh plays it without saves (run --fresh): as a new player starts it.
+// fresh plays it without saves (run --no-saves): as a new player starts it.
 func (a *app) playFile(path string, fresh bool) {
 	if a.running != "" {
 		a.say("A game is already running", true)
@@ -659,7 +659,7 @@ func (a *app) playFile(path string, fresh bool) {
 		args = append(args, "--system-dir", a.o.SystemDir)
 	}
 	if fresh {
-		args = append(args, "--fresh")
+		args = append(args, "--no-saves")
 	} else if a.o.SaveDir != "" {
 		args = append(args, "--save-dir", a.o.SaveDir)
 	}
