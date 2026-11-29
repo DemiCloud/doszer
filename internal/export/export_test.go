@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"testing"
 	"time"
 
@@ -270,5 +271,89 @@ func TestFindRetroDECK(t *testing.T) {
 				t.Errorf("ROMs = %s, want %s", got.ROMs, want)
 			}
 		})
+	}
+}
+
+// TestPlanSaves: a game's saves go to <Saves>/<system>; by modification
+// time, one missing there is copied, one older replaced, one newer kept.
+func TestPlanSaves(t *testing.T) {
+	roms, saves, local := t.TempDir(), t.TempDir(), t.TempDir()
+	game := filepath.Join(roms, "Game.dosz")
+	writeZip(t, game, map[string]string{"GAME.EXE": "MZ"})
+	old := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	newer := old.Add(48 * time.Hour)
+	put := func(dir, name, data string, when time.Time) {
+		p := filepath.Join(dir, name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(p, []byte(data), 0o644)
+		os.Chtimes(p, when, when)
+	}
+	put(local, "Game.pure.zip", "local c", newer)       // older there: replaced
+	put(local, "Game-CDRIVE.sav", "local cdrive", old)  // newer there: kept
+	put(local, "Game-0A1B2C3D.sav", "local d", old)     // not there: copied
+	put(local, "Game.txt", "not a save", old)           // not a save
+	put(local, "Other.pure.zip", "another game's", old) // another game's
+	dos := filepath.Join(saves, "dos")
+	put(dos, "Game.pure.zip", "remote c", old)
+	put(dos, "Game-CDRIVE.sav", "remote cdrive", newer)
+
+	tg := Target{ROMs: t.TempDir(), BIOS: t.TempDir(), Saves: saves}
+	steps := PlanSaves([]string{game}, tg, func(string) string { return local })
+	got := map[string]string{}
+	for _, s := range steps {
+		if filepath.Dir(s.To) != dos {
+			t.Errorf("%s: not in %s", s.To, dos)
+		}
+		got[filepath.Base(s.To)] = s.Action
+	}
+	want := map[string]string{"Game.pure.zip": Replace, "Game-CDRIVE.sav": Newer, "Game-0A1B2C3D.sav": Copy}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("actions = %v, want %v", got, want)
+	}
+	if err := Apply(steps, nil); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"Game.pure.zip": "local c", "Game-CDRIVE.sav": "remote cdrive", "Game-0A1B2C3D.sav": "local d"} {
+		if b, _ := os.ReadFile(filepath.Join(dos, name)); string(b) != want {
+			t.Errorf("%s = %q, want %q", name, b, want)
+		}
+	}
+}
+
+// TestPrune: a sync deletes archives in the exported systems' folders
+// that the export doesn't hold, and nothing else.
+func TestPrune(t *testing.T) {
+	root := t.TempDir()
+	tg := Target{ROMs: filepath.Join(root, "roms"), BIOS: filepath.Join(root, "bios")}
+	for _, f := range []string{"dos/Kept.dosz", "dos/Gone.dosz", "dos/Gone.dosp", "dos/gamelist.xml", "windows9x/Other.dosz", "windows3x/Elsewhere.dosz"} {
+		p := filepath.Join(tg.ROMs, filepath.FromSlash(f))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte("x"), 0o644)
+	}
+	os.MkdirAll(filepath.Join(tg.BIOS, "dosbox_pure"), 0o755)
+	os.WriteFile(filepath.Join(tg.BIOS, "dosbox_pure", "Win98.vhd"), []byte("x"), 0o644)
+	exported := []Step{{What: "game", To: filepath.Join(tg.ROMs, "dos", "Kept.dosz"), Action: Same}}
+
+	steps := Prune(exported, tg, []string{"dos", "windows9x"})
+	var got []string
+	for _, s := range steps {
+		r, _ := filepath.Rel(tg.ROMs, s.To)
+		got = append(got, filepath.ToSlash(r)+" "+s.Action)
+	}
+	sort.Strings(got)
+	want := []string{"dos/Gone.dosp delete", "dos/Gone.dosz delete", "windows9x/Other.dosz delete"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("prune = %v, want %v", got, want)
+	}
+	if err := Apply(steps, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"roms/dos/Kept.dosz", "roms/dos/gamelist.xml", "roms/windows3x/Elsewhere.dosz", "bios/dosbox_pure/Win98.vhd"} {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(f))); err != nil {
+			t.Errorf("%s was deleted", f)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(tg.ROMs, "dos", "Gone.dosz")); err == nil {
+		t.Error("Gone.dosz kept")
 	}
 }

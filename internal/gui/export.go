@@ -33,6 +33,8 @@ type exportDialog struct {
 	folders   []field  // a folder per type
 	systems   []bool   // by export.Systems
 	overwrite bool
+	saves     bool // export --saves
+	prune     bool // export --delete: RetroDECK, every game only
 	flat      bool // a ZIP's games all in roms/
 }
 
@@ -100,6 +102,13 @@ func (a *app) runExport() {
 	if e.overwrite && e.kind != exportZip {
 		args = append(args, "--overwrite")
 	}
+	if e.saves {
+		args = append(args, "--saves")
+	}
+	prune := e.prune && e.kind != exportZip && e.files == nil
+	if prune {
+		args = append(args, "--delete")
+	}
 	if e.flat && e.kind == exportZip {
 		args = append(args, "--flat")
 	}
@@ -114,8 +123,16 @@ func (a *app) runExport() {
 		a.exportDir = dir
 	}
 	a.saveState()
-	a.exp, a.focus = nil, nil
-	a.runDoszer(e.title, args, nil)
+	run := func() {
+		a.exp, a.focus = nil, nil
+		a.runDoszer(e.title, args, nil)
+	}
+	if prune {
+		a.confirm("Delete the others there?", "Export", run,
+			"Archives in "+dir+"'s ROM folders for these systems that aren't in this library are deleted. Its BIOS folder and saves are left alone.")
+		return
+	}
+	run()
 }
 
 func (a *app) exportKey(sc int32, ctrl bool) {
@@ -145,7 +162,7 @@ func (a *app) drawExport() {
 	defer func() { a.layer = layerPage }()
 	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
 	a.onClick(0, 0, a.w, a.h, func(bool) { a.focus = nil })
-	w, h := min(a.w-a.px(40), a.px(720)), a.px(374)
+	w, h := min(a.w-a.px(40), a.px(720)), min(a.h-a.px(40), a.px(462))
 	x, y := (a.w-w)/2, (a.h-h)/2
 	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
 	a.round(x, y, w, h, a.px(14), colPopup)
@@ -232,6 +249,21 @@ func (a *app) drawExport() {
 	} else {
 		row("Overwrite")
 		a.checkbox(fx, ry, e.overwrite, "", func() { e.overwrite = !e.overwrite })
+	}
+	ry += a.px(44)
+
+	row("Saves")
+	a.checkbox(fx, ry, e.saves, "", func() { e.saves = !e.saves })
+	ry += a.px(44)
+
+	// A sync: only of a whole library into RetroDECK, never a ZIP.
+	if e.kind != exportZip {
+		var toggle func()
+		if e.files == nil {
+			toggle = func() { e.prune = !e.prune }
+		}
+		row("Delete others")
+		a.checkbox(fx, ry, e.prune && toggle != nil, "", toggle)
 	}
 
 	by := y + h - p - a.px(32)

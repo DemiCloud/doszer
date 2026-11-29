@@ -2828,6 +2828,9 @@ func runExport(args []string) error {
 	dir := fs.String("dir", "", "")
 	systemDir := fs.String("system-dir", "", "")
 	overwrite := fs.Bool("overwrite", false, "")
+	withSaves := fs.Bool("saves", false, "")
+	prune := fs.Bool("delete", false, "")
+	saveDir := fs.String("save-dir", "", "")
 	flat := fs.Bool("flat", false, "")
 	systems := fs.StringSlice("systems", export.Systems, "")
 	dryRun := fs.BoolP("dry-run", "n", false, "")
@@ -2842,9 +2845,11 @@ Options:
       --dir DIR           RetroDECK root, or the ZIP's folder (default: RetroDECK's settings, or .)
       --systems LIST      dos, windows3x, windows9x (default: all)
       --overwrite         replace archives that differ (never a shell or OS image; not for zip)
+      --saves             also copy the games' saves (a newer one there is kept)
+      --delete            with --all: delete archives there that aren't exported (not for zip)
       --flat              every game in roms, no folder per system (zip only)
   -n, --dry-run           show the copies without making them
-` + flagSystemDir + flagNoLog + flagFormatData + flagHelp
+` + flagSystemDir + flagSaveDir + flagNoLog + flagFormatData + flagHelp
 	if ok, err := parse(fs, args, help, 0, 1<<20); !ok {
 		return err
 	}
@@ -2852,11 +2857,21 @@ Options:
 		fmt.Fprint(stderr, help)
 		return errUsage
 	}
+	if *prune && !*all {
+		return errors.New("--delete needs --all: it deletes what the export leaves out, so a partial export would delete the rest")
+	}
 	cfg, err := config.Load("")
 	if err != nil {
 		return err
 	}
 	sys := config.SystemDirOf(cfg, *systemDir).Path
+	saveDirOf := func(a string) string {
+		if !*withSaves {
+			return ""
+		}
+		d, _ := install.GameSaveDir(a, stringOr(*saveDir, cfg.Paths.Saves))
+		return d
+	}
 	paths := fs.Args()
 	if *all {
 		dirs := paths
@@ -2887,10 +2902,10 @@ Options:
 	}
 	switch *to {
 	case "zip":
-		if *overwrite {
-			return errors.New("--overwrite: a ZIP export writes a new file")
+		if *overwrite || *prune {
+			return errors.New("--overwrite, --delete: a ZIP export writes a new file")
 		}
-		return exportZip(paths, sys, *dir, *flat, *dryRun)
+		return exportZip(paths, sys, *dir, *flat, *dryRun, saveDirOf)
 	case "retrodeck":
 		if *flat {
 			return errors.New("--flat: RetroDECK needs a folder per system")
@@ -2905,6 +2920,15 @@ Options:
 	steps, err := export.Plan(paths, sys, t, *overwrite)
 	if err != nil {
 		return err
+	}
+	if *withSaves {
+		if t.Saves == "" {
+			return errors.New("--saves: no RetroDECK saves folder found")
+		}
+		steps = append(steps, export.PlanSaves(paths, t, saveDirOf)...)
+	}
+	if *prune {
+		steps = append(steps, export.Prune(steps, t, *systems)...)
 	}
 	if !*dryRun {
 		err = export.Apply(steps, func(s export.Step) { status.Step("Copying %s", filepath.Base(s.To)) })
@@ -2927,10 +2951,14 @@ Options:
 			Steps []export.Step `json:"steps" yaml:"steps" toml:"steps"`
 		}{t.ROMs, t.BIOS, steps})
 	}
-	fmt.Fprintf(stdout, "ROMs:  %s\nBIOS:  %s (from %s)\n\n", t.ROMs, t.BIOS, t.From)
-	words := map[string]string{export.Copy: "Copied", export.Replace: "Replaced", export.Same: "Same", export.Conflict: "Differs, kept", export.Missing: "Not here"}
+	fmt.Fprintf(stdout, "ROMs:  %s\nBIOS:  %s (from %s)\n", t.ROMs, t.BIOS, t.From)
+	if *withSaves {
+		fmt.Fprintf(stdout, "Saves: %s\n", t.Saves)
+	}
+	fmt.Fprintln(stdout)
+	words := map[string]string{export.Copy: "Copied", export.Replace: "Replaced", export.Same: "Same", export.Conflict: "Differs, kept", export.Missing: "Not here", export.Newer: "Newer there", export.Delete: "Deleted"}
 	if *dryRun {
-		words[export.Copy], words[export.Replace] = "Would copy", "Would replace"
+		words[export.Copy], words[export.Replace], words[export.Delete] = "Would copy", "Would replace", "Would delete"
 	}
 	counts := map[string]int{}
 	for _, s := range steps {
@@ -2952,7 +2980,7 @@ Options:
 
 // exportZip writes the archives, their parents and images into a new
 // ZIP in dir: games under roms/<system>/, or under roms/ when flat.
-func exportZip(paths []string, sys, dir string, flat, dryRun bool) error {
+func exportZip(paths []string, sys, dir string, flat, dryRun bool, saveDirOf func(string) string) error {
 	if dir == "" {
 		dir = "."
 	}
@@ -2963,6 +2991,7 @@ func exportZip(paths []string, sys, dir string, flat, dryRun bool) error {
 	if err != nil {
 		return err
 	}
+	steps = append(steps, export.PlanSaves(paths, export.ZipTarget(flat), saveDirOf)...)
 	path := export.ZipName(dir, time.Now())
 	if !dryRun {
 		err = export.WriteZip(path, steps, func(s export.Step) { status.Step("Adding %s", filepath.Base(s.To)) })

@@ -21,6 +21,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/interrupt"
+	"github.com/DemiCloud/doszer/internal/library"
 	"github.com/DemiCloud/doszer/internal/platform"
 	"github.com/DemiCloud/doszer/internal/zipw"
 )
@@ -29,6 +30,7 @@ import (
 // and the BIOS folder (DOSBox Pure's system directory).
 type Target struct {
 	ROMs, BIOS string
+	Saves      string // RetroDECK's saves folder: a game's go in <Saves>/<system>, as RetroArch keeps them per ROM folder
 	From       string // where they came from: "--dir", "RetroDECK", "system directory"
 	Flat       bool   // every game in ROMs itself, no folder per system
 	zip        bool   // into a new ZIP: ROMs and BIOS are its roms and bios
@@ -59,7 +61,7 @@ func Filter(archives, systems []string) []string {
 func FindRetroDECK(dir, systemDir string) (Target, error) {
 	isDir := func(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
 	root := func(dir, from string) (Target, bool) {
-		t := Target{ROMs: filepath.Join(dir, "roms"), BIOS: filepath.Join(dir, "bios"), From: from}
+		t := Target{ROMs: filepath.Join(dir, "roms"), BIOS: filepath.Join(dir, "bios"), Saves: filepath.Join(dir, "saves"), From: from}
 		return t, dir != "" && isDir(t.ROMs) && isDir(t.BIOS)
 	}
 	if dir != "" {
@@ -73,7 +75,7 @@ func FindRetroDECK(dir, systemDir string) (Target, error) {
 		return t, nil
 	}
 	if r.ROMs != "" && r.BIOS != "" {
-		return Target{ROMs: r.ROMs, BIOS: r.BIOS, From: config.FromRetroDECK}, nil
+		return Target{ROMs: r.ROMs, BIOS: r.BIOS, Saves: r.Saves, From: config.FromRetroDECK}, nil
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		if t, ok := root(filepath.Join(home, "retrodeck"), "~/retrodeck"); ok {
@@ -114,6 +116,8 @@ const (
 	Same     = "same"     // there, the same size and time
 	Conflict = "conflict" // there, different, and kept
 	Missing  = "missing"  // the source isn't here
+	Newer    = "newer"    // a save there is newer than here: kept
+	Delete   = "delete"   // there and not exported (Prune): removed
 )
 
 // Step is one file of an export.
@@ -204,11 +208,17 @@ func Plan(archives []string, systemDir string, t Target, overwrite bool) ([]Step
 // temporary file beside its destination first, renamed into place.
 func Apply(steps []Step, progress func(Step)) error {
 	for _, s := range steps {
-		if s.Action != Copy && s.Action != Replace {
+		if s.Action != Copy && s.Action != Replace && s.Action != Delete {
 			continue
 		}
 		if progress != nil {
 			progress(s)
+		}
+		if s.Action == Delete {
+			if err := os.Remove(s.To); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			continue
 		}
 		if err := copyFile(s.From, s.To); err != nil {
 			return err
@@ -221,7 +231,93 @@ func Apply(steps []Step, progress func(Step)) error {
 // archive, roms/<system>/... and bios/..., RetroDECK's layout; flat,
 // every game in roms/ itself.
 func PlanZip(archives []string, systemDir string, flat bool) ([]Step, error) {
-	return Plan(archives, systemDir, Target{ROMs: "roms", BIOS: "bios", Flat: flat, zip: true}, false)
+	return Plan(archives, systemDir, ZipTarget(flat), false)
+}
+
+// ZipTarget is the target of an export into a ZIP: its roms/, bios/ and
+// saves/ folders, RetroDECK's layout.
+func ZipTarget(flat bool) Target {
+	return Target{ROMs: "roms", BIOS: "bios", Saves: "saves", Flat: flat, zip: true}
+}
+
+// PlanSaves works out copying each archive's saves (library.GameSaves, in
+// saveDirOf(archive)) into the target's <Saves>/<system> (or Saves itself
+// when flat), where RetroArch looks for a game's saves under RetroDECK.
+// A save played there since may be newer: by modification time, a save
+// missing there is copied, one older there replaced, one newer there kept
+// (Newer). Parents have no saves of their own.
+func PlanSaves(archives []string, t Target, saveDirOf func(archive string) string) []Step {
+	var steps []Step
+	for _, a := range archives {
+		dir := saveDirOf(a)
+		if dir == "" {
+			continue
+		}
+		dst := t.Saves
+		if !t.Flat {
+			dst = filepath.Join(dst, System(chain.Resolve(a)))
+		}
+		for _, name := range library.GameSaves(a, dir) {
+			s := Step{What: "save", From: filepath.Join(dir, name), To: filepath.Join(dst, name), Action: Copy}
+			if t.zip {
+				s.To = filepath.ToSlash(s.To)
+				steps = append(steps, s)
+				continue
+			}
+			src, err := os.Stat(s.From)
+			dstFI, derr := os.Stat(s.To)
+			switch {
+			case err != nil:
+				s.Action = Missing
+			case derr != nil:
+			case dstFI.Size() == src.Size() && sameTime(dstFI.ModTime(), src.ModTime()):
+				s.Action = Same
+			case dstFI.ModTime().After(src.ModTime()):
+				s.Action = Newer
+			default:
+				s.Action = Replace
+			}
+			steps = append(steps, s)
+		}
+	}
+	return steps
+}
+
+// Prune works out what a sync deletes there: every archive (.dosz, .dosp)
+// in the target's systems folders - roms/<system> for each of systems -
+// that steps don't export. Nothing else is touched: not the BIOS folder
+// (shells, OS images), not saves, not other files (a frontend's). Only
+// for a whole library: deleting what one export leaves out of a folder
+// would remove the rest of it.
+func Prune(steps []Step, t Target, systems []string) []Step {
+	keep := map[string]bool{}
+	for _, s := range steps {
+		keep[strings.ToLower(filepath.Clean(s.To))] = true
+	}
+	var out []Step
+	for _, sys := range systems {
+		dir := filepath.Join(t.ROMs, sys)
+		es, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range es {
+			ext := strings.ToLower(filepath.Ext(e.Name()))
+			if !e.Type().IsRegular() || ext != ".dosz" && ext != ".dosp" {
+				continue
+			}
+			p := filepath.Join(dir, e.Name())
+			if keep[strings.ToLower(filepath.Clean(p))] {
+				continue
+			}
+			what := "game"
+			if ext == ".dosp" {
+				what = "parent"
+			}
+			out = append(out, Step{What: what, To: p, Action: Delete})
+		}
+	}
+	return out
 }
 
 // ZipName is the ZIP an export into dir writes: doszer <date>.zip, or

@@ -147,3 +147,18 @@ func Saves(games []Game, dirOf func(archive string) string, extra ...string) []S
 	})
 	return out
 }
+
+// GameSaves are the names of archive's save files in saveDir: those whose
+// content name is the archive's file name (saveContent): <name>.pure.zip,
+// <name>-CDRIVE.sav and <name>-<HASH>.sav.
+func GameSaves(archive, saveDir string) []string {
+	stem := strings.TrimSuffix(filepath.Base(archive), filepath.Ext(archive))
+	es, _ := os.ReadDir(saveDir)
+	var out []string
+	for _, e := range es {
+		if c, _ := saveContent(e.Name()); c == stem && e.Type().IsRegular() {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
