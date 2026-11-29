@@ -28,6 +28,8 @@ const (
 	WindowShown        = 0x00000004
 	WindowHidden       = 0x00000008
 	WindowResizable    = 0x00000020
+	WindowBorderless   = 0x00000010
+	WindowMaximized    = 0x00000080
 	WindowAllowHighDPI = 0x00002000
 
 	RendererAccelerated = 0x00000002
@@ -255,6 +257,10 @@ var (
 	JoystickInstanceID        func(j uintptr) int32
 	Free                      func(p unsafe.Pointer)
 	SetWindowSize             func(w uintptr, width, height int32)
+	MinimizeWindow            func(w uintptr)
+	MaximizeWindow            func(w uintptr)
+	RestoreWindow             func(w uintptr)
+	setWindowHitTest          func(w uintptr, cb uintptr, data uintptr) int32
 	RenderReadPixels          func(r uintptr, rect *Rect, format uint32, pixels unsafe.Pointer, pitch int32) int32
 )
 
@@ -344,6 +350,10 @@ func Load(handle uintptr, sym func(uintptr, string) (uintptr, error)) (err error
 	bind(&JoystickInstanceID, "SDL_JoystickInstanceID")
 	bind(&Free, "SDL_free")
 	bind(&SetWindowSize, "SDL_SetWindowSize")
+	bind(&MinimizeWindow, "SDL_MinimizeWindow")
+	bind(&MaximizeWindow, "SDL_MaximizeWindow")
+	bind(&RestoreWindow, "SDL_RestoreWindow")
+	bind(&setWindowHitTest, "SDL_SetWindowHitTest")
 	if err == nil {
 		loaded = true
 	}
@@ -375,4 +385,47 @@ func Clipboard() string {
 		b = append(b, c)
 	}
 	return string(b)
+}
+
+// Hit test results (SDL_HitTestResult).
+const (
+	HitNormal = iota
+	HitDraggable
+	HitResizeTopLeft
+	HitResizeTop
+	HitResizeTopRight
+	HitResizeRight
+	HitResizeBottomRight
+	HitResizeBottom
+	HitResizeBottomLeft
+	HitResizeLeft
+)
+
+// Point is SDL_Point.
+type Point struct{ X, Y int32 }
+
+// hitTest is the one window's hit test function; the callback made for
+// it is made once (purego callbacks are never freed).
+var (
+	hitTest   func(x, y int32) int
+	hitTestCB uintptr
+)
+
+// SetHitTest makes fn decide what each point of a borderless window is
+// (window coordinates): a place that drags it, a resizing edge, or
+// ordinary content (SDL_SetWindowHitTest).
+func SetHitTest(w uintptr, fn func(x, y int32) int) error {
+	hitTest = fn
+	if hitTestCB == 0 {
+		hitTestCB = purego.NewCallback(func(win uintptr, area *Point, data uintptr) uintptr {
+			if hitTest == nil || area == nil {
+				return HitNormal
+			}
+			return uintptr(hitTest(area.X, area.Y))
+		})
+	}
+	if setWindowHitTest(w, hitTestCB, 0) != 0 {
+		return Error("SDL_SetWindowHitTest")
+	}
+	return nil
 }

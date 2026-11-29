@@ -16,6 +16,7 @@ const (
 	layerPage = iota
 	layerModal
 	layerPopup
+	layerWindow // the window's own buttons (titlebar.go): above everything, a dialog open or not
 )
 
 // hit is a clickable area drawn this frame.

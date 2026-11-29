@@ -1,11 +1,7 @@
 package gui
 
 import (
-	"bytes"
 	_ "embed"
-	"image"
-	"image/draw"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,6 +84,10 @@ func (a *app) drawMenuBar() {
 	mh := a.menuH()
 	a.fill(0, 0, a.w, mh, colMenuBar)
 	x := a.px(8)
+	if a.customTitle {
+		x = a.drawTitleIcon()
+	}
+	start := x
 	lh := a.lineHeight(13, false)
 	// With one of its menus open, the bar follows the mouse: another
 	// title hovered opens its menu instead, as in any desktop program.
@@ -97,7 +97,7 @@ func (a *app) drawMenuBar() {
 		open = a.popup.bar
 	}
 	if open > 0 && a.my >= 0 && a.my < mh {
-		tx := x
+		tx := start
 		for i, m := range menus {
 			w := a.textWidth(m.title, 13, false) + a.px(20)
 			if a.mx >= tx && a.mx < tx+w && open != i+1 {
@@ -116,6 +116,9 @@ func (a *app) drawMenuBar() {
 		items, mx, idx := m.items, x, i
 		a.onClick(x, 0, w, mh, func(bool) { a.openBarMenu(idx, mx, items) })
 		x += w
+	}
+	if a.customTitle {
+		a.drawTitleRest(x)
 	}
 }
 
@@ -367,14 +370,7 @@ var aboutIcon []byte
 // showAbout shows doszer's icon, name, version and what it is. A right
 // click on the icon saves it.
 func (a *app) showAbout() {
-	if a.aboutTex == nil {
-		if img, err := png.Decode(bytes.NewReader(aboutIcon)); err == nil {
-			b := img.Bounds()
-			n := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-			draw.Draw(n, n.Bounds(), img, b.Min, draw.Src)
-			a.aboutTex = a.upload(n, true)
-		}
-	}
+	a.appIcon()
 	a.dialog = &dialog{
 		title:  "doszer",
 		center: true,

@@ -100,8 +100,12 @@ func TestScreenshot(t *testing.T) {
 		},
 		"menuhover.png": func(a *App) { // File open, the mouse moved onto View: View opens
 			m := a.menus()
-			a.openBarMenu(0, a.px(8), m[0].items)
-			a.mx = a.px(8) + a.textWidth(m[0].title, 13, false) + a.px(20) + a.px(10)
+			x0 := a.px(8)
+			if a.customTitle {
+				x0 = a.px(10) + a.px(18) + a.px(10) // past the title bar's icon
+			}
+			a.openBarMenu(0, x0, m[0].items)
+			a.mx = x0 + a.textWidth(m[0].title, 13, false) + a.px(20) + a.px(10)
 			a.my = a.menuH() / 2
 		},
 		"hashcopy.png": func(a *App) { // a click on the first game's disc hash: copied, the status bar says so

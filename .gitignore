@@ -35,3 +35,6 @@ go.work.sum
 # Stray local backup, not part of the repo
 doszer.tar.gz
 internal/wikidata/data/games.tsv.gz
+
+# The GitHub wiki, cloned for editing (its own repository)
+/.wiki/

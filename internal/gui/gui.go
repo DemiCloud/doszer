@@ -98,8 +98,12 @@ type app struct {
 	texts    map[textKey]*texture
 	icons    map[string]*texture // by archive path; nil: no icon
 	aboutTex *texture
-	checkTex *texture
-	circle   *texture
+
+	customTitle bool       // the window is borderless: the menu bar is its title bar (titlebar.go)
+	title       titleSpans // its interactive parts, for the hit test
+	titleTip    string     // the icon's hover label, drawn last
+	checkTex    *texture
+	circle      *texture
 
 	// What the configuration says now (reload).
 	cfg     config.Config
@@ -205,7 +209,14 @@ func Run(o Options) error {
 	if st.Width > 0 && o.Screenshot == "" {
 		w, h = st.Width, max(st.Height, minH)
 	}
-	win := sdl.CreateWindow("doszer", sdl.WindowPosCentered, sdl.WindowPosCentered, w, h, sdl.WindowHidden|sdl.WindowResizable|sdl.WindowAllowHighDPI)
+	// On Windows the menu bar is the title bar (titlebar.go); elsewhere
+	// the window manager's decorations stay. Screenshots draw it anywhere.
+	customTitle := runtime.GOOS == "windows" || o.Screenshot != ""
+	flags := uint32(sdl.WindowHidden | sdl.WindowResizable | sdl.WindowAllowHighDPI)
+	if runtime.GOOS == "windows" {
+		flags |= sdl.WindowBorderless
+	}
+	win := sdl.CreateWindow("doszer", sdl.WindowPosCentered, sdl.WindowPosCentered, w, h, flags)
 	if win == 0 {
 		return sdl.Error("SDL_CreateWindow")
 	}
@@ -225,6 +236,12 @@ func Run(o Options) error {
 		o: o, win: win, ren: ren, dirty: true, pads: pads,
 		faces: map[faceKey]font.Face{}, texts: map[textKey]*texture{}, icons: map[string]*texture{},
 		runCh: make(chan runResult, 1), selText: map[string][]string{}, selSeps: map[string][]string{},
+		customTitle: customTitle,
+	}
+	if runtime.GOOS == "windows" {
+		if err := sdl.SetHitTest(win, a.titleHit); err != nil {
+			return err
+		}
 	}
 	for i, l := range padLayouts {
 		if l.name == st.PadLayout {
@@ -741,6 +758,7 @@ func (a *app) render() {
 	a.drawInfo()
 	a.drawDialog()
 	a.drawPopup()
+	a.drawTitleTip()
 }
 
 func (a *app) drawToolbar() {

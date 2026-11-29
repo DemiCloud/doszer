@@ -1259,6 +1259,12 @@ Tools > Settings (Ctrl+,) is a dialog:
   the config file, keeping its comments; empty fields fall back to the
   defaults, shown greyed in them.
 
+On Windows the menu bar is the window's title bar: doszer's icon (its
+version when hovered), the menus, the game running, and the window's
+buttons; drag the bar's empty part to move the window, double-click it to
+maximize, and drag the edges to resize. Elsewhere the window manager's
+title bar stays.
+
 A right click on a game opens its menu, submenus cascading: Play, Play
 fresh (`run --fresh`: no saves read or kept, as a new player starts it), Info
 (what `doszer info` reports, laid out: the icon, the archive, what it
