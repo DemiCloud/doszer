@@ -4,7 +4,8 @@
 
 Builds `.dosz` archives for [DOSBox Pure](https://github.com/libretro/dosbox-pure)
 from `DOSZ.TOML` manifests, so games run without per-game frontend
-configuration.
+configuration. A manifest is a game's *doszier*: its IDs, discs, boot
+and provenance, in one file.
 
 `doszer` is the reference implementation of the
 [DOSZ Manifest Specification](spec/MANIFEST.md).
