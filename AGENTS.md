@@ -14,8 +14,11 @@ specification, not this code, defines the format.
 - **The specification is normative.** Change `spec/MANIFEST.md` first, then
   the code. Behaviour not described in the specification belongs in
   the wiki as implementation detail.
-- **The README is short**: what doszer is, a quick start, requirements,
-  building, credits, links. Usage, options and how doszer decides go in
+- **The README is the front page**: what doszer is (the pitch: a disc
+  image in, one ROM-like file out), screenshots, a comprehensive feature
+  list (one line per user-visible feature, not every option), a quick
+  start, requirements, building, credits, links. Keep it current when a
+  feature lands. Usage, options and how doszer decides go in
   the GitHub wiki, cloned to `.wiki/` (gitignored, its own repository;
   commit and push there). Wiki text is for technical users: explain
   doszer's logic, not what an ISO or a CLI flag is. Regenerate
@@ -74,7 +77,7 @@ internal/redact/     removes home folders, user and host names from what is shar
 internal/runlog/     run logs under config.LogsDir: a folder per session (named by its start time: the window's flow, or one command), session.json indexing it, a numbered folder per run (01-dump: report.json, transcript.log, attachments); Stdout/Stderr, which cmd/doszer prints through, tee into the transcript; status steps and Decide's choices recorded; List/Find/History (runs linked by session, source or archive, along the chain) for logs and the window; Export (the debug ZIP: commands.txt, runs/, redacted)
 internal/status/     terminal progress: current step with a spinner, finished steps (SetHook: their timings, shown or not)
 internal/output/     --format (romctl's names): fancy/plain text, or a result as JSON/YAML/TOML/CSV
-assets/              the icon (doszer.svg; doszer-small.svg for 16/24 px), its .ico; `make icon` renders it into cmd/doszer's .syso and internal/libretro/icon.png
+assets/              the icon (doszer.svg; doszer-small.svg for 16/24 px), its .ico; `make icon` renders it into cmd/doszer's .syso and internal/libretro/icon.png; screenshots/ for the README (internal/gui's TestScreenshot: dashboard, list as library, info, padedit as gamepad, DOSZER_GUI_GAME="Betrayal in Antara")
 examples/            complete example manifests (checked by internal/manifest's TestExamples)
 Makefile             build/test/vet/install/release (see `make help`)
 spec/MANIFEST.md     The specification (normative)

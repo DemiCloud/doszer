@@ -21,6 +21,7 @@ import (
 // DOSZER_GUI_LOGS (a run logs folder, optional, only read),
 // DOSZER_GUI_SOURCES, DOSZER_GUI_SAVES (sources and saves folders, optional, only read),
 // DOSZER_GUI_ONLY (shot names, comma-separated: only those),
+// DOSZER_GUI_GAME (the game Info and the gamepad editor open, by name),
 // DOSZER_GUI_EXE (a doszer binary, optional: shots running a command),
 // DOSZER_GUI_CUE (a disc image, optional: Import a disc; with DOSZER_GUI_BUILD
 // set, built into the ROM folder). It
@@ -124,7 +125,16 @@ func TestScreenshot(t *testing.T) {
 				a.deleteArchives([]string{a.list[a.view[0]].Path})
 			}
 		},
-		"padedit.png": func(a *App) { // the gamepad editor on the first game with a mapping, else the first
+		"info.png": func(a *App) { // Info on DOSZER_GUI_GAME, else the first game
+			if i := shotGame(a); i >= 0 {
+				a.openInfo(&a.list[i])
+			}
+		},
+		"padedit.png": func(a *App) { // the gamepad editor on DOSZER_GUI_GAME, else the first game with a mapping, else the first
+			if i := shotGame(a); i >= 0 && os.Getenv("DOSZER_GUI_GAME") != "" {
+				a.openPadEditor(&a.list[i])
+				return
+			}
 			for i := range a.list {
 				if strings.Contains(a.list[i].Name, "Pad") || i == len(a.list)-1 {
 					a.openPadEditor(&a.list[i])
@@ -392,4 +402,20 @@ func TestScreenshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// shotGame is the list index of the game DOSZER_GUI_GAME names, else of
+// the first game shown; -1 for none.
+func shotGame(a *App) int {
+	if name := os.Getenv("DOSZER_GUI_GAME"); name != "" {
+		for i := range a.list {
+			if a.list[i].Name == name {
+				return i
+			}
+		}
+	}
+	if len(a.view) > 0 {
+		return a.view[0]
+	}
+	return -1
 }

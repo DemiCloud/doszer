@@ -2,28 +2,117 @@
 
 <img src="assets/doszer.svg" alt="" width="128" align="right">
 
-Builds `.dosz` archives for [DOSBox Pure](https://codeberg.org/schelling/dosbox-pure)
-from `DOSZ.TOML` manifests, so games run without per-game frontend
-configuration. A manifest is a game's *doszier*: its IDs, discs, boot
-and provenance, in one file.
+**Turn a DOS or Windows 9x game into one file that plays like a ROM.**
+Drop a game CD's image (or a floppy, a folder, a game's ZIP) on doszer's
+window, and it comes out as a single `.dosz`: the game installed, its
+discs verified against Redump, its CD audio compressed, its icon, its
+controller mapping, and how it boots. Double-click it to play, or copy
+it to RetroArch/RetroDECK, where it starts straight into the game - no
+per-game frontend setup, no `dosbox.conf`, no install step on the
+player's side.
 
-doszer is the reference implementation of the
-[DOSZ Manifest Specification](spec/MANIFEST.md) (conformance level:
-Recipe). Documentation is in the [wiki](https://github.com/DemiCloud/doszer/wiki).
+doszer is a desktop app with a built-in player
+([DOSBox Pure](https://codeberg.org/schelling/dosbox-pure), embedded)
+and a full command line behind it. It's the reference implementation of
+the [DOSZ Manifest Specification](spec/MANIFEST.md): every archive
+carries a `DOSZ.TOML` describing exactly how it was built, so it can be
+checked, edited and rebuilt byte for byte.
 
-- **Dump** CDs with redumper, or import images, floppies and game
-  archives, verified against Redump
-- **Install** games from their own installers in the embedded DOSBox Pure,
-  under DOS, a Windows 3.x shell or a Windows 9x image
-- **Build** reproducible archives: same source, same doszer, same bytes
-- **Verify**, lint and inspect archives; play them in the built-in player
-  or the window; export them to RetroDECK
+| | |
+|---|---|
+| ![Dashboard](assets/screenshots/dashboard.png) | ![Library](assets/screenshots/library.png) |
+| **Dashboard**: totals, problems, recent games and builds | **Library**: every game, its boot system, Redump verification, play time |
+| ![Info](assets/screenshots/info.png) | ![Gamepad editor](assets/screenshots/gamepad.png) |
+| **Info**: what an archive holds, its discs matched to Redump | **Gamepad editor**: a controller mapping shipped inside the archive |
+
+## Features
+
+### From disc to archive in one step
+
+- **Drag and drop** a disc image (`.cue`, `.iso`, a zip of one), floppy
+  image, game ZIP or folder onto the window - or use Build > Import a
+  disc - and doszer dumps, writes the manifest, runs the game's
+  installer, picks the start program and builds the archive.
+- **Dump real CDs** with the embedded [redumper](https://github.com/superg/redumper)
+  (resumable; works under WSL), and **floppies** (bad sectors retried).
+  Import BIN/CUE or ISO from any ripper, with read-offset correction.
+- **Redump verification** of every disc, from an embedded datfile kept
+  up to date. Archives stay verifiable after conversion: doszer rebuilds
+  the raw sectors (EDC/ECC, XA subheaders) from the ISO it stores.
+  Installed games without a disc are identified by the
+  [Pure DOS DAT](https://github.com/PureDOS/DAT).
+- **Installers run in the embedded DOSBox Pure**; doszer reads what they
+  wrote, picks the game's folder and extracts it. On Windows 9x it also
+  carries over the registry keys and DLLs the installer added.
+- **Smart defaults**: the boot system is chosen from the programs'
+  executable headers (DOS, Windows 3.x, Windows 95/98), the start program
+  from what was installed, the icon from `AUTORUN.INF` or the game's
+  program, and MobyGames, PCGamingWiki and IGDB IDs from a built-in
+  Wikidata snapshot.
+
+### Windows games that just run
+
+- **Three boot models**: DOS, a Windows 3.x shell, or a Windows 95/98
+  hard disk image - shared by all games, never shipped in an archive.
+- **Game-ready Windows**: `prepare` turns your Windows 3.1 install or
+  Windows 98 image into one that starts the game, closes when it quits,
+  skips Explorer and AutoRun, and has a black desktop.
+- **Past launchers and setup screens**: keystrokes typed at startup
+  (`[boot] input`), or on Windows 9x a helper that waits for the
+  launcher's window and presses its button; a
+  256-colour display switch for games that want it.
+
+### What goes in the archive
+
+- **Controller mappings** with labels and an action wheel, for
+  gamepad-only devices like the Steam Deck. Map on a drawn controller,
+  press buttons on a real one, or take a mapping made in-game.
+- **Machine settings**: CPU speed or era, memory, video and sound card,
+  MIDI and MT-32.
+- **CD audio** as Ogg Vorbis or WAV; data tracks as ISO; discs named
+  after the game.
+- **Its own icon**, outside-database IDs, notes, and the manifest itself.
+- **Parents and children**: shared files (a games pack, a common
+  library) in a `.dosp` parent, with each game a small child archive.
+
+### Reproducible, checkable, editable
+
+- **Byte-identical builds**: same source, same doszer, same file. Two
+  people dumping the same disc build the same archive.
+- **Fast**: parallel maximum-level Deflate, concurrent hashing and
+  conversion, unchanged entries copied through on repack.
+- **Verify** an archive against its manifest and the specification;
+  **lint** for what makes it worse (no icon, unidentified discs, a
+  Windows too old for its programs); **info** for hashes, programs and
+  what they need; **deps** for its parent chain and system files.
+- **Edit in place**: change the name, boot system, start program, CPU
+  limit, icon or mapping in the window; `repack` rebuilds from the
+  embedded manifest, `set` swaps an OS image or parent across many
+  archives in seconds. Legacy `.dosz` files can be given a manifest.
+
+### Play, organize, share
+
+- **Built-in player**: the embedded DOSBox Pure core in its own window,
+  with controllers, fullscreen, fast-forward, screenshots and disc
+  swapping. No RetroArch needed; saves are shared with RetroDECK.
+- **Library window**: games as a list or grid with search and filters;
+  pages for parents, Windows shells and images, source folders and saves;
+  a dashboard flagging broken chains, missing systems and failed builds.
+- **Export to RetroDECK**: games into the right system folders, their
+  parents beside them, OS images into `bios`, saves synced - or all of it
+  into one ZIP.
+- **Run logs** of every build, with a redacted debug bundle to share.
+- **Portable mode**, Windows file association, and structured output
+  (`--format json`, `yaml`, `toml`, `csv`) for scripting.
 
 ## Quick start
 
+`doszer` with no arguments opens the window. Drop a disc image on it,
+or:
+
 ```sh
-doszer make --drive E: --install "Example Game"     # dump, init, install, start, build
-doszer make --from "Example Game.cue" "Example Game"
+doszer make --from "Example Game.cue" "Example Game"   # image to archive
+doszer make --drive E: --install "Example Game"        # a CD: dump, install, build
 doszer run "Example Game.dosz"
 ```
 
@@ -37,20 +126,26 @@ doszer build   "Example Game"         # -> Example Game.dosz
 doszer verify  "Example Game.dosz"
 ```
 
-`doszer gui` (or `doszer` with no arguments) opens the window.
 [examples/](examples/) holds complete manifests for real games.
 
 ## Documentation
 
+Everything is in the [wiki](https://github.com/DemiCloud/doszer/wiki).
+
 | | |
 |---|---|
 | [Getting started](https://github.com/DemiCloud/doszer/wiki/Getting-Started) | From a CD, image or folder to a `.dosz` |
+| [Window](https://github.com/DemiCloud/doszer/wiki/Window) | The library, Info, Edit, building games |
 | [Boot models](https://github.com/DemiCloud/doszer/wiki/Boot-Models) | Plain DOS, Windows 3.x shell, Windows 9x image |
+| [Dumping discs](https://github.com/DemiCloud/doszer/wiki/Dumping-Discs) | CDs, images, floppies, Redump |
+| [Install](https://github.com/DemiCloud/doszer/wiki/Install) | Running installers, extracting the result |
 | [Commands](https://github.com/DemiCloud/doszer/wiki/Commands) | Every command and option |
-| [Configuration](https://github.com/DemiCloud/doszer/wiki/Configuration) | `config.toml`, default directories, portable mode |
 | [Gamepad mappings](https://github.com/DemiCloud/doszer/wiki/Gamepad-Mappings) | Controller mappings shipped in the archive |
 | [Windows 9x OS image](https://github.com/DemiCloud/doszer/wiki/Windows-9x-OS-Image) | Preparing an image, getting past launchers |
+| [Inspecting archives](https://github.com/DemiCloud/doszer/wiki/Inspecting-Archives) | `info`, `verify`, `lint` |
+| [Configuration](https://github.com/DemiCloud/doszer/wiki/Configuration) | `config.toml`, default directories, portable mode |
 | [Frontend setup](https://github.com/DemiCloud/doszer/wiki/Frontend-Setup) | RetroArch options, exporting to RetroDECK |
+| [Specification](https://github.com/DemiCloud/doszer/wiki/Specification) | The manifest format, summarized |
 
 ## Requirements
 
