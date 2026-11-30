@@ -569,6 +569,69 @@ waits on a game that needs it.
    `run_input`; it is written `(space)`, which manifest validation
    enforces. PRESSKEY remains for launchers whose timing varies: it waits
    for a window, `input` for a fixed time.
+8. An AppImage release (`make appimage`, tester request 2026-11-30):
+   a `.desktop` entry and the icon, for launchers that integrate
+   AppImages into the start menu; bundle SDL2, which the Linux build
+   otherwise loads from the system at run time.
+9. Scraped metadata and media (low priority, 2026-11-30): an option
+   (init, or its own command) to fill manifest details (description,
+   developer, publisher, year, genre) and images (DOSZ.ICO, box art,
+   screenshot, a launcher image) from ScreenScraper and other sources,
+   found by `[ids]` and the Redump match, so they come in through the
+   packaging pipeline (in scope by the window's rule above); `export`
+   then writes them into RetroDECK's (ES-DE's) `downloaded_media` and
+   gamelists. A D: save orphaned by a changed archive isn't a concern
+   before 1.0; an advanced option to pick or import a save and
+   associate it with an archive covers it. Open: spec fields first
+   (§5); where images live (in the archive, or a sidecar beside it, by
+   size); each source's terms (ScreenScraper needs a registered
+   developer ID and a user account, and its media's redistribution
+   terms decide whether images may go into a shared archive).
+10. Runtimes and OS install (design agreed 2026-11-30, nothing
+    implemented). Shells and OS images become *runtimes*: DOS (the
+    built-in, implicit), a shell, an OS image. Testers confused a game
+    disc with an OS disc and picked Windows 9x with no image present.
+    - Import: one entry replaces Import a disc; the kind (game disc,
+      game archive, `.dosz`, shell, OS VHD/IMG, install media) is
+      detected and shown in an overridable dropdown; a dynamic VHD
+      becomes fixed. The OS row lists the runtimes in the system
+      directory plus "Set up…".
+    - Names are the contract (DOSBox Pure resolves `O*`/`S*` by exact
+      name), like BIOS file names, and not exempt from §9. Standard
+      names and `provides` tags in the spec: DOS (dos), Windows 3.1
+      shell (win31, dos), Windows 95 (win95, dos), Windows 98 (win98,
+      win95, dos); other names allowed, not interchangeable.
+    - `RUNTIME.TOML` (never `DOSZ.TOML`), in the OS image's C:\ root or
+      the shell archive's root: name, provides, licence, provenance
+      (recipe + media, so doszer can offer a rebuild); either
+      `[[source.media]]` plus an `[install]` recipe, or `[image]` sha1
+      for a prebuilt free runtime. Names, recipes and images are
+      separate: several recipes per name. Recipes embedded (Win98 SE
+      first) plus a user `runtimes/` folder in the config directory.
+      §5.6 needs file-level hashes: rips differ (TOSEC's 98 SE ISO is
+      612 KB bigger); Redump has no OS install CDs.
+    - Win98 SE recipe: El Torito boot floppy with a rewritten
+      AUTOEXEC, `\WIN98` copied to `C:\WIN98`, SETUP switches,
+      `MSBATCH.INF` with an asked product key, a RunOnce shutdown so
+      the session ends when Setup does, then `prepare os`. Win95 OSR2's
+      CD isn't bootable (a boot floppy, or Setup from DOSBox Pure's
+      DOS, unproven). Win 3.1 shell: `SETUP /H` in a plain session,
+      captured, then `prepare shell`.
+    - An imported VHD gets a `RUNTIME.TOML` in its copy, `provides`
+      inferred from IO.SYS, PE versions and the registry, the user asked
+      if unclear.
+    - Game side: `[runtime]` `name` and `needs`; a missing runtime
+      triggers its install. `tested` waits for a second compatible
+      runtime. §12's startup contract generalises to the runtime's
+      start file (`WINDOWS.BAT` for Windows).
+    - Free runtimes: DOSBox Pure 1.0p8 has no IDE ATA disks
+      (`C_DBP_ENABLE_IDE_ATA` undefined in `include/config.h`; ATAPI
+      CD only), so hard disks are INT 13h only: Win9x copes
+      (compatibility mode), ReactOS/NT and Linux can't write anywhere.
+      FreeDOS only as an `[image]` test, never shipped. The free route
+      is a DOS-hosted Win32 runtime planned in its own repository.
+    - Next: a headless Win98 SE unattended install probe (`TestProbe`),
+      then the spec.
 
 `internal/config` is implemented (wiki "Configuration"); `build` and
 `repack` consume `build.ogg_quality`, `install` and `run` the rest. With the OS image
