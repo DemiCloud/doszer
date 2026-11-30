@@ -804,3 +804,12 @@ func TestRunRejectsBackslashInSourceFileName(t *testing.T) {
 		t.Fatalf("Run error = %v, want the backslash rejected", err)
 	}
 }
+
+func TestRunRefusesUnsafeName(t *testing.T) {
+	dir := buildFixture(t)
+	for _, name := range []string{`..\..\EVILNAME`, "../x", "/abs/x", "a\r\nb"} {
+		if _, err := build.Run(build.Options{SourceDir: dir, Name: name, DryRun: true}); err == nil || !strings.Contains(err.Error(), "name: ") {
+			t.Errorf("--name %q: err = %v, want a name error", name, err)
+		}
+	}
+}

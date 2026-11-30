@@ -33,7 +33,7 @@ import (
 // Options configures a repack.
 type Options struct {
 	InputPath    string
-	OutputPath   string            // defaults to "<effective name>.dosz" in the working directory
+	OutputPath   string            // defaults to "<name>.dosz" beside InputPath
 	ManifestPath string            // use this manifest instead of the archive's embedded one
 	OggQuality   int               // libvorbis quality for Ogg audio tracks (build.Options.OggQuality)
 	DryRun       bool              // compute and report the plan without writing an archive
@@ -167,8 +167,14 @@ func Run(opts Options) (*build.Result, error) {
 		entries[f.Path] = build.Entry{Data: []byte(*f.Text), Modified: build.Epoch}
 	}
 
+	// Beside the input, never relative to the working directory: the
+	// name comes from the archive.
+	out := opts.OutputPath
+	if out == "" {
+		out = filepath.Join(filepath.Dir(opts.InputPath), m.Name+".dosz")
+	}
 	return build.Repack(entries, m, build.Options{
-		OutputPath:   opts.OutputPath,
+		OutputPath:   out,
 		DryRun:       opts.DryRun,
 		Strict:       opts.Strict,
 		OggQuality:   opts.OggQuality,

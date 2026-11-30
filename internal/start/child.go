@@ -112,7 +112,7 @@ func Child(parent, program string, o ChildOptions) (*ChildResult, error) {
 
 	name := o.Name
 	if name == "" {
-		name = strings.TrimSuffix(path.Base(program), path.Ext(program))
+		name = manifest.SafeName(strings.TrimSuffix(path.Base(program), path.Ext(program)))
 	}
 	m := &manifest.Manifest{Format: manifest.FormatVersion, Name: name}
 	m.Boot.Parent = filepath.Base(parent)
@@ -148,7 +148,7 @@ func Child(parent, program string, o ChildOptions) (*ChildResult, error) {
 
 	out := o.Output
 	if out == "" {
-		out = filepath.Join(filepath.Dir(parent), safeFileName(name)+".dosz")
+		out = filepath.Join(filepath.Dir(parent), name+".dosz")
 	}
 	res := &ChildResult{Output: out, Manifest: m}
 	if _, err := os.Stat(out); err == nil && !o.Force {
@@ -188,15 +188,4 @@ func readFile(f *zip.File) ([]byte, error) {
 	}
 	defer rc.Close()
 	return io.ReadAll(rc)
-}
-
-// safeFileName is name without the characters Windows refuses in a file
-// name.
-func safeFileName(name string) string {
-	return strings.Map(func(r rune) rune {
-		if strings.ContainsRune(`<>:"/\|?*`, r) || r < 32 {
-			return -1
-		}
-		return r
-	}, name)
 }

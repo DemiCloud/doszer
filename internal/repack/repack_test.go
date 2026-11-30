@@ -113,12 +113,28 @@ func TestRepackDefaultOutputPath(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chdir(wd) })
 
+	// Beside the input, not in the working directory.
 	res, err := repack.Run(repack.Options{InputPath: in})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if res.OutputPath != "Test Game.dosz" {
-		t.Errorf("OutputPath = %q, want %q", res.OutputPath, "Test Game.dosz")
+	want := filepath.Join(filepath.Dir(in), "Test Game.dosz")
+	if res.OutputPath != want {
+		t.Errorf("OutputPath = %q, want %q", res.OutputPath, want)
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "Test Game.dosz")); err == nil {
+		t.Error("wrote into the working directory")
+	}
+}
+
+// An embedded name that isn't a plain file name (§11) is refused, so it
+// can't direct the output anywhere.
+func TestRepackRefusesUnsafeEmbeddedName(t *testing.T) {
+	for _, name := range []string{"../victim", `C:\\pwned`, `\\\\192.0.2.1\\share\\x`, "..", "NUL"} {
+		in := legacyArchive(t, [][2]string{{"DOSZ.TOML", "format = 1\nname = '" + name + "'\n"}, {"GAME.EXE", "x"}})
+		if _, err := repack.Run(repack.Options{InputPath: in, DryRun: true}); err == nil || !strings.Contains(err.Error(), "name: ") {
+			t.Errorf("name %q: err = %v, want a name error", name, err)
+		}
 	}
 }
 

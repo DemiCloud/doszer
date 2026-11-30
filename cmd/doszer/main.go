@@ -440,8 +440,11 @@ Options:
 		if err != nil {
 			return err
 		}
-		o.Name = filepath.Base(abs)
+		o.Name = manifest.SafeName(filepath.Base(abs))
 		runlog.Decide("name", o.Name, "the source folder's name")
+	}
+	if err := manifest.CheckName(o.Name); err != nil {
+		return fmt.Errorf("name: %w", err)
 	}
 
 	if !*noMedia {

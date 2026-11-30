@@ -56,7 +56,4 @@ func TestLaterSteps(t *testing.T) {
 	if got := strings.Join(Build("src", "out.dosz", true).Args, " "); got != "build --flatten src out.dosz" {
 		t.Errorf("build: %s", got)
 	}
-	if got := SafeName(`Star Wars: Yoda / "Stories"?`); got != "Star Wars Yoda  Stories" {
-		t.Errorf("safe name: %q", got)
-	}
 }

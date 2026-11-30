@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -302,8 +303,8 @@ func (m *Manifest) validate() []error {
 		add("format: must be %d, got %d", FormatVersion, m.Format)
 	}
 
-	if strings.TrimSpace(m.Name) == "" {
-		add("name: must not be empty")
+	if err := CheckName(m.Name); err != nil {
+		add("name: %v", err)
 	}
 
 	// [boot]
@@ -466,6 +467,80 @@ func (m *Manifest) validate() []error {
 	errs = append(errs, m.IDs.validate()...)
 
 	return errs
+}
+
+// MaxNameLength is the longest name §11 allows, in characters.
+const MaxNameLength = 200
+
+// CheckName reports whether name is a valid archive name (§11): a file
+// name on every system, since the archive and a CUE sheet are named after
+// it.
+func CheckName(name string) error {
+	n := utf8.RuneCountInString(name)
+	switch {
+	case strings.TrimSpace(name) == "":
+		return errors.New("must not be empty")
+	case n > MaxNameLength:
+		return fmt.Errorf("must be at most %d characters, got %d", MaxNameLength, n)
+	case !utf8.ValidString(name):
+		return errors.New("must be UTF-8")
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f || r >= 0x80 && r < 0xa0 {
+			return fmt.Errorf("must not contain control characters, got %q", name)
+		}
+		if strings.ContainsRune(`/\:*?"<>|`, r) {
+			return fmt.Errorf("must not contain %q, got %q", r, name)
+		}
+	}
+	switch {
+	case name[0] == '.' || name[0] == ' ':
+		return fmt.Errorf("must not start with %q, got %q", name[0], name)
+	case strings.HasSuffix(name, ".") || strings.HasSuffix(name, " "):
+		return fmt.Errorf("must not end with %q, got %q", name[len(name)-1], name)
+	}
+	if IsDeviceName(name) {
+		return fmt.Errorf("must not be a device name, got %q", name)
+	}
+	return nil
+}
+
+// IsDeviceName reports whether a file name is one Windows and DOS take
+// for a device: CON, PRN, AUX, NUL, COM1-COM9 or LPT1-LPT9, alone or
+// before a ".", in any case.
+func IsDeviceName(name string) bool {
+	base, _, _ := strings.Cut(name, ".")
+	base = strings.ToUpper(strings.TrimRight(base, " "))
+	switch base {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	}
+	return len(base) == 4 && (strings.HasPrefix(base, "COM") || strings.HasPrefix(base, "LPT")) && base[3] >= '1' && base[3] <= '9'
+}
+
+// SafeName makes name a file name on every system, one
+// CheckName accepts (§11): forbidden and control characters removed,
+// leading and trailing dots and spaces trimmed, cut to
+// MaxNameLength, a device name given a "_" (NUL_, COM1_.TXT).
+func SafeName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`\/:*?"<>|`, r) || r < 32 || r == 0x7f || r >= 0x80 && r < 0xa0 || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, name)
+	name = strings.Trim(name, ". ")
+	if r := []rune(name); len(r) > MaxNameLength {
+		name = strings.TrimRight(string(r[:MaxNameLength]), ". ")
+	}
+	if IsDeviceName(name) {
+		base, ext, _ := strings.Cut(name, ".")
+		name = strings.TrimRight(base, " ") + "_"
+		if ext != "" {
+			name += "." + ext
+		}
+	}
+	return name
 }
 
 // checkSystemPath validates a path relative to DOSBox Pure's system directory.

@@ -159,13 +159,3 @@ func HasInstalledPrograms(dir string) bool {
 	}
 	return false
 }
-
-// SafeName makes name a file name on every system.
-func SafeName(name string) string {
-	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if strings.ContainsRune(`\/:*?"<>|`, r) || r < 32 {
-			return -1
-		}
-		return r
-	}, name))
-}

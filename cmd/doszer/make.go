@@ -88,7 +88,7 @@ Options:
 	switch {
 	case *drive != "" || len(o.Files) > 0:
 		o.Name = target
-		name := flow.SafeName(target)
+		name := manifest.SafeName(target)
 		if name == "" {
 			return fmt.Errorf("%q: no name for a folder", target)
 		}
@@ -133,7 +133,7 @@ Options:
 			o.Init = true
 		}
 	}
-	out, err := makeOutput(fs, cfg, *romDir, flow.SafeName(o.Name))
+	out, err := makeOutput(fs, cfg, *romDir, manifest.SafeName(o.Name))
 	if err != nil {
 		return err
 	}

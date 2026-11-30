@@ -190,7 +190,7 @@ func suggestName(s string) string {
 }
 
 // safeName makes name a file name on every system.
-func safeName(name string) string { return flow.SafeName(name) }
+func safeName(name string) string { return manifest.SafeName(name) }
 
 func (a *app) addGameKey(sc int32) {
 	switch sc {

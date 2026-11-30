@@ -319,3 +319,67 @@ func TestMachineValueAndTemplate(t *testing.T) {
 		t.Errorf("parsed back: input %q, machine %v", m.Boot.Input, m.Machine)
 	}
 }
+
+func TestCheckName(t *testing.T) {
+	tests := []struct {
+		name    string
+		wantErr string // "" = valid
+	}{
+		{"Example Game", ""},
+		{"Example Game (Disc 1) [v1.1]", ""},
+		{"Café", ""},
+		{"CONSOLE", ""},
+		{"COM0", ""},
+		{"", "must not be empty"},
+		{"   ", "must not be empty"},
+		{"../out/cli/victim", `must not contain '/'`},
+		{`C:\Users\Public\pwned`, `must not contain ':'`},
+		{`\\192.0.2.1\share\pwned`, `must not contain '\\'`},
+		{"..", `must not start with '.'`},
+		{".hidden", `must not start with '.'`},
+		{" lead", `must not start with ' '`},
+		{"trail.", `must not end with '.'`},
+		{"trail ", `must not end with ' '`},
+		{"a?b", `must not contain '?'`},
+		{"a\r\nb", "must not contain control characters"},
+		{"a\x1b[2Jb", "must not contain control characters"},
+		{"NUL", "must not be a device name"},
+		{"nul.txt", "must not be a device name"},
+		{"Com1", "must not be a device name"},
+		{"LPT9.dosz", "must not be a device name"},
+		{strings.Repeat("x", MaxNameLength), ""},
+		{strings.Repeat("x", MaxNameLength+1), "must be at most 200 characters"},
+		{"bad\xffutf8", "must be UTF-8"},
+	}
+	for _, tt := range tests {
+		err := CheckName(tt.name)
+		switch {
+		case tt.wantErr == "" && err != nil:
+			t.Errorf("CheckName(%q) = %v, want nil", tt.name, err)
+		case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+			t.Errorf("CheckName(%q) = %v, want %q", tt.name, err, tt.wantErr)
+		}
+	}
+	if _, err := Parse([]byte("format = 1\nname = '../evil'"), "x"); err == nil || !strings.Contains(err.Error(), "name: must not contain") {
+		t.Errorf("Parse with name '../evil' = %v", err)
+	}
+}
+
+func TestSafeName(t *testing.T) {
+	for in, want := range map[string]string{
+		`Star Wars: Yoda / "Stories"?`: "Star Wars Yoda  Stories",
+		"../escaped":                   "escaped",
+		"trail. ":                      "trail",
+		"NUL":                          "NUL_",
+		"com1.txt":                     "com1_.txt",
+		"a\x1b[2Jb":                    "a[2Jb",
+	} {
+		got := SafeName(in)
+		if got != want {
+			t.Errorf("SafeName(%q) = %q, want %q", in, got, want)
+		}
+		if err := CheckName(got); err != nil {
+			t.Errorf("SafeName(%q) = %q: %v", in, got, err)
+		}
+	}
+}

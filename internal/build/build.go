@@ -123,6 +123,9 @@ func Run(opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := checkName(opts); err != nil {
+		return nil, err
+	}
 
 	var tempFiles []*os.File
 	defer func() {
@@ -170,6 +173,9 @@ type Entry struct {
 // keys differing only in case, the later in sorted order is kept, with a
 // warning.
 func Repack(entries map[string]Entry, m *manifest.Manifest, opts Options) (*Result, error) {
+	if err := checkName(opts); err != nil {
+		return nil, err
+	}
 	fs := newFileSet()
 	var pathWarnings []string
 	for _, p := range sortedKeys(entries) {
@@ -391,6 +397,9 @@ func tempDirFor(outputPath string) (get func() (string, error), cleanup func() e
 // through in its compressed form when its store decision (§8.1) allows,
 // so the result is the archive repack would produce from m.
 func Refresh(entries map[string]Entry, m *manifest.Manifest, opts Options) (_ *Result, err error) {
+	if err := checkName(opts); err != nil {
+		return nil, err
+	}
 	fs := newFileSet()
 	for _, p := range sortedKeys(entries) {
 		e := entries[p]
@@ -422,6 +431,18 @@ func Refresh(entries map[string]Entry, m *manifest.Manifest, opts Options) (_ *R
 		}
 	}()
 	return res, writeOutput(fs, m, opts, res, tmpDir)
+}
+
+// checkName applies §11's name rule to opts.Name, which overrides the
+// manifest's (already validated) name.
+func checkName(opts Options) error {
+	if opts.Name == "" {
+		return nil
+	}
+	if err := manifest.CheckName(opts.Name); err != nil {
+		return fmt.Errorf("name: %w", err)
+	}
+	return nil
 }
 
 // effectiveName is the manifest's name, or opts.Name if set (§8.3).
