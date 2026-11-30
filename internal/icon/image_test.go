@@ -3,11 +3,14 @@ package icon
 import (
 	"bytes"
 	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"runtime"
+	"strings"
 	"testing"
 
 	"golang.org/x/image/bmp"
@@ -78,5 +81,45 @@ func TestFromImage(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// hugePNG is a valid PNG header claiming w x h, with no pixel data.
+func hugePNG(w, h uint32) []byte {
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 1, 1)))
+	b := buf.Bytes()
+	binary.BigEndian.PutUint32(b[16:], w)
+	binary.BigEndian.PutUint32(b[20:], h)
+	binary.BigEndian.PutUint32(b[29:], crc32.ChecksumIEEE(b[12:29]))
+	return b
+}
+
+// An image's header is checked before it is decoded: a PNG claiming
+// 65535x65535 once made build, and the window listing an archive whose
+// DOSZ.ICO held one, allocate 16 GB.
+func TestHugeImageRefused(t *testing.T) {
+	tests := []struct {
+		name string
+		run  func() error
+	}{
+		{"FromImage 65535x65535", func() error { _, err := FromImage(hugePNG(65535, 65535)); return err }},
+		{"FromImage 4097x1", func() error { _, err := FromImage(hugePNG(maxImageSide+1, 1)); return err }},
+		{"ICO with a huge PNG", func() error {
+			_, err := Decode(ico([]int{0}, []int{32}, hugePNG(65535, 65535)), 32)
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		err := tt.run()
+		runtime.ReadMemStats(&after)
+		if err == nil || !strings.Contains(err.Error(), "pixels a side") {
+			t.Errorf("%s: err = %v", tt.name, err)
+		}
+		if d := after.TotalAlloc - before.TotalAlloc; d > 1<<20 {
+			t.Errorf("%s: allocated %d bytes", tt.name, d)
+		}
 	}
 }

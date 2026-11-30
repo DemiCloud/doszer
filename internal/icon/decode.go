@@ -60,6 +60,9 @@ func Decode(ico []byte, size int) (image.Image, error) {
 	}
 	data := ico[best.off : best.off+best.len]
 	if bytes.HasPrefix(data, []byte("\x89PNG")) {
+		if err := checkSize(data, "PNG", maxICOSide); err != nil {
+			return nil, err
+		}
 		return png.Decode(bytes.NewReader(data))
 	}
 	return decodeDIB(data)

@@ -18,6 +18,44 @@ import (
 // JPEG, not a disc image named by mistake.
 const maxImage = 64 << 20
 
+// maxImageSide bounds an [icon] image's width and height, and maxICOSide
+// an image inside an ICO file: a decoder allocates the whole canvas its
+// header claims before reading a pixel, so a 69-byte PNG claiming
+// 65535x65535 once cost 16 GB.
+const (
+	maxImageSide = 4096
+	maxICOSide   = 1024
+)
+
+// checkSize reads an image's header (image.DecodeConfig) and refuses one
+// wider or taller than max, before it is decoded.
+func checkSize(data []byte, kind string, max int) error {
+	var (
+		cfg image.Config
+		err error
+	)
+	r := bytes.NewReader(data)
+	switch kind {
+	case "PNG":
+		cfg, err = png.DecodeConfig(r)
+	case "GIF":
+		cfg, err = gif.DecodeConfig(r)
+	case "JPEG":
+		cfg, err = jpeg.DecodeConfig(r)
+	case "BMP":
+		cfg, err = bmp.DecodeConfig(r)
+	default:
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%s image: %w", kind, err)
+	}
+	if cfg.Width > max || cfg.Height > max {
+		return fmt.Errorf("%s image is %dx%d, more than %d pixels a side", kind, cfg.Width, cfg.Height, max)
+	}
+	return nil
+}
+
 // ImageKind is the image format data begins as (spec §6.8.4): "PNG",
 // "GIF", "JPEG", "BMP", or "" for none of them.
 func ImageKind(data []byte) string {
@@ -43,6 +81,9 @@ func FromImage(data []byte) ([]byte, error) {
 		err error
 	)
 	kind := ImageKind(data)
+	if err := checkSize(data, kind, maxImageSide); err != nil {
+		return nil, err
+	}
 	r := bytes.NewReader(data)
 	switch kind {
 	case "PNG":
