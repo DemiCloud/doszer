@@ -209,6 +209,25 @@ func TestReadLegacy(t *testing.T) {
 	}
 }
 
+// Two manifests in one archive are refused, as repack refuses them, not
+// one picked silently.
+func TestReadDuplicateManifest(t *testing.T) {
+	for _, names := range [][2]string{{"DOSZ.TOML", "DOSZ.TOML"}, {"DOSZ.TOML", "dosz.toml"}} {
+		p := filepath.Join(t.TempDir(), "dup.dosz")
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		for i, n := range names {
+			w, _ := zw.Create(n)
+			fmt.Fprintf(w, "format = 1\nname = 'G%d'\n", i)
+		}
+		zw.Close()
+		os.WriteFile(p, buf.Bytes(), 0o644)
+		if _, err := Read(p); err == nil {
+			t.Errorf("%v: read", names)
+		}
+	}
+}
+
 // TestReadSource: a source directory's programs, files and discs, with
 // no archive-only lines, and the audio tracks described by their files.
 func TestReadSource(t *testing.T) {

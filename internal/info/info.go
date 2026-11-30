@@ -113,6 +113,14 @@ func ReadWith(p string, dat *puredos.DB) (*Report, error) {
 
 	byName := map[string]*zip.File{}
 	for _, e := range zr.File {
+		// Two manifests: which one DOSBox Pure's D: or a frontend shows is
+		// anyone's guess, so it's refused, as repack does.
+		if other := byName[strings.ToUpper(e.Name)]; other != nil && strings.EqualFold(e.Name, manifest.FileName) {
+			if other.Name == e.Name {
+				return nil, fmt.Errorf("%s: %s appears twice", p, e.Name)
+			}
+			return nil, fmt.Errorf("%s: entries %q and %q are both %s", p, other.Name, e.Name, manifest.FileName)
+		}
 		byName[strings.ToUpper(e.Name)] = e
 		if strings.HasSuffix(e.Name, "/") {
 			continue
