@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -224,5 +225,51 @@ func TestFixedFooter(t *testing.T) {
 	f.ReadAt(got, 0)
 	if !bytes.Equal(got, raw) {
 		t.Error("fixed copy reads differently")
+	}
+}
+
+// A dynamic header's BAT size isn't trusted for allocation: an 8 MB file
+// claiming 2^32 entries once cost env 2.2 GB and the window 20 GB.
+func TestBigBAT(t *testing.T) {
+	setHeader := func(img []byte, entries uint32, size uint64, blockSize uint32) []byte {
+		img = bytes.Clone(img)
+		be := binary.BigEndian
+		hdr := img[SectorSize : SectorSize+1024]
+		be.PutUint32(hdr[28:], entries)
+		be.PutUint32(hdr[32:], blockSize)
+		be.PutUint32(hdr[36:], 0)
+		be.PutUint32(hdr[36:], Checksum(hdr, 36))
+		for _, off := range []int{0, len(img) - SectorSize} {
+			ftr := img[off : off+SectorSize]
+			be.PutUint64(ftr[40:], size)
+			be.PutUint64(ftr[48:], size)
+			be.PutUint32(ftr[64:], 0)
+			be.PutUint32(ftr[64:], Checksum(ftr, 64))
+		}
+		return img
+	}
+	base := makeDynamic(4096, 4096, []*dynBlock{{data: pattern(4096, 3)}})
+	tests := []struct {
+		name    string
+		img     []byte
+		wantErr bool
+	}{
+		{"2^32 entries for a one-block disk", setHeader(base, 0xFFFFFFFF, 4096, 4096), false},
+		{"2 TiB disk, 512-byte blocks, in an 8 KB file", setHeader(base, 0xFFFFFFFF, 2<<40, 512), true},
+	}
+	for _, tt := range tests {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		d, err := New(bytes.NewReader(tt.img), int64(len(tt.img)))
+		runtime.ReadMemStats(&after)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("%s: err = %v", tt.name, err)
+		}
+		if err == nil && !bytes.Equal(readAll(t, d), pattern(4096, 3)) {
+			t.Errorf("%s: content differs", tt.name)
+		}
+		if delta := after.TotalAlloc - before.TotalAlloc; delta > 1<<20 {
+			t.Errorf("%s: allocated %d bytes", tt.name, delta)
+		}
 	}
 }

@@ -271,8 +271,18 @@ func (d *Disk) readDynamicHeader(off int64) error {
 	if blockSize == 0 || blockSize%SectorSize != 0 {
 		return fmt.Errorf("dynamic header: bad block size %d", blockSize)
 	}
-	if need := (d.size + blockSize - 1) / blockSize; entries < need {
+	need := (d.size + blockSize - 1) / blockSize
+	if entries < need {
 		return fmt.Errorf("dynamic header: %d BAT entries cover less than the %d-byte disk", entries, d.size)
+	}
+	// Only the entries the disk uses are read, and the table's last byte
+	// must be in the file first: a header's counts are not trusted for
+	// allocation (an 8 MB file once claimed 2^32 entries).
+	entries = need
+	if entries > 0 {
+		if _, err := d.r.ReadAt(make([]byte, 1), tableOffset+entries*4-1); err != nil {
+			return fmt.Errorf("block allocation table of %d entries: past the file's end: %w", entries, err)
+		}
 	}
 
 	raw := make([]byte, entries*4)
