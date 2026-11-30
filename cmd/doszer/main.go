@@ -387,7 +387,17 @@ func endSteps(err error) {
 
 // logError writes a timestamped error to stderr.
 func logError(err error) {
-	fmt.Fprintf(stderr, "[%s] ERROR: %v\n", time.Now().Format("2006-01-02 15:04:05"), err)
+	fmt.Fprintf(stderr, "[%s] ERROR: %s\n", time.Now().Format("2006-01-02 15:04:05"), errorText(err))
+}
+
+// win32Op is the Windows API call Go's os package names in a PathError
+// ("GetFileAttributesEx x.dosz: The system cannot find the file
+// specified."): noise to the user, who sees the path and the reason.
+var win32Op = regexp.MustCompile(`\b(GetFileAttributesEx|CreateFile|FindFirstFile|GetFileType|CreateDirectory|RemoveDirectory|DeleteFile|MoveFileEx|GetFinalPathNameByHandle|ReadDirectoryChanges) `)
+
+// errorText is err's message as logError prints it.
+func errorText(err error) string {
+	return win32Op.ReplaceAllString(err.Error(), "")
 }
 
 // runInit implements `doszer init <source>`.
@@ -1009,7 +1019,7 @@ Options:
       --drive DRIVE       drive to read, e.g. E: or /dev/sg1 (default: first drive with a disc)
       --floppy DRIVE      floppy drive to read to an image, e.g. A: or /dev/fd0
       --floppy-dat FILE   datfile to identify floppy images by (default: build.floppy_dat)
-      --from FILE         import a disc image (.cue, .iso, or a .zip of one), a floppy image (.img, .ima, .vfd, .imd) or a game's archive (.zip, or a .dosz without a valid manifest)
+      --from FILE         import a disc image (.cue, .iso, or a .zip of one), a floppy image (.img, .ima, .vfd, .imd, or a .zip of them) or a game's archive (.zip, or a .dosz without a valid manifest)
       --offset SAMPLES    --from: drive read offset the image's audio wasn't corrected for
 ` + flagNoLog + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 1); !ok {
@@ -1038,6 +1048,14 @@ Options:
 			switch kind {
 			case dump.ArchiveDoszer:
 				return fmt.Errorf("%s: %w (doszer repack)", *from, dump.ErrDoszerArchive)
+			case dump.ArchiveFloppy:
+				status.Step("Copying the floppy images")
+				res, err := dump.ImportFloppies(*from, fs.Arg(0))
+				endSteps(err)
+				for _, r := range res {
+					reportFloppy(*from, r, stringOr(*floppyDat, cfg.Build.FloppyDAT))
+				}
+				return err
 			case dump.ArchiveFiles:
 				status.Step("Extracting the game's files")
 				n, err := dump.ImportArchive(*from, fs.Arg(0))
@@ -1057,28 +1075,7 @@ Options:
 			if err != nil {
 				return err
 			}
-			rec := &runlog.Dump{From: *from, Cue: res.Image}
-			for _, s := range res.Bad {
-				rec.Errors = append(rec.Errors, fmt.Sprintf("sector %d not imaged", s))
-			}
-			runlog.Update(func(r *runlog.Report) { r.Dump = rec })
-			if res.Reused {
-				fmt.Fprintf(stdout, "Already imported: %s\n", res.Image)
-			} else {
-				fmt.Fprintf(stdout, "Imported %s\n", res.Image)
-			}
-			if sum, err := fileSHA1(res.Image); err == nil {
-				identifyFloppy(rec, sum, stringOr(*floppyDat, cfg.Build.FloppyDAT))
-			}
-			if n := len(res.Bad); n > 0 {
-				fmt.Fprintf(stderr, "[WARN] %s not imaged, left as zeros: %s\n", plural(n, "sector"), sectorList(res.Bad))
-			}
-			if n := len(res.Errors); n > 0 {
-				fmt.Fprintf(stderr, "[WARN] %s imaged with a read error: %s\n", plural(n, "sector"), sectorList(res.Errors))
-			}
-			if n := len(res.Deleted); n > 0 {
-				fmt.Fprintf(stderr, "[WARN] %s marked deleted (copy protection?): %s\n", plural(n, "sector"), sectorList(res.Deleted))
-			}
+			reportFloppy(*from, res, stringOr(*floppyDat, cfg.Build.FloppyDAT))
 			return nil
 		}
 		res, err := dump.Import(*from, fs.Arg(0), *offset)
@@ -1183,6 +1180,34 @@ func verifyImage(cuePath string, offset int, dat string, readErrors bool) error 
 		defer img.Close()
 		return img.Hash()
 	}, dat, readErrors)
+}
+
+// reportFloppy prints and records an imported floppy image: reused or
+// imported, its datfile match, sectors not imaged, read errors and
+// deleted marks.
+func reportFloppy(from string, res *dump.DiskResult, dat string) {
+	rec := &runlog.Dump{From: from, Cue: res.Image}
+	for _, s := range res.Bad {
+		rec.Errors = append(rec.Errors, fmt.Sprintf("sector %d not imaged", s))
+	}
+	runlog.Update(func(r *runlog.Report) { r.Dump = rec })
+	if res.Reused {
+		fmt.Fprintf(stdout, "Already imported: %s\n", res.Image)
+	} else {
+		fmt.Fprintf(stdout, "Imported %s\n", res.Image)
+	}
+	if sum, err := fileSHA1(res.Image); err == nil {
+		identifyFloppy(rec, sum, dat)
+	}
+	if n := len(res.Bad); n > 0 {
+		fmt.Fprintf(stderr, "[WARN] %s not imaged, left as zeros: %s\n", plural(n, "sector"), sectorList(res.Bad))
+	}
+	if n := len(res.Errors); n > 0 {
+		fmt.Fprintf(stderr, "[WARN] %s imaged with a read error: %s\n", plural(n, "sector"), sectorList(res.Errors))
+	}
+	if n := len(res.Deleted); n > 0 {
+		fmt.Fprintf(stderr, "[WARN] %s marked deleted (copy protection?): %s\n", plural(n, "sector"), sectorList(res.Deleted))
+	}
 }
 
 // verifyArchive checks the disc images in an archive against Redump: data
@@ -3008,7 +3033,11 @@ func exportZip(paths []string, sys, dir string, flat, dryRun bool, saveDirOf fun
 	if dir == "" {
 		dir = "."
 	}
-	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+	if fi, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%s: no such folder", dir)
+	} else if err != nil {
+		return err
+	} else if !fi.IsDir() {
 		return fmt.Errorf("%s: not a folder", dir)
 	}
 	steps, err := export.PlanZip(paths, sys, flat)

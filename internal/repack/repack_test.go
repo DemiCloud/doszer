@@ -910,3 +910,18 @@ func TestRepackStrictAfterLayout(t *testing.T) {
 		t.Error("a new rule matching nothing passed --strict")
 	}
 }
+
+// --add takes a regular file: a device such as CON (here the null
+// device, or a folder) once blocked reading the console.
+func TestRepackAddRefusesNonFile(t *testing.T) {
+	in := buildArchive(t, plainManifest, map[string]string{"GAME.EXE": "x"})
+	dir := t.TempDir()
+	if _, err := repack.Run(repack.Options{InputPath: in, DryRun: true, Add: map[string]string{"X.TXT": dir}}); err == nil || !strings.Contains(err.Error(), "is not a file") {
+		t.Errorf("a folder: err = %v", err)
+	}
+	if _, err := os.Stat(os.DevNull); err == nil {
+		if _, err := repack.Run(repack.Options{InputPath: in, DryRun: true, Add: map[string]string{"X.TXT": os.DevNull}}); err == nil || !strings.Contains(err.Error(), "is not a file") {
+			t.Errorf("%s: err = %v", os.DevNull, err)
+		}
+	}
+}

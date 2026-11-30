@@ -145,3 +145,39 @@ func TestImportArchiveRefusesUpFront(t *testing.T) {
 		}
 	}
 }
+
+// A ZIP of floppy images and nothing else is floppies, each imported as
+// ImportDisk would (size and FAT checked), not a game's files.
+func TestImportFloppies(t *testing.T) {
+	when := time.Date(1993, 4, 1, 12, 0, 0, 0, time.UTC)
+	d1, d2 := floppy(t, map[string]string{"SETUP.EXE": "MZ"}, when), floppy(t, map[string]string{"DATA.DAT": "x"}, when)
+	dir := t.TempDir()
+	p := filepath.Join(dir, "Example Game (1.44M).zip")
+	writeZip(t, p, map[string]string{"Disk 1.ima": string(d1), "sub/Disk 2.ima": string(d2)})
+	if k, err := ArchiveKind(p); err != nil || k != ArchiveFloppy {
+		t.Fatalf("kind %q, %v", k, err)
+	}
+	out := filepath.Join(dir, "src")
+	res, err := ImportFloppies(p, out)
+	if err != nil || len(res) != 2 {
+		t.Fatalf("%v, %v", res, err)
+	}
+	for i, name := range []string{"Disk 1.ima", "Disk 2.ima"} {
+		if filepath.Base(res[i].Image) != name {
+			t.Errorf("image %d: %s, want %s", i, res[i].Image, name)
+		}
+	}
+
+	// Not a floppy: refused, named by its entry.
+	bad := filepath.Join(dir, "bad.zip")
+	writeZip(t, bad, map[string]string{"Disk 1.img": "short"})
+	if _, err := ImportFloppies(bad, filepath.Join(dir, "src2")); err == nil || !strings.Contains(err.Error(), "Disk 1.img") || strings.Contains(err.Error(), "doszer-floppies-") {
+		t.Errorf("bad floppy: err = %v", err)
+	}
+	// Mixed with other files: a game's files.
+	mixed := filepath.Join(dir, "mixed.zip")
+	writeZip(t, mixed, map[string]string{"Disk 1.img": string(d1), "README.TXT": "x"})
+	if k, _ := ArchiveKind(mixed); k != ArchiveFiles {
+		t.Errorf("mixed: kind %q", k)
+	}
+}

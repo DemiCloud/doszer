@@ -8,6 +8,7 @@ import (
 	"os"
 	pathpkg "path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ const (
 	ArchiveDisc   = "disc"   // one CUE sheet: a disc image, Import's
 	ArchiveDoszer = "doszer" // a valid manifest at its root: repack it instead
 	ArchiveFiles  = "files"  // a game's files, with no valid manifest: ImportArchive's
+	ArchiveFloppy = "floppy" // nothing but floppy images: ImportFloppies'
 )
 
 // IsArchive reports whether p is named as an archive Import or
@@ -49,16 +51,23 @@ type Status struct {
 
 // Inspect says what an archive holds: a doszer archive (a DOSZ.TOML at
 // its root that is a valid manifest of this format), a disc image
-// (exactly one CUE sheet), or a game's files.
+// (exactly one CUE sheet), floppy images and nothing else, or a game's
+// files.
 func Inspect(p string) (Status, error) {
 	zr, err := zip.OpenReader(p)
 	if err != nil {
 		return Status{}, err
 	}
 	defer zr.Close()
-	cues := 0
+	cues, floppies, files := 0, 0, 0
 	problem := "no manifest"
 	for _, f := range zr.File {
+		if !strings.HasSuffix(f.Name, "/") {
+			files++
+			if IsDiskImage(f.Name) {
+				floppies++
+			}
+		}
 		switch {
 		case f.Name == manifest.FileName:
 			problem = manifestProblem(f)
@@ -69,8 +78,11 @@ func Inspect(p string) (Status, error) {
 			cues++
 		}
 	}
-	if cues == 1 {
+	switch {
+	case cues == 1:
 		return Status{Kind: ArchiveDisc, Problem: problem}, nil
+	case floppies > 0 && floppies == files:
+		return Status{Kind: ArchiveFloppy, Problem: problem}, nil
 	}
 	return Status{Kind: ArchiveFiles, Problem: problem}, nil
 }
@@ -238,6 +250,72 @@ func mkdirAll(dir string, made []string) ([]string, error) {
 		made = append(made, missing[i])
 	}
 	return made, nil
+}
+
+// ImportFloppies imports each floppy image in an archive of nothing else
+// into dir, as ImportDisk imports one (its size and FAT checked, an .imd
+// converted), in name order, under its own name.
+func ImportFloppies(archive, dir string) ([]*DiskResult, error) {
+	zr, err := zip.OpenReader(archive)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	var files []*zip.File
+	seen := map[string]string{}
+	for _, f := range zr.File {
+		if strings.HasSuffix(f.Name, "/") {
+			continue
+		}
+		base := pathpkg.Base(strings.ReplaceAll(f.Name, `\`, "/"))
+		if base == "." || base == ".." || strings.ContainsFunc(base, func(r rune) bool { return r < 0x20 || strings.ContainsRune(`<>:"|?*`, r) }) || manifest.IsDeviceName(base) {
+			return nil, fmt.Errorf("%s: entry %q: not a valid file name", archive, f.Name)
+		}
+		if other, dup := seen[strings.ToUpper(base)]; dup {
+			return nil, fmt.Errorf("%s: entries %q and %q have one name", archive, other, f.Name)
+		}
+		seen[strings.ToUpper(base)] = f.Name
+		files = append(files, f)
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
+	tmp, err := os.MkdirTemp("", "doszer-floppies-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmp)
+	var out []*DiskResult
+	for _, f := range files {
+		// A floppy image is at most a few MB (ImportDisk refuses others).
+		if f.UncompressedSize64 > maxIMDSize*8 {
+			return out, fmt.Errorf("%s: %s: %d bytes is no floppy image", archive, f.Name, f.UncompressedSize64)
+		}
+		p := filepath.Join(tmp, pathpkg.Base(strings.ReplaceAll(f.Name, `\`, "/")))
+		rc, err := f.Open()
+		if err != nil {
+			return out, fmt.Errorf("%s: %w", f.Name, err)
+		}
+		w, err := os.Create(p)
+		if err == nil {
+			_, err = io.Copy(w, io.LimitReader(rc, maxIMDSize*8+1))
+			if cerr := w.Close(); err == nil {
+				err = cerr
+			}
+		}
+		rc.Close()
+		if err != nil {
+			return out, fmt.Errorf("%s: %w", f.Name, err)
+		}
+		m := zipw.DOSModified(&f.FileHeader)
+		local := time.Date(m.Year(), m.Month(), m.Day(), m.Hour(), m.Minute(), m.Second(), 0, time.Local)
+		os.Chtimes(p, local, local)
+		res, err := ImportDisk(p, dir)
+		if err != nil {
+			// Named by the archive's entry, not the temporary copy.
+			return out, fmt.Errorf("%s: %s", archive, strings.ReplaceAll(err.Error(), tmp+string(filepath.Separator), ""))
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }
 
 // ErrDoszerArchive is ImportArchive's caller's answer for an archive

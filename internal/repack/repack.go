@@ -138,6 +138,12 @@ func Run(opts Options) (*build.Result, error) {
 		if err := manifest.CheckPath(p); err != nil {
 			return nil, fmt.Errorf("--add %s: %w", p, err)
 		}
+		// A regular file: a device (CON) or a pipe would block reading.
+		if fi, err := os.Stat(src); err != nil {
+			return nil, fmt.Errorf("--add %s: %w", p, err)
+		} else if !fi.Mode().IsRegular() {
+			return nil, fmt.Errorf("--add %s: %s is not a file", p, src)
+		}
 		data, err := os.ReadFile(src)
 		if err != nil {
 			return nil, fmt.Errorf("--add %s: %w", p, err)
