@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"slices"
 	"testing"
 	"time"
 )
@@ -314,5 +315,37 @@ func TestLookupFileWithoutExtension(t *testing.T) {
 	}
 	if e.Name != "README" {
 		t.Errorf("Name = %q, want README", e.Name)
+	}
+}
+
+// An identifier that couldn't be one path component is skipped: a
+// directory named ".." once made [[extract]] write over the source's own
+// files.
+func TestReadDirSkipsUnsafeNames(t *testing.T) {
+	b := newISOBuilder()
+	data := []byte("x")
+	lba := b.addSector(data)
+	var recs [][]byte
+	recs = append(recs, dirRecord("\x00", true, 0, 0), dirRecord("\x01", true, 0, 0))
+	for _, id := range []string{"..", ".", "/", "A/B.EXE;1", "../../../EVIL.EXE;1", `..\..\EVIL2.EXE;1`, "BAD\x1bNAME;1", "OK.TXT;1"} {
+		recs = append(recs, dirRecord(id, false, lba, 1))
+	}
+	recs = append(recs, dirRecord("..", true, lba, sectorSize), dirRecord("GAME", true, lba, sectorSize))
+	rootContent := bytes.Join(recs, nil)
+	rootLBA := b.addSector(rootContent)
+	img, err := Open(bytes.NewReader(b.build(dirRecord("\x00", true, rootLBA, uint32(len(rootContent))))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := img.ReadDir(img.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name)
+	}
+	if want := []string{"OK.TXT", "GAME"}; !slices.Equal(names, want) {
+		t.Errorf("names = %q, want %q", names, want)
 	}
 }

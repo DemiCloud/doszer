@@ -61,7 +61,9 @@ func Open(r io.ReaderAt) (*Image, error) {
 // Root returns the filesystem's root directory entry.
 func (img *Image) Root() Entry { return img.root }
 
-// ReadDir lists a directory's entries, excluding "." and "..".
+// ReadDir lists a directory's entries, excluding "." and "..", and
+// skipping, like a malformed record, one whose name couldn't be a path
+// component (validName).
 func (img *Image) ReadDir(dir Entry) ([]Entry, error) {
 	if !dir.IsDir {
 		return nil, fmt.Errorf("%s: not a directory", dir.Name)
@@ -90,7 +92,7 @@ func (img *Image) ReadDir(dir Entry) ([]Entry, error) {
 			pos += length
 			continue // skip a malformed record rather than fail the whole read
 		}
-		if e.Name != "\x00" && e.Name != "\x01" { // not "." or ".."
+		if e.Name != "\x00" && e.Name != "\x01" && validName(e.Name) { // not "." or ".."
 			entries = append(entries, e)
 		}
 		pos += length
@@ -170,6 +172,22 @@ func parseDirRecord(b []byte) (Entry, error) {
 		Size:     size,
 		Modified: parseRecordingTime(b[18:25]),
 	}, nil
+}
+
+// validName reports whether a file or directory name can be one path
+// component: not empty, ".", or "..", with no "/", "\" or control
+// character. ECMA-119's d-characters never are; a crafted image's
+// identifier could otherwise climb out of an extraction's destination.
+func validName(name string) bool {
+	if name == "" || name == "." || name == ".." {
+		return false
+	}
+	for _, r := range name {
+		if r == '/' || r == '\\' || r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 // fileName is the name an identifier gives its file (spec §5.7): a file
