@@ -125,6 +125,12 @@ func TestImportArchiveRefusesUpFront(t *testing.T) {
 		{"colon", map[string]string{"a:b.txt": "x"}, "not a valid file name"},
 		{"control character", map[string]string{"A\x1bB.TXT": "x"}, "not a valid file name"},
 		{"drive letter", map[string]string{"C:/X.TXT": "x"}, "outside the archive's folder"},
+		{"CON", map[string]string{"CON": "x"}, "device name"},
+		{"NUL with an extension", map[string]string{"GAME/NUL.TXT": "x"}, "device name"},
+		{"COM1 folder", map[string]string{"COM1/X.TXT": "x"}, "device name"},
+		{"CONIN$", map[string]string{"CONIN$": "x"}, "device name"},
+		{"trailing dot", map[string]string{"trail.": "x"}, "ending in a dot or space"},
+		{"trailing space", map[string]string{"GAME /X.TXT": "x"}, "ending in a dot or space"},
 	}
 	for _, tt := range tests {
 		dir := t.TempDir()

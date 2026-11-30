@@ -698,7 +698,7 @@ An implementation MUST reject a manifest that violates any of the following:
 | Rule |
 |---|
 | `format` is `1`. |
-| `name`, if set, is a file name on every system: 1 to 200 characters, no control character, none of `/ \ : * ? " < > \|`, no leading `.` or space, no trailing `.` or space, and not a device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, alone or before a `.`, in any case). |
+| `name`, if set, is a file name on every system: 1 to 200 characters, no control character, none of `/ \ : * ? " < > \|`, no leading `.` or space, no trailing `.` or space, and not a device name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM1`-`COM9`, `LPT1`-`LPT9`, alone or before a `.`, in any case). |
 | At most one of `exec`, `shell`, `os` is set. |
 | `skip` is set only if one of `exec`, `shell`, `os` is set, and is not negative. |
 | `input` is set only if one of `exec`, `shell`, `os` is set and `skip` is not, and is a sequence of characters and commands §5.3 defines. |

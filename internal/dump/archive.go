@@ -137,6 +137,17 @@ func ImportArchive(archive, dir string) (n int, err error) {
 		if strings.ContainsFunc(clean, func(r rune) bool { return r < 0x20 || r == 0x7f || strings.ContainsRune(`<>:"|?*`, r) }) {
 			return 0, fmt.Errorf("%s: entry %q: not a valid file name", archive, f.Name)
 		}
+		// A device name is a device to Windows before 11 and to DOS once
+		// built into an archive; a trailing dot or space is dropped by
+		// Windows, so the file would no longer match its entry.
+		for _, c := range strings.Split(clean, "/") {
+			switch {
+			case manifest.IsDeviceName(c):
+				return 0, fmt.Errorf("%s: entry %q: %s is a device name", archive, f.Name, c)
+			case strings.HasSuffix(c, ".") || strings.HasSuffix(c, " "):
+				return 0, fmt.Errorf("%s: entry %q: a name ending in a dot or space", archive, f.Name)
+			}
+		}
 		key := strings.ToUpper(clean)
 		if other, dup := files[key]; dup {
 			if other == f.Name {

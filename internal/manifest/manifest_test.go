@@ -357,6 +357,7 @@ func TestCheckName(t *testing.T) {
 		{"nul.txt", "must not be a device name"},
 		{"Com1", "must not be a device name"},
 		{"LPT9.dosz", "must not be a device name"},
+		{"conin$", "must not be a device name"},
 		{strings.Repeat("x", MaxNameLength), ""},
 		{strings.Repeat("x", MaxNameLength+1), "must be at most 200 characters"},
 		{"bad\xffutf8", "must be UTF-8"},

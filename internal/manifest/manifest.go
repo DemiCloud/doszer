@@ -575,13 +575,13 @@ func hasControl(s string) bool {
 }
 
 // IsDeviceName reports whether a file name is one Windows and DOS take
-// for a device: CON, PRN, AUX, NUL, COM1-COM9 or LPT1-LPT9, alone or
-// before a ".", in any case.
+// for a device: CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM1-COM9 or
+// LPT1-LPT9, alone or before a ".", in any case.
 func IsDeviceName(name string) bool {
 	base, _, _ := strings.Cut(name, ".")
 	base = strings.ToUpper(strings.TrimRight(base, " "))
 	switch base {
-	case "CON", "PRN", "AUX", "NUL":
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
 		return true
 	}
 	return len(base) == 4 && (strings.HasPrefix(base, "COM") || strings.HasPrefix(base, "LPT")) && base[3] >= '1' && base[3] <= '9'
