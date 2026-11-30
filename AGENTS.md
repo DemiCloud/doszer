@@ -239,6 +239,16 @@ README.md            overview, quick start, building, credits; links to the wiki
   flags, `<source>/DOSZ.TOML`, `config.toml` (beside the executable
   when portable, else `$XDG_CONFIG_HOME/doszer/`), defaults. Never the
   working directory's: a `config.toml` there is another program's.
+- Input is hostile: archives, disc and disk images, CUE sheets, icons and
+  config files may be crafted. Never allocate from a size a header
+  claims before checking it against the file (read the last byte first,
+  as `fat`, `vhd` and `iso9660` do) and a cap; walk directory structures
+  with a visited set (`iso9660.Walk`); never join a name from a file
+  onto a host path without checking it is one plain component; check a
+  copied-through entry's CRC (`zipw.AddRaw`); validate before writing,
+  and remove partial output on failure. Text printed goes through
+  `runlog`, which escapes control characters. A QA pass (2026-11-29)
+  found each of these; its repro inputs build programmatically in tests.
 - Tests are table-driven. Build test fixtures (disc images, ZIPs, disk images)
   programmatically in tests; do not commit binary game data.
 - Commit every big change - a fix, feature or refactor, with its spec,
