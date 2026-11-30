@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/interrupt"
@@ -34,13 +35,48 @@ type stream struct {
 }
 
 func (s *stream) Write(p []byte) (int, error) {
-	n, err := s.file().Write(p)
+	q := Escape(p)
+	n, err := s.file().Write(q)
 	mu.Lock()
 	if rec != nil && !rec.done {
-		rec.lines(s, p[:n])
+		rec.lines(s, q[:n])
 	}
 	mu.Unlock()
-	return n, err
+	if err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// Escape writes control characters in p visibly (\x1b, \u009b), so text
+// from an archive - a ZIP comment, a file or parent name, a CUE sheet's
+// FILE - can't drive the terminal (set its title, clear the screen): C0
+// but tab, line feed and carriage return, DEL, and C1. p is returned as
+// it is when it has none.
+func Escape(p []byte) []byte {
+	if !bytes.ContainsFunc(p, isControl) {
+		return p
+	}
+	var b bytes.Buffer
+	for len(p) > 0 {
+		r, size := utf8.DecodeRune(p)
+		switch {
+		case r == utf8.RuneError && size == 1:
+			b.WriteByte(p[0]) // not UTF-8: as it is
+		case isControl(r) && r < 0x80:
+			fmt.Fprintf(&b, "\\x%02x", r)
+		case isControl(r):
+			fmt.Fprintf(&b, "\\u%04x", r)
+		default:
+			b.Write(p[:size])
+		}
+		p = p[size:]
+	}
+	return b.Bytes()
+}
+
+func isControl(r rune) bool {
+	return r < 0x20 && r != '\t' && r != '\n' && r != '\r' || r == 0x7f || r >= 0x80 && r < 0xa0
 }
 
 var (
