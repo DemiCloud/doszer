@@ -137,6 +137,9 @@ func New(r io.ReaderAt, base int64) (*FS, error) {
 		return nil, errors.New("FAT boot sector: no data region")
 	}
 	clusterCount := (totalSectors - firstData) / sectorsPerCluster
+	if clusterCount > maxFAT32Clusters {
+		return nil, fmt.Errorf("FAT boot sector: %d clusters, more than FAT32 addresses", clusterCount)
+	}
 
 	f := &FS{
 		r:    r,
@@ -184,16 +187,39 @@ func New(r io.ReaderAt, base int64) (*FS, error) {
 // Kind returns the FAT variant.
 func (f *FS) Kind() Kind { return f.kind }
 
+// maxFAT32Clusters is the most clusters FAT32's 28-bit entries address.
+const maxFAT32Clusters = 0x0FFFFFF5
+
 // readFAT decodes the first FAT, covering clusters 0 to clusterCount+1.
+// Only the part of the FAT those clusters use is read, after checking the
+// volume's own numbers against each other and that the image holds it:
+// a boot sector's sizes are not trusted for allocation.
 func (f *FS) readFAT(off, size int64) error {
-	raw := make([]byte, size)
+	n := int64(f.clusterCount) + 2
+	var need int64
+	switch f.kind {
+	case FAT12:
+		need = (n*3 + 1) / 2
+	case FAT16:
+		need = n * 2
+	case FAT32:
+		need = n * 4
+	}
+	if need > size {
+		return errors.New("FAT too small for its cluster count")
+	}
+	// The FAT's last byte must be in the image before anything is
+	// allocated for it.
+	if _, err := f.r.ReadAt(make([]byte, 1), f.base+off+need-1); err != nil {
+		return fmt.Errorf("read FAT: %d bytes past the image's end: %w", need, err)
+	}
+	raw := make([]byte, need)
 	if _, err := f.r.ReadAt(raw, f.base+off); err != nil {
 		return fmt.Errorf("read FAT: %w", err)
 	}
-	n := int(f.clusterCount) + 2
 	f.fat = make([]uint32, n)
 	le := binary.LittleEndian
-	for c := 0; c < n; c++ {
+	for c := 0; c < int(n); c++ {
 		switch f.kind {
 		case FAT12:
 			i := c * 3 / 2

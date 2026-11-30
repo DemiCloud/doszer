@@ -68,11 +68,13 @@ func ImportDisk(image, dir string) (*DiskResult, error) {
 		res.Bad, res.Errors, res.Deleted = disk.Bad, disk.Errors, disk.Deleted
 		src, size = bytes.NewReader(disk.Data), int64(len(disk.Data))
 	}
-	if _, err := fat.Open(src); err != nil {
-		return nil, fmt.Errorf("%s: %w", image, err)
-	}
+	// The size first: a FAT boot sector is only read once it can be a
+	// floppy's.
 	if size < 2949120 && !floppySize(size) {
 		return nil, fmt.Errorf("%s: %d bytes is no floppy size DOSBox Pure mounts", image, size)
+	}
+	if _, err := fat.Open(src); err != nil {
+		return nil, fmt.Errorf("%s: %w", image, err)
 	}
 	name := filepath.Base(image)
 	if ext == ".vfd" || ext == ".imd" {

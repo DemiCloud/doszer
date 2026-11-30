@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -479,6 +480,44 @@ func TestRejectDirectoryLoop(t *testing.T) {
 					t.Fatal("WalkDir didn't finish: the loop wasn't caught")
 				}
 			})
+		}
+	}
+}
+
+// A boot sector's sizes are checked against the image before anything is
+// allocated for them: a 512-byte image once claimed a 1 TiB FAT.
+func TestRejectHostileBootSector(t *testing.T) {
+	sector := func(bps uint16, spc byte, fatSize16 uint16, total32, fatSize32 uint32) []byte {
+		bs := make([]byte, 512)
+		le := binary.LittleEndian
+		le.PutUint16(bs[11:], bps)
+		bs[13] = spc
+		le.PutUint16(bs[14:], 1) // reserved
+		bs[16] = 2               // FATs
+		le.PutUint16(bs[22:], fatSize16)
+		le.PutUint32(bs[32:], total32)
+		le.PutUint32(bs[36:], fatSize32)
+		bs[510], bs[511] = 0x55, 0xAA
+		return bs
+	}
+	tests := []struct {
+		name string
+		img  []byte
+	}{
+		{"FAT32, 1 TiB FAT", sector(4096, 1, 0, 0xFFFFFFFF, 0x0FFFFFFF)},
+		{"FAT32, huge cluster count", sector(512, 1, 0, 0xFFFFFFFF, 0x00800000)},
+		{"FAT16, FAT past the end", sector(512, 4, 256, 0x00100000, 0)},
+		{"FAT32, too many clusters", sector(4096, 1, 0, 0xFFFFFFFF, 0x00100000)},
+	}
+	for _, tt := range tests {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		if _, err := New(bytes.NewReader(tt.img), 0); err == nil {
+			t.Errorf("%s: accepted", tt.name)
+		}
+		runtime.ReadMemStats(&after)
+		if d := after.TotalAlloc - before.TotalAlloc; d > 1<<20 {
+			t.Errorf("%s: allocated %d bytes", tt.name, d)
 		}
 	}
 }
