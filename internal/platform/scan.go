@@ -417,34 +417,21 @@ func scanDisc(rel, p string, base int64, sectorSize, dataOff int) []Program {
 	}
 	defer f.Close()
 	var out []Program
-	var walk func(dir iso9660.Entry, prefix string, depth int)
-	walk = func(dir iso9660.Entry, prefix string, depth int) {
-		if depth > 16 {
-			return
+	// A damaged or crafted image's walk stops where it fails: the
+	// programs found before are kept.
+	img.Walk(img.Root(), func(name string, e iso9660.Entry, _ []iso9660.Entry) error {
+		if e.IsDir || !IsProgramName(e.Name) {
+			return nil
 		}
-		entries, err := img.ReadDir(dir)
+		rd, err := img.OpenFile(e)
 		if err != nil {
-			return
+			return nil
 		}
-		for _, e := range entries {
-			name := prefix + e.Name
-			if e.IsDir {
-				walk(e, name+"/", depth+1)
-				continue
-			}
-			if !IsProgramName(e.Name) {
-				continue
-			}
-			rd, err := img.OpenFile(e)
-			if err != nil {
-				continue
-			}
-			if t := Classify(e.Name, rd); t.Platform != NotProgram {
-				out = append(out, Program{rel + ":" + name, t})
-			}
+		if t := Classify(e.Name, rd); t.Platform != NotProgram {
+			out = append(out, Program{rel + ":" + name, t})
 		}
-	}
-	walk(img.Root(), "", 0)
+		return nil
+	})
 	return out
 }
 

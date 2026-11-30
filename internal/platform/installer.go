@@ -130,31 +130,23 @@ func discInstallers(rel, p string, base int64, sectorSize, dataOff int,
 		return
 	}
 	defer f.Close()
-	var walk func(dir iso9660.Entry, prefix string, depth int)
-	walk = func(dir iso9660.Entry, prefix string, depth int) {
-		entries, err := img.ReadDir(dir)
-		if err != nil || depth > 16 {
-			return
+	img.Walk(img.Root(), func(p string, e iso9660.Entry, siblings []iso9660.Entry) error {
+		if e.IsDir {
+			return nil
 		}
-		names := make([]string, len(entries))
-		for i, e := range entries {
-			names[i] = e.Name
+		names := make([]string, len(siblings))
+		for i, s := range siblings {
+			names[i] = s.Name
 		}
-		for _, e := range entries {
-			if e.IsDir {
-				walk(e, prefix+e.Name+"/", depth+1)
-				continue
+		add(rel, p, names, func() (io.ReadCloser, error) {
+			r, err := img.OpenFile(e)
+			if err != nil {
+				return nil, err
 			}
-			add(rel, prefix+e.Name, names, func() (io.ReadCloser, error) {
-				r, err := img.OpenFile(e)
-				if err != nil {
-					return nil, err
-				}
-				return io.NopCloser(r), nil
-			})
-		}
-	}
-	walk(img.Root(), "", 0)
+			return io.NopCloser(r), nil
+		})
+		return nil
+	})
 }
 
 // batchRunnable reports whether the first program a batch file runs is

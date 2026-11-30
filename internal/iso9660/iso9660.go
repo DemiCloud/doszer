@@ -17,6 +17,10 @@ import (
 // always reads this package from.
 const sectorSize = 2048
 
+// maxDirSize is the largest directory ReadDir reads: 16 MiB, room for
+// hundreds of thousands of records, where a real one is a few sectors.
+const maxDirSize = 16 << 20
+
 // Entry is one file or directory in the filesystem.
 type Entry struct {
 	Name     string // a file's without its ";N" version or an empty extension's "."
@@ -69,6 +73,17 @@ func (img *Image) ReadDir(dir Entry) ([]Entry, error) {
 		return nil, fmt.Errorf("%s: not a directory", dir.Name)
 	}
 
+	// A directory's size is not trusted for allocation: capped, and its
+	// extent's last byte read first, so one past the image's end fails
+	// before anything is allocated for it.
+	if dir.Size > maxDirSize {
+		return nil, fmt.Errorf("%s: directory of %d bytes, more than %d", dir.Name, dir.Size, maxDirSize)
+	}
+	if dir.Size > 0 {
+		if _, err := img.r.ReadAt(make([]byte, 1), int64(dir.LBA)*sectorSize+int64(dir.Size)-1); err != nil {
+			return nil, fmt.Errorf("directory extent at LBA %d: %w", dir.LBA, err)
+		}
+	}
 	data := make([]byte, dir.Size)
 	if _, err := img.r.ReadAt(data, int64(dir.LBA)*sectorSize); err != nil {
 		return nil, fmt.Errorf("directory extent at LBA %d: %w", dir.LBA, err)
@@ -99,6 +114,64 @@ func (img *Image) ReadDir(dir Entry) ([]Entry, error) {
 	}
 
 	return entries, nil
+}
+
+// Walk limits: a real disc has a few thousand entries, directories eight
+// deep (ECMA-119 §6.8.2.1).
+const (
+	maxWalkEntries = 1 << 20
+	maxWalkDepth   = 64
+)
+
+// Walk calls fn for every entry under dir, depth-first in directory
+// order, with its "/"-separated path relative to dir and the listing of
+// the directory it is in; a directory before its contents. Each directory
+// extent is listed once in a walk, so a crafted image can't make it loop
+// or fan out forever: a record pointing at one already listed (an
+// ancestor, or a directory shared by two records) is skipped, the walk
+// goes on, and the first such loop is returned at the end. More than a
+// million entries, or directories 64 deep, stop it. An error from fn
+// stops the walk and is returned.
+func (img *Image) Walk(dir Entry, fn func(p string, e Entry, siblings []Entry) error) error {
+	visited := map[uint32]bool{}
+	entries := 0
+	var loop error
+	var walk func(dir Entry, prefix string, depth int) error
+	walk = func(dir Entry, prefix string, depth int) error {
+		if depth > maxWalkDepth {
+			return fmt.Errorf("%s: directories more than %d deep", strings.TrimSuffix(prefix, "/"), maxWalkDepth)
+		}
+		if visited[dir.LBA] {
+			if loop == nil {
+				loop = fmt.Errorf("%s: directory loop at sector %d", strings.TrimSuffix(prefix, "/"), dir.LBA)
+			}
+			return nil
+		}
+		visited[dir.LBA] = true
+		list, err := img.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, e := range list {
+			if entries++; entries > maxWalkEntries {
+				return fmt.Errorf("more than %d entries", maxWalkEntries)
+			}
+			p := prefix + e.Name
+			if err := fn(p, e, list); err != nil {
+				return err
+			}
+			if e.IsDir {
+				if err := walk(e, p+"/", depth+1); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := walk(dir, "", 0); err != nil {
+		return err
+	}
+	return loop
 }
 
 // Lookup resolves a "/"-separated, case-insensitive path from the root.

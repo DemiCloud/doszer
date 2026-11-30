@@ -3,8 +3,11 @@ package iso9660
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"io"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -347,5 +350,77 @@ func TestReadDirSkipsUnsafeNames(t *testing.T) {
 	}
 	if want := []string{"OK.TXT", "GAME"}; !slices.Equal(names, want) {
 		t.Errorf("names = %q, want %q", names, want)
+	}
+}
+
+// A directory size past the image's end, or beyond any real directory,
+// is refused before it is allocated: one of 0xFFFFFFFF bytes once cost
+// 8 GB.
+func TestReadDirRefusesHugeSize(t *testing.T) {
+	for _, size := range []uint32{0xFFFFFFFF, 0xFFFFFFF0, maxDirSize + 1, 20 * sectorSize} {
+		b := newISOBuilder()
+		rootLBA := b.addSector(bytes.Join([][]byte{dirRecord("\x00", true, 0, 0), dirRecord("\x01", true, 0, 0)}, nil))
+		img, err := Open(bytes.NewReader(b.build(dirRecord("\x00", true, rootLBA, size))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		if _, err := img.ReadDir(img.Root()); err == nil {
+			t.Errorf("size %d: accepted", size)
+		}
+		runtime.ReadMemStats(&after)
+		if d := after.TotalAlloc - before.TotalAlloc; d > 1<<20 {
+			t.Errorf("size %d: allocated %d bytes", size, d)
+		}
+	}
+}
+
+// Walk lists each directory once: a fan-out of records all pointing back
+// at the root (12^16 paths), and a chain of directories each listed twice
+// by its parent (2^40 paths), end at once instead of hanging.
+func TestWalkStopsLoopsAndFanOut(t *testing.T) {
+	// Fan-out: root holds 12 records pointing back at itself.
+	b := newISOBuilder()
+	rootLBA := uint32(len(b.sectors))
+	var recs [][]byte
+	recs = append(recs, dirRecord("\x00", true, 0, 0), dirRecord("\x01", true, 0, 0))
+	for i := 0; i < 12; i++ {
+		recs = append(recs, dirRecord(fmt.Sprintf("D%02d", i), true, rootLBA, sectorSize))
+	}
+	b.addSector(bytes.Join(recs, nil))
+	fanout, err := Open(bytes.NewReader(b.build(dirRecord("\x00", true, rootLBA, sectorSize))))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// DAG: 40 levels, each with two records for the next level.
+	b = newISOBuilder()
+	const levels = 40
+	first := uint32(len(b.sectors))
+	for i := 0; i < levels; i++ {
+		recs := [][]byte{dirRecord("\x00", true, 0, 0), dirRecord("\x01", true, 0, 0)}
+		if i < levels-1 {
+			next := first + uint32(i) + 1
+			recs = append(recs, dirRecord("A", true, next, sectorSize), dirRecord("B", true, next, sectorSize))
+		} else {
+			recs = append(recs, dirRecord("END.TXT;1", false, first, 1))
+		}
+		b.addSector(bytes.Join(recs, nil))
+	}
+	dag, err := Open(bytes.NewReader(b.build(dirRecord("\x00", true, first, sectorSize))))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, img := range map[string]*Image{"fan-out": fanout, "DAG": dag} {
+		n := 0
+		err := img.Walk(img.Root(), func(string, Entry, []Entry) error { n++; return nil })
+		if err == nil || !strings.Contains(err.Error(), "directory loop") {
+			t.Errorf("%s: err = %v, want a directory loop", name, err)
+		}
+		if n > 100 {
+			t.Errorf("%s: %d entries visited", name, n)
+		}
 	}
 }

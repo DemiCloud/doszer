@@ -52,7 +52,7 @@ func applyExtracts(fs *fileSet, media map[string]resolvedMedia, extracts []manif
 		}
 
 		if entry.IsDir {
-			if err := extractDir(fs, t, entry, ex.To, map[uint32]bool{}); err != nil {
+			if err := extractDir(fs, t, entry, ex.To); err != nil {
 				return fmt.Errorf("extract: media %q: %w", ex.Media, err)
 			}
 			continue
@@ -160,35 +160,19 @@ func extractFile(fs *fileSet, t *dataTrack, e iso9660.Entry, dest string) error 
 }
 
 // extractDir copies dir's contents into fs, recursively, rooted at destDir.
-// visited holds the extents of the directories being extracted, so a
-// damaged image whose directory points back at an ancestor fails instead
-// of recursing forever.
-func extractDir(fs *fileSet, t *dataTrack, dir iso9660.Entry, destDir string, visited map[uint32]bool) error {
-	if visited[dir.LBA] {
-		return fmt.Errorf("%s: directory loop at sector %d", destDir, dir.LBA)
-	}
-	visited[dir.LBA] = true
-	defer delete(visited, dir.LBA)
-	entries, err := t.img.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-
-	for _, e := range entries {
-		dest := path.Join(destDir, e.Name)
+// iso9660.Walk lists each directory once, so a damaged image whose
+// directories loop, or share one, fails instead of recursing forever.
+func extractDir(fs *fileSet, t *dataTrack, dir iso9660.Entry, destDir string) error {
+	return t.img.Walk(dir, func(p string, e iso9660.Entry, _ []iso9660.Entry) error {
 		if e.IsDir {
-			if err := extractDir(fs, t, e, dest, visited); err != nil {
-				return err
-			}
-			continue
+			return nil
 		}
-
+		dest := path.Join(destDir, p)
 		if err := extractFile(fs, t, e, dest); err != nil {
 			return fmt.Errorf("%s: %w", dest, err)
 		}
-	}
-
-	return nil
+		return nil
+	})
 }
 
 // sourceModified falls back to Epoch when a source has no modification
