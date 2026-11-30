@@ -350,73 +350,122 @@ func TestSetupUser(t *testing.T) {
 	}
 }
 
-// RetroDECK: its DOS and Windows ROM folders and its BIOS folder, no
-// paths.saves (run keeps RetroDECK's per-folder saves), nothing made in
-// RetroDECK's folders; the user profile ignores RetroDECK.
+// RetroDECK: its ROM folder with a subfolder per system, its BIOS
+// folder, no paths.saves (run keeps RetroDECK's per-folder saves),
+// nothing made in RetroDECK's folders; the user profile ignores it.
 func TestSetupRetroDECK(t *testing.T) {
-	tests := []struct {
-		name    string
-		systems []string // folders under roms_path
-		want    []string // paths.roms, relative to roms_path
-	}{
-		{"system folders", []string{"dos", "windows9x", "snes"}, []string{"dos", "windows9x"}},
-		{"none", []string{"snes"}, []string{"."}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			isolate(t)
-			home := t.TempDir()
-			t.Setenv("HOME", home)
-			t.Setenv("XDG_DATA_HOME", t.TempDir())
-			if RetroDECK().Usable() {
-				t.Fatal("usable without retrodeck.json")
-			}
-			if _, err := SetupRetroDECK(); err == nil {
-				t.Fatal("set up without RetroDECK")
-			}
-			rd := t.TempDir()
-			roms, bios := filepath.Join(rd, "roms"), filepath.Join(rd, "bios")
-			os.MkdirAll(bios, 0o755)
-			for _, s := range tt.systems {
-				os.MkdirAll(filepath.Join(roms, s), 0o755)
-			}
-			writeFile(t, filepath.Join(home, RetroDECKConfig), `{"paths": {"roms_path": "`+roms+`", "bios_path": "`+bios+`", "saves_path": "`+filepath.Join(rd, "saves")+`"}}`)
-			if !RetroDECK().Usable() {
-				t.Fatal("not usable")
-			}
-			if _, err := SetupRetroDECK(); err != nil {
-				t.Fatal(err)
-			}
-			cfg, err := Load("")
-			if err != nil {
-				t.Fatal(err)
-			}
-			var want List
-			for _, w := range tt.want {
-				want = append(want, filepath.Clean(filepath.Join(roms, w)))
-			}
-			if !reflect.DeepEqual(cfg.Paths.ROMs, want) || cfg.Paths.System != bios || cfg.Paths.Saves != "" {
-				t.Errorf("paths = %+v, want roms %v, system %s, no saves", cfg.Paths, want, bios)
-			}
-			if _, err := os.Stat(filepath.Join(rd, "saves")); err == nil {
-				t.Error("made RetroDECK's saves folder")
-			}
-		})
-	}
-
-	// The user profile is doszer's own folders, RetroDECK or not.
 	isolate(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	if RetroDECK().Usable() {
+		t.Fatal("usable without retrodeck.json")
+	}
+	if _, err := SetupRetroDECK(RetroDECK()); err == nil {
+		t.Fatal("set up without RetroDECK")
+	}
 	rd := t.TempDir()
-	writeFile(t, filepath.Join(home, RetroDECKConfig), `{"paths": {"roms_path": "`+rd+`", "bios_path": "`+rd+`"}}`)
+	roms, bios := filepath.Join(rd, "roms"), filepath.Join(rd, "bios")
+	os.MkdirAll(roms, 0o755)
+	os.MkdirAll(bios, 0o755)
+	writeFile(t, filepath.Join(home, RetroDECKConfig), `{"paths": {"roms_path": "`+roms+`", "bios_path": "`+bios+`", "saves_path": "`+filepath.Join(rd, "saves")+`"}}`)
+	if !RetroDECK().Usable() {
+		t.Fatal("not usable")
+	}
+	if _, err := SetupRetroDECK(RetroDECK()); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cfg.Paths.ROMs, List{roms}) || cfg.Paths.System != bios || cfg.Paths.Saves != "" || !cfg.Layout.Systems {
+		t.Errorf("cfg = %+v", cfg)
+	}
+	want := []Dir{{Path: filepath.Join(roms, "dos")}, {Path: filepath.Join(roms, "windows3x")}, {Path: filepath.Join(roms, "windows9x")}}
+	if got := LibraryDirs(cfg.Layout, []Dir{{Path: roms}}); !reflect.DeepEqual(got, want) {
+		t.Errorf("LibraryDirs = %v, want %v", got, want)
+	}
+	if es, _ := os.ReadDir(rd); len(es) != 2 {
+		t.Errorf("RetroDECK's folder changed: %v", es)
+	}
+
+	// A folder the user chose: its roms and bios.
+	if _, err := RetroDECKFolder(home); err == nil {
+		t.Error("a folder without roms and bios taken")
+	}
+	if d, err := RetroDECKFolder(rd); err != nil || d.ROMs != roms || d.BIOS != bios {
+		t.Errorf("RetroDECKFolder = %+v, %v", d, err)
+	}
+
+	// The user profile is doszer's own folders, one folder, RetroDECK or not.
+	xdg, _ := XDGConfigPath()
+	os.Remove(xdg)
 	if _, err := SetupUser(); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _ := Load("")
-	if data, _ := DataDir(); cfg.Paths.System != filepath.Join(data, "system") {
-		t.Errorf("user profile system = %s, want doszer's", cfg.Paths.System)
+	cfg, _ = Load("")
+	if data, _ := DataDir(); cfg.Paths.System != filepath.Join(data, "system") || cfg.Layout.Systems {
+		t.Errorf("user profile = %+v, want doszer's folders, one folder", cfg)
+	}
+}
+
+func TestLayout(t *testing.T) {
+	def := Default().Layout
+	tests := []struct {
+		name    string
+		l       Layout
+		system  string
+		folder  string
+		folders []string
+	}{
+		{"one folder", def, "windows9x", "", nil},
+		{"per system", Layout{true, "dos", "windows3x", "windows9x"}, "windows3x", "windows3x", []string{"dos", "windows3x", "windows9x"}},
+		{"shared", Layout{true, "dos", "pc", "pc"}, "windows9x", "pc", []string{"dos", "pc"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if f := tt.l.Folder(tt.system); f != tt.folder {
+				t.Errorf("Folder(%s) = %q, want %q", tt.system, f, tt.folder)
+			}
+			if f := tt.l.Folders(); !reflect.DeepEqual(f, tt.folders) {
+				t.Errorf("Folders = %v, want %v", f, tt.folders)
+			}
+		})
+	}
+}
+
+// layout's values are checked: a bool, and folder names that stay in
+// the ROM folder.
+func TestLayoutValues(t *testing.T) {
+	tests := []struct {
+		name, file string
+		ok         bool
+	}{
+		{"set", "[layout]\nsystems = true\ndos = 'DOS Games'\n", true},
+		{"not a bool", "[layout]\nsystems = 'yes'\n", false},
+		{"a path", "[layout]\ndos = '../dos'\n", false},
+		{"dot dot", "[layout]\nwindows9x = '..'\n", false},
+		{"empty", "[layout]\nwindows3x = ''\n", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), FileName)
+			writeFile(t, p, tt.file)
+			if _, _, err := LoadFile(p); (err == nil) != tt.ok {
+				t.Errorf("err = %v, want ok %v", err, tt.ok)
+			}
+		})
+	}
+	p := filepath.Join(t.TempDir(), FileName)
+	if err := Set(p, "layout.systems", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Set(p, "layout.dos", "a/b"); err == nil {
+		t.Error("set a path as a folder name")
+	}
+	if cfg, _, err := LoadFile(p); err != nil || !cfg.Layout.Systems || cfg.Layout.DOS != "dos" {
+		t.Errorf("cfg = %+v, %v", cfg.Layout, err)
 	}
 }
 

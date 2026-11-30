@@ -38,6 +38,8 @@ import (
 type Options struct {
 	Open                       []string // files and folders to open as if dropped on the window
 	ROMDir, SystemDir, SaveDir string
+	Layout                     string   // --layout: flat or systems, "" for the configuration's
+	Folders                    []string // --folders: the systems' subfolders, nil for the configuration's
 	SDL                        []string // SDL2 libraries (builtin.Extract); nil for the system's
 	Version                    string   // for the status bar
 
@@ -109,6 +111,7 @@ type app struct {
 	// What the configuration says now (reload).
 	cfg     config.Config
 	romDirs []config.Dir
+	libDirs []config.Dir // where games are listed: romDirs, or their system subfolders (config.LibraryDirs)
 	sysDir  config.Dir
 
 	page      page
@@ -143,10 +146,11 @@ type app struct {
 	selText map[string][]string
 	selSeps map[string][]string // per region, what goes before each line when copied (selAdd)
 
-	setupDone       bool   // Options.Setup ran
-	exportDir       string // the RetroDECK root Export last used (window.json)
-	exportZipDir    string // the folder its last ZIP went in
-	exportFlat      bool   // its last ZIP had one roms folder
+	setupDone       bool              // Options.Setup ran
+	exportDirs      map[string]string // the root Export last used per layout (window.json)
+	exportZipDir    string            // the folder its last ZIP went in
+	exportLayout    string            // the layout it last wrote
+	exportToZip     bool              // it last wrote a ZIP
 	exp             *exportDialog
 	child           *childDialog
 	selectAfterScan string // an archive to select once the list is read again
@@ -374,11 +378,15 @@ func (a *app) reload() {
 	if err != nil {
 		a.say(err.Error(), true)
 	}
+	if l, err := config.LayoutOf(cfg.Layout, a.o.Layout, a.o.Folders); err == nil {
+		cfg.Layout = l
+	}
 	a.cfg = cfg
 	rom, sys := config.ROMDirsOf(cfg, a.o.ROMDir), config.SystemDirOf(cfg, a.o.SystemDir)
-	romChanged := strings.Join(config.DirPaths(rom), "\x00") != strings.Join(config.DirPaths(a.romDirs), "\x00") || a.games.list == nil
+	lib := config.LibraryDirs(cfg.Layout, rom)
+	romChanged := strings.Join(config.DirPaths(lib), "\x00") != strings.Join(config.DirPaths(a.libDirs), "\x00") || a.games.list == nil
 	sysChanged := sys.Path != a.sysDir.Path || a.systems.files == nil
-	a.romDirs, a.sysDir = rom, sys
+	a.romDirs, a.libDirs, a.sysDir = rom, lib, sys
 	a.loadStats()
 	if romChanged {
 		a.rescan()
@@ -910,15 +918,16 @@ func (a *app) heading(title string, x, y int32) int32 {
 // guiState is what the window remembers between runs, beside the play
 // time file.
 type guiState struct {
-	Width      int32  `json:"width,omitempty"`
-	Height     int32  `json:"height,omitempty"`
-	Grid       bool   `json:"grid,omitempty"`
-	Sort       string `json:"sort,omitempty"`
-	Export     string `json:"export,omitempty"`      // the RetroDECK root Export last used
-	ExportZip  string `json:"export_zip,omitempty"`  // the folder its last ZIP went in
-	ExportFlat bool   `json:"export_flat,omitempty"` // its last ZIP had one roms folder
-	Page       string `json:"page,omitempty"`        // the page shown last
-	PadLayout  string `json:"pad_layout,omitempty"`  // the controller the gamepad editor draws
+	Width        int32             `json:"width,omitempty"`
+	Height       int32             `json:"height,omitempty"`
+	Grid         bool              `json:"grid,omitempty"`
+	Sort         string            `json:"sort,omitempty"`
+	ExportDirs   map[string]string `json:"export_dirs,omitempty"`   // the root Export last used, per layout
+	ExportZip    string            `json:"export_zip,omitempty"`    // the folder its last ZIP went in
+	ExportLayout string            `json:"export_layout,omitempty"` // the layout it last wrote
+	ExportToZip  bool              `json:"export_to_zip,omitempty"` // it last wrote a ZIP
+	Page         string            `json:"page,omitempty"`          // the page shown last
+	PadLayout    string            `json:"pad_layout,omitempty"`    // the controller the gamepad editor draws
 }
 
 func statePath() string {
@@ -951,7 +960,7 @@ func (a *app) saveState() {
 	}
 	var ww, wh int32
 	sdl.GetWindowSize(a.win, &ww, &wh)
-	data, _ := json.MarshalIndent(guiState{Width: ww, Height: wh, Grid: a.grid, Sort: a.sort.String(), Export: a.exportDir, ExportZip: a.exportZipDir, ExportFlat: a.exportFlat, Page: pageNames[a.page], PadLayout: padLayouts[min(a.padLayout, len(padLayouts)-1)].name}, "", "  ")
+	data, _ := json.MarshalIndent(guiState{Width: ww, Height: wh, Grid: a.grid, Sort: a.sort.String(), ExportDirs: a.exportDirs, ExportZip: a.exportZipDir, ExportLayout: a.exportLayout, ExportToZip: a.exportToZip, Page: pageNames[a.page], PadLayout: padLayouts[min(a.padLayout, len(padLayouts)-1)].name}, "", "  ")
 	os.MkdirAll(filepath.Dir(p), 0o755)
 	os.WriteFile(p, append(data, '\n'), 0o644)
 }

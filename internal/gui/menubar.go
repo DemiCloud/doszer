@@ -9,6 +9,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/dump"
+	"github.com/DemiCloud/doszer/internal/flow"
 )
 
 // homepage is doszer's, for Help.
@@ -252,15 +253,23 @@ func (a *app) repackInto(p string) {
 		return
 	}
 	name := strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
-	out := filepath.Join(a.romDirs[0].Path, name+".dosz")
+	out, err := a.output(a.romDirs[0].Path, name+".dosz", func() (string, error) { return flow.ArchiveSystem(p) })
+	if err != nil {
+		a.say(err.Error(), true)
+		return
+	}
 	a.confirm("Repack "+filepath.Base(p)+"?", "Repack", func() {
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			a.say(err.Error(), true)
+			return
+		}
 		a.runDoszer("Repack: "+name, []string{"repack", p, out}, func(err error) {
 			if err == nil {
 				a.selectAfterScan = out
 				a.rescan()
 			}
 		})
-	}, "A doszer archive: rebuilt from its manifest into "+a.romDirs[0].Path+".")
+	}, "A doszer archive: rebuilt from its manifest into "+filepath.Dir(out)+".")
 }
 
 // repackFile asks for an archive and repacks it in place.
@@ -307,7 +316,7 @@ func (a *app) verifyAll() {
 		a.alert("No ROM folder", "Choose where games go first: Tools, Settings.")
 		return
 	}
-	a.runDoszer("Verify all games", append([]string{"verify", "--all"}, config.DirPaths(a.romDirs)...), nil)
+	a.runDoszer("Verify all games", append([]string{"verify", "--all"}, config.DirPaths(a.libDirs)...), nil)
 }
 
 // lint runs `doszer lint` on an archive.
@@ -326,7 +335,7 @@ func (a *app) lintAll() {
 		a.alert("No ROM folder", "Choose where games go first: Tools, Settings.")
 		return
 	}
-	a.runDoszer("Lint all games", append([]string{"lint", "--all"}, config.DirPaths(a.romDirs)...), nil)
+	a.runDoszer("Lint all games", append([]string{"lint", "--all"}, config.DirPaths(a.libDirs)...), nil)
 }
 
 // showShortcuts lists the keyboard shortcuts as a table.

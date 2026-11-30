@@ -69,7 +69,7 @@ func (a *app) initGames(st guiState) {
 	a.scanCh = make(chan scanResult, 1)
 	a.pureCh = make(chan *puredos.DB, 2)
 	a.sel = -1
-	a.grid, a.exportDir, a.exportZipDir, a.exportFlat = st.Grid, st.Export, st.ExportZip, st.ExportFlat
+	a.grid, a.exportDirs, a.exportZipDir, a.exportLayout, a.exportToZip = st.Grid, st.ExportDirs, st.ExportZip, st.ExportLayout, st.ExportToZip
 	for m := sortName; m < sortModes; m++ {
 		if m.String() == st.Sort {
 			a.sort = m
@@ -114,7 +114,7 @@ func (a *app) rescan() {
 		return
 	}
 	a.scanning = true
-	dirs, stats, dat := config.DirPaths(a.romDirs), a.stats, a.pureDOS
+	dirs, stats, dat := config.DirPaths(a.libDirs), a.stats, a.pureDOS
 	go func() {
 		list, err := library.Scan(dirs, stats, dat)
 		parents, _ := library.ScanParents(dirs)
@@ -390,10 +390,10 @@ func (a *app) drawGames() {
 		a.emptyMessage("Can't read the ROM folder", a.scanErr.Error())
 		return
 	case a.scanning && len(a.list) == 0:
-		a.emptyMessage("Scanning", strings.Join(config.DirPaths(a.romDirs), ", "))
+		a.emptyMessage("Scanning", strings.Join(config.DirPaths(a.libDirs), ", "))
 		return
 	case len(a.list) == 0:
-		a.emptyMessage("No games yet", "No .dosz archives in "+strings.Join(config.DirPaths(a.romDirs), ", "))
+		a.emptyMessage("No games yet", "No .dosz archives in "+strings.Join(config.DirPaths(a.libDirs), ", "))
 		if canOpen() {
 			a.centerButton("Open the ROM folder", func() { a.open(a.romDirs[0].Path) })
 		}

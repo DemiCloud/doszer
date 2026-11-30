@@ -8,86 +8,88 @@ import (
 
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/export"
+	"github.com/DemiCloud/doszer/internal/install"
 )
 
-// exportTypes are what Export writes, as `doszer export --to` names
-// them, what its folder is and the folder picker's name for it.
-var exportTypes = []struct{ label, flag, folder, pick string }{
-	{"RetroDECK", "retrodeck", "RetroDECK root", "RetroDECK"},
-	{"ZIP", "zip", "Folder", "ZIP's"},
-}
+// exportOutputs are where Export writes a layout: into its folders, or
+// into a new ZIP.
+var exportOutputs = []string{"Folder", "ZIP"}
 
-const exportZip = 1 // index of ZIP in exportTypes
-
-// exportLayouts are a ZIP's roms layouts: a folder per system, or flat.
-var exportLayouts = []string{"Folder per system", "One folder"}
-
-// exportSystems label export.Systems.
+// exportSystems label install.Systems.
 var exportSystems = []string{"DOS", "Windows 3.x", "Windows 9x"}
 
-// exportDialog is Export's form: the type, its folder, the games.
+// exportDialog is Export's form: the layout, folder or ZIP, its folder,
+// the games.
 type exportDialog struct {
 	title     string
 	files     []string // the games; nil: every game in the ROM folders
-	kind      int      // index into exportTypes
-	folders   []field  // a folder per type
-	systems   []bool   // by export.Systems
+	layout    int      // index into export.Layouts
+	toZip     bool     // into a new ZIP (export --zip)
+	folders   []field  // a root per layout
+	zipDir    field    // the ZIP's folder
+	systems   []bool   // by install.Systems
 	overwrite bool
 	saves     bool // export --saves
-	prune     bool // export --delete: RetroDECK, every game only
-	flat      bool // a ZIP's games all in roms/
+	prune     bool // export --delete: folder, every game only
 }
 
-// openExport opens Export for files (nil: all games), the folders the
-// last export used, else the RetroDECK folder found (export.FindRetroDECK).
+// openExport opens Export for files (nil: all games), on the layout and
+// folders the last export used, else the folder a layout's frontend's
+// settings name (export.Layout.Find).
 func (a *app) openExport(title string, files []string) {
 	if files == nil && len(a.romDirs) == 0 {
 		a.alert("No ROM folder", "Choose where games go first: Tools, Settings.")
 		return
 	}
-	e := &exportDialog{title: title, files: files, folders: make([]field, len(exportTypes)), systems: make([]bool, len(export.Systems))}
+	e := &exportDialog{title: title, files: files, toZip: a.exportToZip, folders: make([]field, len(export.Layouts)), systems: make([]bool, len(install.Systems))}
 	for i := range e.systems {
 		e.systems[i] = true
 	}
-	dir := a.exportDir
-	if dir == "" {
-		if t, err := export.FindRetroDECK("", a.sysDir.Path); err == nil && filepath.Dir(t.ROMs) == filepath.Dir(t.BIOS) {
-			dir = filepath.Dir(t.ROMs)
+	for i, l := range export.Layouts {
+		if l.Name == a.exportLayout {
+			e.layout = i
 		}
+		dir := a.exportDirs[l.Name]
+		if dir == "" {
+			if t, err := l.Find(); err == nil && filepath.Dir(t.ROMs) == filepath.Dir(t.BIOS) {
+				dir = filepath.Dir(t.ROMs)
+			}
+		}
+		e.folders[i].set(dir)
 	}
-	e.folders[0].set(dir)
-	e.folders[exportZip].set(a.exportZipDir)
-	e.flat = a.exportFlat
+	e.zipDir.set(a.exportZipDir)
 	a.exp, a.focus, a.popup = e, nil, nil
 }
 
-// exportFolderOK reports whether dir holds roms and bios.
-func exportFolderOK(dir string) bool {
-	for _, sub := range []string{"roms", "bios"} {
-		if fi, err := os.Stat(filepath.Join(dir, sub)); err != nil || !fi.IsDir() {
-			return false
-		}
+// folder is the field of the folder the export writes into.
+func (e *exportDialog) folder() *field {
+	if e.toZip {
+		return &e.zipDir
 	}
-	return dir != ""
+	return &e.folders[e.layout]
 }
 
-// folderOK reports whether the export's folder will do: a RetroDECK
-// root, or any folder for a ZIP.
+// folderOK reports whether the export's folder will do: the layout's
+// root (its ROM and BIOS folders there), or any folder for a ZIP.
 func (e *exportDialog) folderOK() bool {
-	dir := e.folders[e.kind].text
-	if e.kind == exportZip {
-		fi, err := os.Stat(dir)
-		return dir != "" && err == nil && fi.IsDir()
+	dir := e.folder().text
+	if dir == "" {
+		return false
 	}
-	return exportFolderOK(dir)
+	if e.toZip {
+		fi, err := os.Stat(dir)
+		return err == nil && fi.IsDir()
+	}
+	_, err := export.Layouts[e.layout].At(dir)
+	return err == nil
 }
 
-// chosen are the ticked systems, as export.Systems names them.
+// chosen are the ticked systems, as install.Systems names them.
 func (e *exportDialog) chosen() []string {
 	var out []string
 	for i, on := range e.systems {
 		if on {
-			out = append(out, export.Systems[i])
+			out = append(out, install.Systems[i])
 		}
 	}
 	return out
@@ -97,30 +99,35 @@ func (e *exportDialog) ready() bool { return e.folderOK() && len(e.chosen()) > 0
 
 func (a *app) runExport() {
 	e := a.exp
-	dir := e.folders[e.kind].text
-	args := []string{"export", "--to", exportTypes[e.kind].flag, "--dir", dir, "--systems", strings.Join(e.chosen(), ",")}
-	if e.overwrite && e.kind != exportZip {
+	l := export.Layouts[e.layout]
+	dir := e.folder().text
+	args := []string{"export", "--to", l.Name, "--dir", dir, "--systems", strings.Join(e.chosen(), ",")}
+	if e.toZip {
+		args = append(args, "--zip")
+	}
+	if e.overwrite && !e.toZip {
 		args = append(args, "--overwrite")
 	}
 	if e.saves {
 		args = append(args, "--saves")
 	}
-	prune := e.prune && e.kind != exportZip && e.files == nil
+	prune := e.prune && !e.toZip && e.files == nil
 	if prune {
 		args = append(args, "--delete")
 	}
-	if e.flat && e.kind == exportZip {
-		args = append(args, "--flat")
-	}
 	if e.files == nil {
-		args = append(append(args, "--all"), config.DirPaths(a.romDirs)...)
+		args = append(append(args, "--all"), config.DirPaths(a.libDirs)...)
 	} else {
 		args = append(args, e.files...)
 	}
-	if e.kind == exportZip {
-		a.exportZipDir, a.exportFlat = dir, e.flat
+	a.exportLayout, a.exportToZip = l.Name, e.toZip
+	if e.toZip {
+		a.exportZipDir = dir
 	} else {
-		a.exportDir = dir
+		if a.exportDirs == nil {
+			a.exportDirs = map[string]string{}
+		}
+		a.exportDirs[l.Name] = dir
 	}
 	a.saveState()
 	run := func() {
@@ -161,11 +168,7 @@ func (a *app) drawExport() {
 	defer func() { a.layer = layerPage }()
 	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
 	a.onClick(0, 0, a.w, a.h, func(bool) { a.focus = nil })
-	h0 := a.px(374)
-	if a.exp != nil && a.exp.kind == exportZip {
-		h0 += a.px(44) // its Layout row
-	}
-	w, h := min(a.w-a.px(40), a.px(720)), min(a.h-a.px(40), h0)
+	w, h := min(a.w-a.px(40), a.px(720)), min(a.h-a.px(40), a.px(418))
 	x, y := (a.w-w)/2, (a.h-h)/2
 	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
 	a.round(x, y, w, h, a.px(14), colPopup)
@@ -179,28 +182,43 @@ func (a *app) drawExport() {
 		a.text(label, x+p, ry+a.px(7), 13, false, colText)
 	}
 
-	row("Type")
-	label := exportTypes[e.kind].label + " ▼"
-	dx, dy := fx, ry // the closure keeps these; the buttons below have their own
-	a.button(label, dx, dy, btnNormal, func() {
-		items := make([]string, len(exportTypes))
-		for i, t := range exportTypes {
-			items[i] = t.label
-		}
-		a.openPopup(dx, dy, a.buttonW(label), items, e.kind, func(i int) {
-			if i != e.kind {
-				e.kind, a.focus = i, nil
-			}
+	// dropdown draws a dropdown of items at the row, *cur the chosen.
+	dropdown := func(items []string, cur int, set func(int)) {
+		label := items[cur] + " ▼"
+		dx, dy := fx, ry // the closure keeps these
+		a.button(label, dx, dy, btnNormal, func() {
+			a.openPopup(dx, dy, max(a.buttonW(label), a.px(160)), items, cur, func(i int) { set(i); a.focus = nil })
 		})
-	})
-	ry += a.px(44)
+		ry += a.px(44)
+	}
+	row("Layout")
+	var layouts []string
+	for _, l := range export.Layouts {
+		layouts = append(layouts, l.Label)
+	}
+	dropdown(layouts, e.layout, func(i int) { e.layout = i })
+	row("Output")
+	out := 0
+	if e.toZip {
+		out = 1
+	}
+	dropdown(exportOutputs, out, func(i int) { e.toZip = i == 1 })
 
-	row(exportTypes[e.kind].folder)
-	folder := &e.folders[e.kind]
+	l := export.Layouts[e.layout]
+	if e.toZip {
+		row("ZIP's folder")
+	} else {
+		row("Folder")
+	}
+	folder := e.folder()
 	bw := a.buttonW("Browse…")
 	a.drawField(folder, fx, ry, fw-bw-a.px(8))
 	a.button("Browse…", fx+fw-bw, ry, btnNormal, func() {
-		if dir, ok := pickFolder(exportTypes[e.kind].pick, folder.text); ok {
+		title := l.Label
+		if e.toZip {
+			title = "ZIP's"
+		}
+		if dir, ok := pickFolder(title, folder.text); ok {
 			folder.set(dir)
 		}
 	})
@@ -208,14 +226,14 @@ func (a *app) drawExport() {
 	dir := folder.text
 	switch {
 	case dir == "":
-	case e.kind == exportZip && e.folderOK():
+	case e.toZip && e.folderOK():
 		a.text(a.ellipsize(filepath.Base(export.ZipName(dir, time.Now())), fw, 12, false), fx, ry, 12, false, colFaint)
-	case e.kind == exportZip:
+	case e.toZip:
 		a.text("No such folder", fx, ry, 12, false, colError)
 	case e.folderOK():
-		a.text(a.ellipsize(filepath.Join(dir, "roms")+",  "+filepath.Join(dir, "bios"), fw, 12, false), fx, ry, 12, false, colFaint)
+		a.text(a.ellipsize(filepath.Join(dir, l.ROMs)+",  "+filepath.Join(dir, l.BIOS), fw, 12, false), fx, ry, 12, false, colFaint)
 	default:
-		a.text("No roms and bios folders here", fx, ry, 12, false, colError)
+		a.text("No "+l.ROMs+" and "+l.BIOS+" folders here", fx, ry, 12, false, colError)
 	}
 	ry += a.px(30)
 
@@ -234,24 +252,6 @@ func (a *app) drawExport() {
 	}
 	ry += a.px(44)
 
-	if e.kind == exportZip { // a ZIP is a new file: no Overwrite
-		row("Layout")
-		layout := exportLayouts[0]
-		if e.flat {
-			layout = exportLayouts[1]
-		}
-		layout += " ▼"
-		lx, ly := fx, ry
-		a.button(layout, lx, ly, btnNormal, func() {
-			cur := 0
-			if e.flat {
-				cur = 1
-			}
-			a.openPopup(lx, ly, a.buttonW(layout), exportLayouts, cur, func(i int) { e.flat = i == 1 })
-		})
-		ry += a.px(44)
-	}
-
 	// The options on one row, each explained on hover.
 	row("Options")
 	ox := fx
@@ -260,11 +260,11 @@ func (a *app) drawExport() {
 		a.tooltip(ox, ry, w, a.px(32), tip)
 		ox += w + a.px(24)
 	}
-	if e.kind != exportZip { // a ZIP is a new file: nothing to overwrite or delete
+	if !e.toZip { // a ZIP is a new file: nothing to overwrite or delete
 		option(e.overwrite, "Overwrite", "Replace changed games", func() { e.overwrite = !e.overwrite })
 	}
 	option(e.saves, "Saves", "Export save files", func() { e.saves = !e.saves })
-	if e.kind != exportZip {
+	if !e.toZip {
 		var toggle func()
 		if e.files == nil {
 			toggle = func() { e.prune = !e.prune }

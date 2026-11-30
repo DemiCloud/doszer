@@ -59,14 +59,16 @@ type addGame struct {
 
 // addPlan is where a game being added goes.
 type addPlan struct {
-	name, src, out string
-	temp, keep     bool
-	install        []step   // the install step, to run again
-	report         []string // install's output
-	folder         bool     // Build a folder, not Import a disc
-	result         string   // the install step's install.ResultEnv file
-	flatten        bool     // build --flatten
-	session        string   // its runs' runlog session, across dialogs
+	name, src  string
+	root, file string // the ROM folder and the archive's name it goes in
+	out        string // the archive, once its folder is known (app.output)
+	temp, keep bool
+	install    []step   // the install step, to run again
+	report     []string // install's output
+	folder     bool     // Build a folder, not Import a disc
+	result     string   // the install step's install.ResultEnv file
+	flatten    bool     // build --flatten
+	session    string   // its runs' runlog session, across dialogs
 }
 
 var bootChoices = []struct{ label, flag string }{
@@ -75,10 +77,6 @@ var bootChoices = []struct{ label, flag string }{
 	{"Windows 3.x", "shell"},
 	{"Windows 9x", "os"},
 }
-
-// romSubfolders are the folders a ROM folder's games usually sort into
-// (RetroDECK's and ES-DE's systems for DOSBox Pure).
-var romSubfolders = map[string]bool{"dos": true, "pc": true, "windows": true, "windows3x": true, "windows9x": true}
 
 // openAddGame starts the flow.
 func (a *app) openAddGame() {
@@ -98,20 +96,10 @@ func (a *app) openAddGame() {
 	g.files = []*field{{placeholder: "A disc image, a floppy image or a game's archive"}}
 	g.name.placeholder = "The game's name"
 	g.name.onChange = func() { g.named = true }
-	// Where it can go: each ROM folder, and its system subfolders or any
-	// that already hold archives.
+	// Where it can go: each ROM folder (its system's subfolder in it, by
+	// the layout, once init has chosen the boot model).
 	for _, d := range a.romDirs {
 		g.dests = append(g.dests, d.Path)
-		entries, _ := os.ReadDir(d.Path)
-		for _, e := range entries {
-			if !e.IsDir() {
-				continue
-			}
-			sub := filepath.Join(d.Path, e.Name())
-			if romSubfolders[strings.ToLower(e.Name())] || holdsArchives(sub) {
-				g.dests = append(g.dests, sub)
-			}
-		}
 	}
 	a.add, a.popup = g, nil
 	a.focus = nil
@@ -126,11 +114,6 @@ func (a *app) openBuildFolder() {
 		g.install = false
 		a.focus = &g.folder
 	}
-}
-
-func holdsArchives(dir string) bool {
-	m, _ := filepath.Glob(filepath.Join(dir, "*.dosz"))
-	return len(m) > 0
 }
 
 // pickDrive selects the first drive holding a disc, unless one was
@@ -287,8 +270,6 @@ func (a *app) addGameRun() {
 		}
 		src = filepath.Join(dir, name)
 	}
-	out := filepath.Join(g.dests[g.dest], name+g.ext())
-
 	fo := flow.Options{Name: g.name.text, Source: src, Folder: g.useFolder, Init: !g.hasManifest,
 		Boot: bootChoices[g.boot].flag, SystemDir: a.o.SystemDir}
 	if g.audio == 1 {
@@ -304,7 +285,7 @@ func (a *app) addGameRun() {
 		fo.Drive, fo.Floppy, fo.Discs = g.drives[g.drive].path, g.drives[g.drive].floppy, g.discs
 	}
 	steps := flowSteps(flow.Prepare(fo))
-	plan := &addPlan{name: g.name.text, src: src, out: out, temp: temp, keep: (g.keep || g.useFolder) && !temp, folder: g.useFolder, flatten: g.flatten}
+	plan := &addPlan{name: g.name.text, src: src, root: g.dests[g.dest], file: name + g.ext(), temp: temp, keep: (g.keep || g.useFolder) && !temp, folder: g.useFolder, flatten: g.flatten}
 	if !g.install {
 		// An installed game in a folder: choose (or change) what it starts
 		// with before building.
@@ -322,7 +303,7 @@ func (a *app) addGameRun() {
 			return
 		}
 		a.add = nil
-		a.runPlan(plan, append(steps, buildStep(plan)), a.added(plan))
+		a.runPlan(plan, append(steps, a.buildStep(plan)), a.added(plan))
 		return
 	}
 	if f, err := os.CreateTemp("", "doszer-install-*.json"); err == nil {
@@ -342,7 +323,7 @@ func (a *app) installed(plan *addPlan) func(error) {
 	return func(err error) {
 		if err != nil {
 			if r := install.ReadRetry(plan.result); r != nil {
-				a.add = &addGame{page: 3, plan: plan, retry: r, dests: []string{filepath.Dir(plan.out)}, useFolder: plan.folder}
+				a.add = &addGame{page: 3, plan: plan, retry: r, dests: []string{plan.root}, useFolder: plan.folder}
 				a.dialog = nil
 				return
 			}
@@ -387,9 +368,35 @@ func (a *app) runPlan(p *addPlan, steps []step, after func(err error)) {
 	a.runSession("Build "+p.name, p.session, steps, after)
 }
 
-// buildStep builds plan's archive.
-func buildStep(p *addPlan) step {
-	return flowSteps([]flow.Step{flow.Build(p.src, p.out, p.flatten)})[0]
+// buildStep builds plan's archive, in its ROM folder or, under a
+// subfolder per system, in its system's: known only once init has
+// written the manifest, so worked out when the step starts.
+func (a *app) buildStep(p *addPlan) step {
+	return step{late: func() ([]string, error) {
+		out, err := a.output(p.root, p.file, func() (string, error) { return flow.SourceSystem(p.src) })
+		if err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil { // a system's subfolder, the first time
+			return nil, err
+		}
+		p.out = out
+		return flow.Build(p.src, out, p.flatten).Args, nil
+	}}
+}
+
+// output is where an archive named file goes in the ROM folder root:
+// root itself, or the subfolder of its system (from system) by the
+// layout.
+func (a *app) output(root, file string, system func() (string, error)) (string, error) {
+	sys := ""
+	if a.cfg.Layout.Systems {
+		var err error
+		if sys, err = system(); err != nil {
+			return "", err
+		}
+	}
+	return flow.Output(root, a.cfg.Layout, sys, file), nil
 }
 
 // flowSteps are a flow's steps, as the dialog runs them.
@@ -433,7 +440,7 @@ func (a *app) chooseStart(p *addPlan) {
 		a.alert("Can't read the installed game", err.Error())
 		return
 	}
-	g := &addGame{page: 2, plan: p, candidates: cs, dests: []string{filepath.Dir(p.out)}, useFolder: p.folder,
+	g := &addGame{page: 2, plan: p, candidates: cs, dests: []string{p.root}, useFolder: p.folder,
 		windows9x: m.Model() == manifest.ModelOS}
 	for i, c := range cs {
 		if c.Current {
@@ -459,7 +466,7 @@ func (a *app) addGameFinish(set bool) {
 		}
 		steps = append(steps, flowSteps([]flow.Step{flow.Start(p.src, g.candidates[g.choice].Path, display)})...)
 	}
-	steps = append(steps, buildStep(p))
+	steps = append(steps, a.buildStep(p))
 	a.add = nil
 	a.runPlan(p, steps, a.added(p))
 }
@@ -822,7 +829,9 @@ func (a *app) addGameOptions(g *addGame, x, y, w int32) int32 {
 	}
 
 	out := filepath.Join(g.dests[g.dest], safeName(g.name.text)+g.ext())
-	if _, err := os.Stat(out); err == nil && safeName(g.name.text) != "" {
+	if a.cfg.Layout.Systems { // the folder waits on init's boot model
+		note(filepath.Join("(its system's folder)", filepath.Base(out)), colFaint)
+	} else if _, err := os.Stat(out); err == nil && safeName(g.name.text) != "" {
 		note("Replaces "+filepath.Base(out), colShell)
 	} else {
 		note(filepath.Base(out), colFaint)

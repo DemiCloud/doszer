@@ -107,9 +107,11 @@ checked, edited and rebuilt byte for byte.
 - **Library window**: games as a list or grid with search and filters;
   pages for parents, Windows shells and images, source folders and saves;
   a dashboard flagging broken chains, missing systems and failed builds.
-- **Export to RetroDECK**: games into the right system folders, their
-  parents beside them, OS images into `bios`, saves synced - or all of it
-  into one ZIP.
+- **Export to a frontend's folders** (RetroDECK, or one plain folder):
+  games into the right system folders, their parents beside them, OS
+  images into `bios`, saves synced - or all of it into one ZIP.
+- **Games folder layout**: one folder, or a subfolder per system, set
+  once; builds land in the right one.
 - **Run logs** of every build, with a redacted debug bundle to share.
 - **Portable mode**, Windows file association, and structured output
   (`--format json`, `yaml`, `toml`, `csv`) for scripting.
@@ -153,7 +155,7 @@ Everything is in the [wiki](https://github.com/DemiCloud/doszer/wiki).
 | [Windows 9x OS image](https://github.com/DemiCloud/doszer/wiki/Windows-9x-OS-Image) | Preparing an image, getting past launchers |
 | [Inspecting archives](https://github.com/DemiCloud/doszer/wiki/Inspecting-Archives) | `info`, `verify`, `lint` |
 | [Configuration](https://github.com/DemiCloud/doszer/wiki/Configuration) | `config.toml`, default directories, portable mode |
-| [Frontend setup](https://github.com/DemiCloud/doszer/wiki/Frontend-Setup) | RetroArch options, exporting to RetroDECK |
+| [Frontend setup](https://github.com/DemiCloud/doszer/wiki/Frontend-Setup) | RetroArch options, exporting to a frontend |
 | [Specification](https://github.com/DemiCloud/doszer/wiki/Specification) | The manifest format, summarized |
 
 ## Requirements

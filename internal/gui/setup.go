@@ -31,17 +31,21 @@ func (a *app) whenSetUp(fn func()) {
 
 // Setup choices, in the dialog's order (setupChoices).
 const (
-	setupRetroDECK = iota // user profile over RetroDECK's folders, when it's installed
+	setupRetroDECK = iota // user profile over RetroDECK's folders: its settings', else a folder the user picks
 	setupPortable
 	setupUser
 	setupNone
 )
 
 // setupChoices are the choices the dialog offers: RetroDECK first when
-// its settings name its folders.
+// its settings name its folders, else after the user profile, its folder
+// picked (not offered without a folder picker).
 func setupChoices() []int {
-	if config.RetroDECK().Usable() {
+	switch {
+	case config.RetroDECK().Usable():
 		return []int{setupRetroDECK, setupPortable, setupUser, setupNone}
+	case canPick():
+		return []int{setupPortable, setupUser, setupRetroDECK, setupNone}
 	}
 	return []int{setupPortable, setupUser, setupNone}
 }
@@ -74,7 +78,19 @@ func (a *app) setupChoose(choice int) {
 	case setupUser, setupRetroDECK:
 		setup := config.SetupUser
 		if choice == setupRetroDECK {
-			setup = config.SetupRetroDECK
+			rd := config.RetroDECK()
+			if !rd.Usable() {
+				dir, ok := pickFolder("RetroDECK", "")
+				if !ok {
+					return
+				}
+				var err error
+				if rd, err = config.RetroDECKFolder(dir); err != nil {
+					a.say(err.Error(), true)
+					return
+				}
+			}
+			setup = func() (string, error) { return config.SetupRetroDECK(rd) }
 		}
 		p, err := setup()
 		if err != nil {
@@ -126,9 +142,13 @@ func (a *app) drawSetup() {
 		userDirs += data
 	}
 	rd := config.RetroDECK()
-	rdRoot := rd.Home
-	if rdRoot == "" {
-		rdRoot = filepath.Dir(rd.ROMs)
+	rdDirs := "A RetroDECK folder you choose: games in its roms, systems in its bios"
+	if rd.Usable() {
+		root := rd.Home
+		if root == "" {
+			root = filepath.Dir(rd.ROMs)
+		}
+		rdDirs = "Games, systems and saves in RetroDECK's folders: " + root
 	}
 	type option struct {
 		title, line1, line2 string
@@ -137,7 +157,7 @@ func (a *app) drawSetup() {
 		accent              bool
 	}
 	all := map[int]option{
-		setupRetroDECK: {"RetroDECK (recommended)", "Settings in " + user, "Games, systems and saves in RetroDECK's folders: " + rdRoot, true, "", true},
+		setupRetroDECK: {"RetroDECK (recommended)", "Settings in " + user, rdDirs, true, "", rd.Usable()},
 		setupPortable:  {"Portable", "Everything beside doszer, to carry on a USB stick or keep in one folder:", filepath.Join(exe, "{config.toml, roms, system, saves}"), portableOK, "doszer's folder can't be written to", false},
 		setupUser:      {"User profile", "Settings in " + user, userDirs, true, "", false},
 		setupNone:      {"Don't save", "Try doszer without writing anything: no settings, play time or game saves.", "This question comes back next time.", true, "", false},
@@ -146,6 +166,9 @@ func (a *app) drawSetup() {
 		o := all[setupUser]
 		o.title, o.accent = "User profile (recommended)", true
 		all[setupUser] = o
+		o = all[setupRetroDECK]
+		o.title = "RetroDECK"
+		all[setupRetroDECK] = o
 	}
 	var options []option
 	for _, c := range choices {

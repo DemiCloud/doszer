@@ -264,7 +264,7 @@ func TestScreenshot(t *testing.T) {
 				retry: &install.Retry{Drive: "C:", From: "x.pure.zip", Folders: []install.Folder{{Name: "GAME", Files: 120, Bytes: 48 << 20}, {Name: "TOOLS", Files: 9, Bytes: 20 << 20}}}}
 		},
 		"export.png":    func(a *App) { a.openExport("Export all games", nil) },
-		"exportzip.png": func(a *App) { a.openExport("Export all games", nil); a.exp.kind = exportZip },
+		"exportzip.png": func(a *App) { a.openExport("Export all games", nil); a.exp.toZip = true },
 		"child.png": func(a *App) {
 			if len(a.parentList) > 0 {
 				a.show(pageParents)

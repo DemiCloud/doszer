@@ -3,9 +3,11 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 )
 
 // executable is os.Executable, a variable so tests can place doszer.
@@ -197,6 +199,78 @@ func ROMDirsOf(cfg Config, flag string) []Dir {
 	return nil
 }
 
+// Folder is the subfolder of a ROM folder system's games go in
+// (install.Systems' names), "" when games go in the ROM folder itself.
+func (l Layout) Folder(system string) string {
+	if !l.Systems {
+		return ""
+	}
+	switch system {
+	case "windows3x":
+		return l.Windows3x
+	case "windows9x":
+		return l.Windows9x
+	}
+	return l.DOS
+}
+
+// Folders are the subfolders games go in, each once (several systems
+// may share one); none when games go in the ROM folder itself.
+func (l Layout) Folders() []string {
+	if !l.Systems {
+		return nil
+	}
+	var out []string
+	for _, f := range []string{l.DOS, l.Windows3x, l.Windows9x} {
+		if !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// LayoutOf is l with the flags --layout (flat or systems, "" to keep
+// l's) and --folders (the DOS, Windows 3.x and Windows 9x subfolders,
+// nil to keep l's) applied.
+func LayoutOf(l Layout, layout string, folders []string) (Layout, error) {
+	switch layout {
+	case "":
+	case "flat":
+		l.Systems = false
+	case "systems":
+		l.Systems = true
+	default:
+		return l, fmt.Errorf("--layout %s: want flat or systems", layout)
+	}
+	if folders != nil {
+		if len(folders) != 3 {
+			return l, errors.New("--folders: want three names: DOS, Windows 3.x and Windows 9x")
+		}
+		for _, f := range folders {
+			if !plainName(f) {
+				return l, fmt.Errorf("--folders: %q is not a folder name (one name, no path)", f)
+			}
+		}
+		l.DOS, l.Windows3x, l.Windows9x = folders[0], folders[1], folders[2]
+	}
+	return l, nil
+}
+
+// LibraryDirs are the folders the window lists games in: each ROM folder,
+// or, with a subfolder per system, each of their system subfolders.
+func LibraryDirs(l Layout, roms []Dir) []Dir {
+	if !l.Systems {
+		return roms
+	}
+	var out []Dir
+	for _, d := range roms {
+		for _, f := range l.Folders() {
+			out = append(out, Dir{Path: filepath.Join(d.Path, f), From: d.From})
+		}
+	}
+	return out
+}
+
 // SourcesDirOf returns where the window keeps the sources it dumps:
 // paths.sources, else ./sources or sources/ beside the executable (always,
 // when portable), else, once set up, DataDir's sources folder. Until then none: the window
@@ -336,37 +410,29 @@ func SetupUser() (string, error) {
 	return setupUser(cfg, []string{cfg.Paths.ROMs[0], cfg.Paths.System, cfg.Paths.Saves, cfg.Paths.Sources}, "paths.roms", "paths.system", "paths.saves", "paths.sources")
 }
 
-// RetroDECKSystems are the ES-DE system folders under RetroDECK's ROM
-// folder that DOS and Windows archives go in (export.System).
-var RetroDECKSystems = []string{"dos", "windows3x", "windows9x"}
-
 // Usable reports whether RetroDECK's settings name both a ROM and a BIOS
 // folder that exist: enough to set doszer up over them (SetupRetroDECK).
 func (d RetroDECKDirs) Usable() bool { return d.ROMs != "" && d.BIOS != "" }
 
-// ROMDirs are the folders of RetroDECK's ROM folder doszer's archives go
-// in (RetroDECKSystems) that exist, or the ROM folder itself if none
-// does.
-func (d RetroDECKDirs) ROMDirs() List {
-	var l List
-	for _, s := range RetroDECKSystems {
-		if p := filepath.Join(d.ROMs, s); existingDir(p) != "" {
-			l = append(l, p)
-		}
+// RetroDECKFolder is a RetroDECK folder the user chose (a synced copy,
+// say): its roms and bios folders, which must exist.
+func RetroDECKFolder(root string) (RetroDECKDirs, error) {
+	d := RetroDECKDirs{Home: existingDir(root), ROMs: existingDir(filepath.Join(root, "roms")), BIOS: existingDir(filepath.Join(root, "bios"))}
+	if d.Home == "" || !d.Usable() {
+		return RetroDECKDirs{}, fmt.Errorf("%s: not a RetroDECK folder (no roms and bios folders)", root)
 	}
-	if len(l) == 0 && d.ROMs != "" {
-		l = List{d.ROMs}
-	}
-	return l
+	return d, nil
 }
 
 // SetupRetroDECK makes a user-profile configuration over RetroDECK's
-// folders: its DOS and Windows ROM folders, its BIOS folder as the system
-// directory, sources in DataDir. paths.saves stays unset, so run keeps an
-// archive's saves where RetroDECK's RetroArch does (install.PlaySaveDir).
-// Nothing is created in RetroDECK's folders. It returns the config's path.
-func SetupRetroDECK() (string, error) {
-	rd := RetroDECK()
+// folders rd (RetroDECK, or RetroDECKFolder): its ROM folder, a
+// subfolder per system named as ES-DE names them (dos, windows3x,
+// windows9x: the layout's defaults), its BIOS folder as the system
+// directory, sources in DataDir. paths.saves stays unset, so run keeps
+// an archive's saves where RetroDECK's RetroArch does
+// (install.PlaySaveDir). Nothing is created in RetroDECK's folders. It
+// returns the config's path.
+func SetupRetroDECK(rd RetroDECKDirs) (string, error) {
 	if !rd.Usable() {
 		return "", errors.New("RetroDECK's ROM and BIOS folders not found")
 	}
@@ -375,8 +441,9 @@ func SetupRetroDECK() (string, error) {
 		return "", err
 	}
 	cfg := Default()
-	cfg.Paths = Paths{ROMs: rd.ROMDirs(), System: rd.BIOS, Sources: filepath.Join(data, "sources")}
-	return setupUser(cfg, []string{cfg.Paths.Sources}, "paths.roms", "paths.system", "paths.sources")
+	cfg.Paths = Paths{ROMs: List{rd.ROMs}, System: rd.BIOS, Sources: filepath.Join(data, "sources")}
+	cfg.Layout.Systems = true
+	return setupUser(cfg, []string{cfg.Paths.Sources}, "paths.roms", "paths.system", "paths.sources", "layout.systems", "layout.dos", "layout.windows3x", "layout.windows9x")
 }
 
 // setupUser writes cfg, with keys set, as the user config file, unless

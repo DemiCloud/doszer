@@ -38,6 +38,7 @@ func runMake(args []string) error {
 	display := fs.String("display", "", "")
 	dir := fs.String("dir", "", "")
 	romDir := fs.String("rom-dir", "", "")
+	layout, folders := layoutFlags(fs)
 	systemDir := fs.String("system-dir", "", "")
 	dryRun := fs.BoolP("dry-run", "n", false, "")
 	const help = `doszer make - make an archive from a CD, a floppy disk, a disc image, a game's archive or folder
@@ -58,7 +59,7 @@ Options:
       --from FILE         import a disc or floppy image or a game's archive (repeatable, one per disc)
       --install           run the game's setup in DOSBox Pure first
       --start PROGRAM     program the game starts with (default: asked, else the likely one)
-` + flagROMDir + flagSystemDir + flagFormatText + flagHelp
+` + flagROMDir + flagLayout + flagFolders + flagSystemDir + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
 		return err
 	}
@@ -78,6 +79,9 @@ Options:
 	if err != nil {
 		return err
 	}
+	if cfg.Layout, err = layoutOf(fs, cfg.Layout, *layout, *folders); err != nil {
+		return err
+	}
 	m := &maker{session: runlog.NewSession(time.Now()), format: fsString(fs, "format"), dryRun: *dryRun}
 	o := flow.Options{Drive: *drive, Floppy: *floppy != "", Discs: *discs, Files: *from, Boot: *boot, Audio: *audio, SystemDir: stringOr(*systemDir, cfg.Paths.System)}
 
@@ -95,9 +99,14 @@ Options:
 		if len(o.Files) == 1 && dump.IsArchive(o.Files[0]) {
 			if k, err := dump.ArchiveKind(o.Files[0]); err == nil && k == dump.ArchiveDoszer {
 				// Already a doszer archive: rebuilt as it is.
-				out, err := makeOutput(fs, cfg, *romDir, name)
+				out, err := makeOutput(fs, cfg, *romDir, name, func() (string, error) { return flow.ArchiveSystem(o.Files[0]) })
 				if err != nil {
 					return err
+				}
+				if !m.dryRun {
+					if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+						return err
+					}
 				}
 				return m.run(flow.Repack(o.Files[0], out))
 			}
@@ -133,8 +142,17 @@ Options:
 			o.Init = true
 		}
 	}
-	out, err := makeOutput(fs, cfg, *romDir, manifest.SafeName(o.Name))
-	if err != nil {
+	// The archive's folder: under a subfolder per system, its system's,
+	// known once init has chosen the boot model.
+	output := func() (string, error) {
+		return makeOutput(fs, cfg, *romDir, manifest.SafeName(o.Name), func() (string, error) { return flow.SourceSystem(o.Source) })
+	}
+	later := cfg.Layout.Systems && fs.NArg() < 2 && o.Init // the manifest isn't written yet
+	if later {
+		if _, err := makeOutput(fs, cfg, *romDir, "", func() (string, error) { return "", nil }); err != nil {
+			return err // no ROM folder: said before anything is dumped
+		}
+	} else if _, err := output(); err != nil {
 		return err
 	}
 
@@ -146,18 +164,14 @@ Options:
 		if *program != "" {
 			steps = append(steps, flow.Start(o.Source, *program, *display))
 		}
-		steps = append(steps, flow.Build(o.Source, out, *flatten))
-		for _, st := range steps {
-			if st.Prompt != "" {
-				fmt.Fprintf(stdout, "# %s\n", st.Prompt)
-				continue
-			}
-			fmt.Fprintln(stdout, runlog.CommandLine(st.Args))
+		if later {
+			return m.printSteps(steps, *program, *inst || o.Folder, "# build: into its system's folder, once init has chosen the boot model")
 		}
-		if *program == "" && (*inst || o.Folder) {
-			fmt.Fprintln(stdout, "# start: chosen once the game is installed")
+		out, err := output()
+		if err != nil {
+			return err
 		}
-		return nil
+		return m.printSteps(append(steps, flow.Build(o.Source, out, *flatten)), *program, *inst || o.Folder, "")
 	}
 
 	for _, st := range flow.Prepare(o) {
@@ -175,11 +189,36 @@ Options:
 			return err
 		}
 	}
+	out, err := output()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil { // a system's subfolder, the first time
+		return err
+	}
 	if err := m.run(flow.Build(o.Source, out, *flatten)); err != nil {
 		return err
 	}
 	if temp {
 		fmt.Fprintf(stderr, "Removed the temporary source %s (set paths.sources to keep sources)\n", o.Source)
+	}
+	return nil
+}
+
+// printSteps prints a dry run's steps, then note, if any.
+func (m *maker) printSteps(steps []flow.Step, program string, chooses bool, note string) error {
+	for _, st := range steps {
+		if st.Prompt != "" {
+			fmt.Fprintf(stdout, "# %s\n", st.Prompt)
+			continue
+		}
+		fmt.Fprintln(stdout, runlog.CommandLine(st.Args))
+	}
+	if program == "" && chooses {
+		fmt.Fprintln(stdout, "# start: chosen once the game is installed")
+	}
+	if note != "" {
+		fmt.Fprintln(stdout, note)
 	}
 	return nil
 }
@@ -191,11 +230,12 @@ func fsString(fs interface{ GetString(string) (string, error) }, name string) st
 }
 
 // makeOutput is the archive make writes: OUTPUT, else NAME.dosz in the
-// ROM folder (--rom-dir, else the first configured or found).
+// ROM folder (--rom-dir, else the first configured or found), in the
+// subfolder of the game's system (from system) under layout.systems.
 func makeOutput(fs interface {
 	NArg() int
 	Arg(int) string
-}, cfg config.Config, romDir, name string) (string, error) {
+}, cfg config.Config, romDir, name string, system func() (string, error)) (string, error) {
 	if fs.NArg() == 2 {
 		return fs.Arg(1), nil
 	}
@@ -203,7 +243,14 @@ func makeOutput(fs interface {
 	if len(dirs) == 0 {
 		return "", errors.New("no ROM folder: give OUTPUT.dosz, --rom-dir or paths.roms")
 	}
-	return filepath.Join(dirs[0].Path, name+".dosz"), nil
+	sys := ""
+	if cfg.Layout.Systems {
+		var err error
+		if sys, err = system(); err != nil {
+			return "", err
+		}
+	}
+	return flow.Output(dirs[0].Path, cfg.Layout, sys, name+".dosz"), nil
 }
 
 // maker runs make's steps.

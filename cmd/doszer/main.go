@@ -102,7 +102,7 @@ func init() {
 		{"deps", "show what archives need: parents, shell or OS image", runDeps},
 		{"verify", "check archives against their manifests and the specification", runVerify},
 		{"lint", "warn about what makes archives worse without making them wrong", runLint},
-		{"export", "copy archives into RetroDECK's folders or a ZIP, with what they need", runExport},
+		{"export", "copy archives, with what they need, into a frontend's folders or a ZIP", runExport},
 		{"logs", "list recorded runs, show one, pack them into a ZIP, or delete them", runLogs},
 		{"env", "show the directories, images and tools doszer finds here", runEnv},
 		{"config", "show, change or write doszer's configuration", runConfig},
@@ -241,6 +241,8 @@ const (
 	flagSaveDir    = "      --save-dir DIR      DOSBox Pure save directory (default: paths.saves, else ./saves, else doszer's once set up)\n"
 	flagSystemDir  = "      --system-dir DIR    DOSBox Pure system directory (default: paths.system, else ./system, else RetroDECK's)\n"
 	flagROMDir     = "      --rom-dir DIR       archive directory (default: paths.roms, else ./roms, else RetroDECK's)\n"
+	flagLayout     = "      --layout LAYOUT     games in the archive directory: flat or systems (default: layout.systems)\n"
+	flagFolders    = "      --folders LIST      systems' subfolders: DOS,WIN3X,WIN9X (default: layout's)\n"
 )
 
 // newFlags returns a command's flag set: GNU-style (pflag), options
@@ -2518,20 +2520,45 @@ func runPortable(dir, systemDir, saveDir, romDir, from string, copyFiles, dryRun
 	return nil
 }
 
+// layoutFlags adds --layout and --folders (config.LayoutOf) to fs.
+func layoutFlags(fs *pflag.FlagSet) (layout *string, folders *[]string) {
+	return fs.String("layout", "", ""), fs.StringSlice("folders", nil, "")
+}
+
+// changedSlice is v if the flag name was given, else nil.
+func changedSlice(fs *pflag.FlagSet, name string, v []string) []string {
+	if !fs.Changed(name) {
+		return nil
+	}
+	return v
+}
+
+// layoutOf is l with --layout and --folders applied.
+func layoutOf(fs *pflag.FlagSet, l config.Layout, layout string, folders []string) (config.Layout, error) {
+	if !fs.Changed("folders") {
+		folders = nil
+	}
+	return config.LayoutOf(l, layout, folders)
+}
+
 // runGUI implements `doszer gui`.
 func runGUI(args []string) error {
 	fs := newFlags("gui")
 	systemDir := fs.String("system-dir", "", "")
 	saveDir := fs.String("save-dir", "", "")
 	romDir := fs.String("rom-dir", "", "")
+	layout, folders := layoutFlags(fs)
 	const help = `doszer gui - open the window listing the archives in the ROM directory
 
 Usage: doszer gui [options] [FILE|DIR...]
 
 Options:
-` + flagROMDir + flagSystemDir + flagSaveDir + flagHelp
+` + flagROMDir + flagLayout + flagFolders + flagSystemDir + flagSaveDir + flagHelp
 	if ok, err := parse(fs, args, help, 0, 1<<20); !ok {
 		return err
+	}
+	if _, err := layoutOf(fs, config.Layout{}, *layout, *folders); err != nil {
+		return err // checked here, applied over each configuration the window loads
 	}
 	_, sdlLibs, err := builtin.Extract()
 	if err != nil {
@@ -2540,6 +2567,8 @@ Options:
 	return gui.Run(gui.Options{
 		Open:      fs.Args(),
 		ROMDir:    *romDir,
+		Layout:    *layout,
+		Folders:   changedSlice(fs, "folders", *folders),
 		SystemDir: *systemDir,
 		SaveDir:   *saveDir,
 		SDL:       sdlLibs,
@@ -2873,38 +2902,46 @@ Options:
 func runExport(args []string) error {
 	fs := newFlags("export")
 	all := fs.Bool("all", false, "")
-	to := fs.String("to", "retrodeck", "")
+	to := fs.String("to", "", "")
+	toZip := fs.Bool("zip", false, "")
 	dir := fs.String("dir", "", "")
 	systemDir := fs.String("system-dir", "", "")
 	overwrite := fs.Bool("overwrite", false, "")
 	withSaves := fs.Bool("saves", false, "")
 	prune := fs.Bool("delete", false, "")
 	saveDir := fs.String("save-dir", "", "")
-	flat := fs.Bool("flat", false, "")
-	systems := fs.StringSlice("systems", export.Systems, "")
+	systems := fs.StringSlice("systems", install.Systems, "")
 	dryRun := fs.BoolP("dry-run", "n", false, "")
-	const help = `doszer export - copy archives into RetroDECK's folders or a ZIP, with what they need
+	var layouts []string
+	for _, l := range export.Layouts {
+		layouts = append(layouts, l.Name)
+	}
+	help := `doszer export - copy archives, with what they need, into a frontend's folders or a ZIP
 
-Usage: doszer export [options] FILE...
-       doszer export --all [DIR...]
+Usage: doszer export [options] --to LAYOUT FILE...
+       doszer export [options] --to LAYOUT --all [DIR...]
 
 Options:
-      --all               export every .dosz under DIR (default: the ROM directories)
-      --to TYPE           retrodeck or zip (default: retrodeck)
-      --dir DIR           RetroDECK root, or the ZIP's folder (default: RetroDECK's settings, or .)
-      --systems LIST      dos, windows3x, windows9x (default: all)
-      --overwrite         replace archives that differ (never a shell or OS image; not for zip)
+      --all               export every .dosz under DIR (default: the games folders)
+      --to LAYOUT         folder layout: ` + strings.Join(layouts, ", ") + `
+      --zip               write the layout into a new ZIP in --dir
+      --dir DIR           the layout's root folder, or the ZIP's (default: the frontend's settings, or .)
+      --systems LIST      ` + strings.Join(install.Systems, ", ") + ` (default: all)
+      --overwrite         replace archives that differ (never a shell or OS image; not for --zip)
       --saves             also copy the games' saves (a newer one there is kept)
-      --delete            with --all: delete archives there that aren't exported (not for zip)
-      --flat              every game in roms, no folder per system (zip only)
+      --delete            with --all: delete archives there that aren't exported (not for --zip)
   -n, --dry-run           show the copies without making them
 ` + flagSystemDir + flagSaveDir + flagNoLog + flagFormatData + flagHelp
 	if ok, err := parse(fs, args, help, 0, 1<<20); !ok {
 		return err
 	}
-	if !*all && fs.NArg() == 0 {
+	if *to == "" || !*all && fs.NArg() == 0 {
 		fmt.Fprint(stderr, help)
 		return errUsage
+	}
+	layout, err := export.LayoutNamed(*to)
+	if err != nil {
+		return err
 	}
 	if *prune && !*all {
 		return errors.New("--delete needs --all: it deletes what the export leaves out, so a partial export would delete the rest")
@@ -2925,7 +2962,7 @@ Options:
 	if *all {
 		dirs := paths
 		if len(dirs) == 0 {
-			dirs = config.DirPaths(config.ROMDirsOf(cfg, ""))
+			dirs = config.DirPaths(config.LibraryDirs(cfg.Layout, config.ROMDirsOf(cfg, "")))
 		}
 		found, err := findArchives(dirs)
 		if err != nil {
@@ -2942,27 +2979,23 @@ Options:
 		}
 	}
 	for _, s := range *systems {
-		if !slices.Contains(export.Systems, s) {
-			return fmt.Errorf("--systems: %s: want %s", s, strings.Join(export.Systems, ", "))
+		if !slices.Contains(install.Systems, s) {
+			return fmt.Errorf("--systems: %s: want %s", s, strings.Join(install.Systems, ", "))
 		}
 	}
 	if paths = export.Filter(paths, *systems); len(paths) == 0 {
 		return fmt.Errorf("no games for %s", strings.Join(*systems, ", "))
 	}
-	switch *to {
-	case "zip":
+	if *toZip {
 		if *overwrite || *prune {
 			return errors.New("--overwrite, --delete: a ZIP export writes a new file")
 		}
-		return exportZip(paths, sys, *dir, *flat, *dryRun, saveDirOf)
-	case "retrodeck":
-		if *flat {
-			return errors.New("--flat: RetroDECK needs a folder per system")
-		}
-	default:
-		return fmt.Errorf("--to %s: want retrodeck or zip", *to)
+		return exportZip(paths, sys, *dir, layout, *dryRun, saveDirOf)
 	}
-	t, err := export.FindRetroDECK(*dir, sys)
+	t, err := layout.Find()
+	if *dir != "" {
+		t, err = layout.At(*dir)
+	}
 	if err != nil {
 		return err
 	}
@@ -2972,7 +3005,7 @@ Options:
 	}
 	if *withSaves {
 		if t.Saves == "" {
-			return errors.New("--saves: no RetroDECK saves folder found")
+			return errors.New("--saves: no saves folder found")
 		}
 		steps = append(steps, export.PlanSaves(paths, t, saveDirOf)...)
 	}
@@ -3028,8 +3061,8 @@ Options:
 }
 
 // exportZip writes the archives, their parents and images into a new
-// ZIP in dir: games under roms/<system>/, or under roms/ when flat.
-func exportZip(paths []string, sys, dir string, flat, dryRun bool, saveDirOf func(string) string) error {
+// ZIP in dir, in layout's folders.
+func exportZip(paths []string, sys, dir string, layout export.Layout, dryRun bool, saveDirOf func(string) string) error {
 	if dir == "" {
 		dir = "."
 	}
@@ -3040,11 +3073,11 @@ func exportZip(paths []string, sys, dir string, flat, dryRun bool, saveDirOf fun
 	} else if !fi.IsDir() {
 		return fmt.Errorf("%s: not a folder", dir)
 	}
-	steps, err := export.PlanZip(paths, sys, flat)
+	steps, err := export.Plan(paths, sys, layout.Zip(), false)
 	if err != nil {
 		return err
 	}
-	steps = append(steps, export.PlanSaves(paths, export.ZipTarget(flat), saveDirOf)...)
+	steps = append(steps, export.PlanSaves(paths, layout.Zip(), saveDirOf)...)
 	path := export.ZipName(dir, time.Now())
 	if !dryRun {
 		err = export.WriteZip(path, steps, func(s export.Step) { status.Step("Adding %s", filepath.Base(s.To)) })

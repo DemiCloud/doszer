@@ -86,7 +86,8 @@ type job struct {
 type step struct {
 	args   []string
 	prompt string
-	env    []string // KEY=VALUE added to the command's environment
+	env    []string                 // KEY=VALUE added to the command's environment
+	late   func() ([]string, error) // args, worked out when the step starts: they depend on an earlier step's result
 }
 
 func (j *job) Write(p []byte) (int, error) {
@@ -223,6 +224,15 @@ func (a *app) startStep(d *dialog) {
 		return
 	}
 	d.buttons = []dialogButton{a.copyAll(d), stop}
+	if st.late != nil {
+		args, err := st.late()
+		if err != nil {
+			j.Write([]byte(err.Error() + "\n"))
+			j.notify <- err
+			return
+		}
+		st.args, j.steps[j.cur].args = args, args
+	}
 	exe, err := a.exe()
 	if err != nil {
 		j.notify <- err

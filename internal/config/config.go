@@ -31,6 +31,7 @@ const FileName = "config.toml"
 // config file's tables.
 type Config struct {
 	Paths    Paths    `toml:"paths"`
+	Layout   Layout   `toml:"layout"`
 	Defaults Defaults `toml:"defaults"`
 	Build    Build    `toml:"build"`
 	Install  Install  `toml:"install"`
@@ -42,6 +43,17 @@ type Paths struct {
 	System  string `toml:"system"`  // DOSBox Pure's system directory: OS images and shells
 	Saves   string `toml:"saves"`   // DOSBox Pure's save directory
 	Sources string `toml:"sources"` // where the window keeps the games it dumps, before building them
+}
+
+// Layout is how games sort into the ROM folders: all in each folder
+// itself, or, with Systems, into a subfolder per system (install.Systems),
+// named by DOS, Windows3x and Windows9x - where builds go and the only
+// folders the window lists.
+type Layout struct {
+	Systems   bool   `toml:"systems"`
+	DOS       string `toml:"dos"`
+	Windows3x string `toml:"windows3x"`
+	Windows9x string `toml:"windows9x"`
 }
 
 // Defaults are init's shell and OS image for a game whose programs need
@@ -85,7 +97,7 @@ var tables = []string{"install.os", "install.templates"}
 
 // Default returns doszer's built-in defaults.
 func Default() Config {
-	return Config{Build: Build{OggQuality: 6}}
+	return Config{Layout: Layout{DOS: "dos", Windows3x: "windows3x", Windows9x: "windows9x"}, Build: Build{OggQuality: 6}}
 }
 
 // Layer is one configuration file, lowest precedence first in Layers.
@@ -271,6 +283,11 @@ func checkValue(key string, v any) error {
 			return fmt.Errorf("%s: %v is not a number from -1 to 10", key, v)
 		}
 		return nil
+	case "layout.systems":
+		if _, ok := v.(bool); !ok {
+			return fmt.Errorf("%s: %v is not true or false", key, v)
+		}
+		return nil
 	case "paths.roms":
 		if a, ok := v.([]any); ok {
 			for _, e := range a {
@@ -292,8 +309,18 @@ func checkValue(key string, v any) error {
 				return fmt.Errorf("%s: %w", key, err)
 			}
 		}
+	case "layout.dos", "layout.windows3x", "layout.windows9x":
+		if !plainName(s) {
+			return fmt.Errorf("%s: %q is not a folder name (one name, no path)", key, s)
+		}
 	}
 	return nil
+}
+
+// plainName reports whether s is one plain path component: a subfolder
+// of a ROM folder, never outside it.
+func plainName(s string) bool {
+	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\:`) && strings.TrimSpace(s) == s
 }
 
 // lookup is raw's value at a dotted key flatten gave.
@@ -363,6 +390,12 @@ func field(cfg *Config, k string) *string {
 		return &cfg.Defaults.OS
 	case "defaults.shell":
 		return &cfg.Defaults.Shell
+	case "layout.dos":
+		return &cfg.Layout.DOS
+	case "layout.windows3x":
+		return &cfg.Layout.Windows3x
+	case "layout.windows9x":
+		return &cfg.Layout.Windows9x
 	}
 	return nil
 }

@@ -1,11 +1,11 @@
-// Package export copies archives into a frontend's folders, with what
-// they need: for RetroDECK, a game into roms/<system>/ (ES-DE's system
-// folders for DOSBox Pure: dos, windows3x, windows9x), its parents
-// beside it (DOSBox Pure looks for a parent in the archive's own
-// directory: src/dos/drive_zip.cpp, zipDriveImpl), and the shell or OS
-// image it boots into the BIOS folder, DOSBox Pure's system directory, at
-// the path AUTOBOOT.DBP names (dosbox_pure_run.h, ReadAutoBoot). Or the
-// same layout into a ZIP, to unpack into a RetroDECK folder.
+// Package export copies archives into a frontend's folders, or the same
+// layout into a ZIP, with what they need: a game into its ROM folder
+// (its system's subfolder, for a layout with one), its parents beside it
+// (DOSBox Pure looks for a parent in the archive's own directory:
+// src/dos/drive_zip.cpp, zipDriveImpl), and the shell or OS image it
+// boots into the BIOS folder, DOSBox Pure's system directory, at the
+// path AUTOBOOT.DBP names (dosbox_pure_run.h, ReadAutoBoot). Where those
+// folders are is a Layout's: RetroDECK's is one of them.
 package export
 
 import (
@@ -22,22 +22,97 @@ import (
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/interrupt"
 	"github.com/DemiCloud/doszer/internal/library"
-	"github.com/DemiCloud/doszer/internal/platform"
 	"github.com/DemiCloud/doszer/internal/zipw"
 )
 
-// Target is where archives go: a ROM folder holding a folder per system,
-// and the BIOS folder (DOSBox Pure's system directory).
-type Target struct {
-	ROMs, BIOS string
-	Saves      string // RetroDECK's saves folder: a game's go in <Saves>/<system>, as RetroArch keeps them per ROM folder
-	From       string // where they came from: "--dir", "RetroDECK", "system directory"
-	Flat       bool   // every game in ROMs itself, no folder per system
-	zip        bool   // into a new ZIP: ROMs and BIOS are its roms and bios
+// A Layout is where a frontend (or a plain folder) keeps games under a
+// root folder: the ROM folder, with a subfolder per system or none, the
+// BIOS folder (DOSBox Pure's system directory) and the saves folder.
+// Supporting another frontend is adding its Layout to Layouts.
+type Layout struct {
+	Name, Label       string            // export --to's name; the window's
+	ROMs, BIOS, Saves string            // folders under the root
+	Systems           map[string]string // install.Systems to a subfolder of ROMs; nil: every game in ROMs itself
+	find              func() (Target, bool)
 }
 
-// Systems are the ES-DE system folders archives go in, by System.
-var Systems = []string{"dos", "windows3x", "windows9x"}
+// Layouts are the layouts export writes, the first the window's default.
+var Layouts = []Layout{
+	{
+		Name: "retrodeck", Label: "RetroDECK", ROMs: "roms", BIOS: "bios", Saves: "saves",
+		// ES-DE's system folders for DOSBox Pure; RetroArch keeps saves
+		// per ROM folder (sort by content directory), so saves/<system>.
+		Systems: map[string]string{install.SystemDOS: "dos", install.SystemWin3x: "windows3x", install.SystemWin9x: "windows9x"},
+		find:    findRetroDECK,
+	},
+	{Name: "plain", Label: "One folder", ROMs: "roms", BIOS: "bios", Saves: "saves"},
+}
+
+// LayoutNamed is the layout named name.
+func LayoutNamed(name string) (Layout, error) {
+	var names []string
+	for _, l := range Layouts {
+		if l.Name == name {
+			return l, nil
+		}
+		names = append(names, l.Name)
+	}
+	return Layout{}, fmt.Errorf("--to %s: want %s", name, strings.Join(names, ", "))
+}
+
+// Target is where archives go: a layout's folders, resolved.
+type Target struct {
+	Layout     Layout
+	ROMs, BIOS string
+	Saves      string // "" if there is none
+	From       string // where they came from: "--dir", or the frontend's settings
+	zip        bool   // into a new ZIP: the folders are its own
+}
+
+// At is l's folders under root, whose ROM and BIOS folders must exist.
+func (l Layout) At(root string) (Target, error) {
+	t := Target{Layout: l, ROMs: filepath.Join(root, l.ROMs), BIOS: filepath.Join(root, l.BIOS), Saves: filepath.Join(root, l.Saves), From: "--dir"}
+	if !isDir(t.ROMs) || !isDir(t.BIOS) {
+		return Target{}, fmt.Errorf("%s: not a %s folder (no %s and %s folders)", root, l.Label, l.ROMs, l.BIOS)
+	}
+	return t, nil
+}
+
+// Find is l's folders as this machine's frontend's own settings name
+// them; none for a layout without a frontend, or one not installed.
+func (l Layout) Find() (Target, error) {
+	if l.find != nil {
+		if t, ok := l.find(); ok {
+			t.Layout = l
+			return t, nil
+		}
+	}
+	return Target{}, fmt.Errorf("no %s folder found: give one with --dir", l.Label)
+}
+
+// Zip is l's folders in a new ZIP.
+func (l Layout) Zip() Target {
+	return Target{Layout: l, ROMs: l.ROMs, BIOS: l.BIOS, Saves: l.Saves, zip: true}
+}
+
+// romDir is the folder system's games go in.
+func (t Target) romDir(system string) string {
+	if t.Layout.Systems == nil {
+		return t.ROMs
+	}
+	return filepath.Join(t.ROMs, t.Layout.Systems[system])
+}
+
+// saveDir is the folder system's games' saves go in: per ROM folder, as
+// RetroArch keeps them.
+func (t Target) saveDir(system string) string {
+	if t.Layout.Systems == nil {
+		return t.Saves
+	}
+	return filepath.Join(t.Saves, t.Layout.Systems[system])
+}
+
+func isDir(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
 
 // Filter keeps the archives whose System is one of systems.
 func Filter(archives, systems []string) []string {
@@ -53,60 +128,30 @@ func Filter(archives, systems []string) []string {
 	return out
 }
 
-// FindRetroDECK finds RetroDECK's folders: dir's roms/ and bios/ if dir
-// is given; else RetroDECK's settings (retrodeck.json: its root's, else
-// its roms and bios folders); else RetroDECK's default root, retrodeck/
-// in the home directory; else the parent of systemDir when it is a bios/
-// beside a roms/ (a synced copy of RetroDECK's folder).
-func FindRetroDECK(dir, systemDir string) (Target, error) {
-	isDir := func(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
-	root := func(dir, from string) (Target, bool) {
-		t := Target{ROMs: filepath.Join(dir, "roms"), BIOS: filepath.Join(dir, "bios"), Saves: filepath.Join(dir, "saves"), From: from}
-		return t, dir != "" && isDir(t.ROMs) && isDir(t.BIOS)
-	}
-	if dir != "" {
-		if t, ok := root(dir, "--dir"); ok {
-			return t, nil
-		}
-		return Target{}, fmt.Errorf("%s: not a RetroDECK folder (no roms and bios folders)", dir)
-	}
+// findRetroDECK finds RetroDECK's folders from its settings
+// (retrodeck.json): its root's roms and bios, else its roms and bios
+// folders.
+func findRetroDECK() (Target, bool) {
 	r := config.RetroDECK()
-	if t, ok := root(r.Home, config.FromRetroDECK); ok {
-		return t, nil
+	if r.Home != "" && isDir(filepath.Join(r.Home, "roms")) && isDir(filepath.Join(r.Home, "bios")) {
+		return Target{ROMs: filepath.Join(r.Home, "roms"), BIOS: filepath.Join(r.Home, "bios"), Saves: filepath.Join(r.Home, "saves"), From: config.FromRetroDECK}, true
 	}
-	if r.ROMs != "" && r.BIOS != "" {
-		return Target{ROMs: r.ROMs, BIOS: r.BIOS, Saves: r.Saves, From: config.FromRetroDECK}, nil
+	if r.Usable() {
+		return Target{ROMs: r.ROMs, BIOS: r.BIOS, Saves: r.Saves, From: config.FromRetroDECK}, true
 	}
-	if home, err := os.UserHomeDir(); err == nil {
-		if t, ok := root(filepath.Join(home, "retrodeck"), "~/retrodeck"); ok {
-			return t, nil
-		}
-	}
-	if systemDir != "" && strings.EqualFold(filepath.Base(systemDir), "bios") {
-		if t, ok := root(filepath.Dir(systemDir), "system directory"); ok {
-			return t, nil
-		}
-	}
-	return Target{}, errors.New("no RetroDECK folder found: give one with --dir")
+	return Target{}, false
 }
 
-// System is the ES-DE system folder an archive goes in, from how it
-// boots: DOS, a Windows 3.x shell, or an OS image (Windows 3.x or 9x,
-// by its name; 9x when the name doesn't tell).
+// System is the system an archive runs on (install.Systems), from how it
+// boots: DOS, a shell or an OS image, by its name (install.SystemOf).
 func System(c *chain.Chain) string {
 	switch c.Kind {
 	case chain.KindShell:
-		if install.GuessOS(install.SystemFile{Name: c.Boot, Shell: true}).Platform == platform.Win32 {
-			return "windows9x"
-		}
-		return "windows3x"
+		return install.SystemOf(c.Boot, "")
 	case chain.KindOS:
-		if install.GuessOS(install.SystemFile{Name: c.Boot}).Platform == platform.Win16 {
-			return "windows3x"
-		}
-		return "windows9x"
+		return install.SystemOf("", c.Boot)
 	}
-	return "dos"
+	return install.SystemDOS
 }
 
 // Kinds of step.
@@ -167,10 +212,7 @@ func Plan(archives []string, systemDir string, t Target, overwrite bool) ([]Step
 	}
 	for _, a := range archives {
 		c := chain.Resolve(a)
-		dir := t.ROMs
-		if !t.Flat {
-			dir = filepath.Join(dir, System(c))
-		}
+		dir := t.romDir(System(c))
 		for i, l := range c.Links {
 			what := "game"
 			if i > 0 || strings.EqualFold(filepath.Ext(l.Path), ".dosp") {
@@ -227,22 +269,9 @@ func Apply(steps []Step, progress func(Step)) error {
 	return nil
 }
 
-// PlanZip is Plan into a new ZIP: each step's To is its path in the
-// archive, roms/<system>/... and bios/..., RetroDECK's layout; flat,
-// every game in roms/ itself.
-func PlanZip(archives []string, systemDir string, flat bool) ([]Step, error) {
-	return Plan(archives, systemDir, ZipTarget(flat), false)
-}
-
-// ZipTarget is the target of an export into a ZIP: its roms/, bios/ and
-// saves/ folders, RetroDECK's layout.
-func ZipTarget(flat bool) Target {
-	return Target{ROMs: "roms", BIOS: "bios", Saves: "saves", Flat: flat, zip: true}
-}
-
 // PlanSaves works out copying each archive's saves (library.GameSaves, in
-// saveDirOf(archive)) into the target's <Saves>/<system> (or Saves itself
-// when flat), where RetroArch looks for a game's saves under RetroDECK.
+// saveDirOf(archive)) into the target's saves folder for its system
+// (Target.saveDir), where RetroArch looks for a game's saves.
 // A save played there since may be newer: by modification time, a save
 // missing there is copied, one older there replaced, one newer there kept
 // (Newer). Parents have no saves of their own.
@@ -253,10 +282,7 @@ func PlanSaves(archives []string, t Target, saveDirOf func(archive string) strin
 		if dir == "" {
 			continue
 		}
-		dst := t.Saves
-		if !t.Flat {
-			dst = filepath.Join(dst, System(chain.Resolve(a)))
-		}
+		dst := t.saveDir(System(chain.Resolve(a)))
 		for _, name := range library.GameSaves(a, dir) {
 			s := Step{What: "save", From: filepath.Join(dir, name), To: filepath.Join(dst, name), Action: Copy}
 			if t.zip {
@@ -284,8 +310,8 @@ func PlanSaves(archives []string, t Target, saveDirOf func(archive string) strin
 }
 
 // Prune works out what a sync deletes there: every archive (.dosz, .dosp)
-// in the target's systems folders - roms/<system> for each of systems -
-// that steps don't export. Nothing else is touched: not the BIOS folder
+// in the target's ROM folders for systems (its ROM folder itself, for a
+// layout without system folders) that steps don't export. Nothing else is touched: not the BIOS folder
 // (shells, OS images), not saves, not other files (a frontend's). Only
 // for a whole library: deleting what one export leaves out of a folder
 // would remove the rest of it.
@@ -295,8 +321,13 @@ func Prune(steps []Step, t Target, systems []string) []Step {
 		keep[strings.ToLower(filepath.Clean(s.To))] = true
 	}
 	var out []Step
+	seen := map[string]bool{}
 	for _, sys := range systems {
-		dir := filepath.Join(t.ROMs, sys)
+		dir := t.romDir(sys)
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
 		es, err := os.ReadDir(dir)
 		if err != nil {
 			continue

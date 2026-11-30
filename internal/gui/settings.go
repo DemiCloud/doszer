@@ -17,6 +17,8 @@ type settings struct {
 	fSys, fSave, fDat field
 	fFloppyDat        field // build.floppy_dat
 	fSources          field
+	layoutSystems     bool     // layout.systems
+	fLayout           [3]field // layout.dos, layout.windows3x, layout.windows9x
 	defOS, defShell   string
 	ogg               int
 	saved             map[string]string // the file's values when loaded; paths.roms joined by NUL
@@ -29,7 +31,7 @@ type settings struct {
 }
 
 func (a *app) initSettings() {
-	for _, f := range []*field{&a.fSys, &a.fSave, &a.fDat, &a.fFloppyDat, &a.fSources} {
+	for _, f := range []*field{&a.fSys, &a.fSave, &a.fDat, &a.fFloppyDat, &a.fSources, &a.fLayout[0], &a.fLayout[1], &a.fLayout[2]} {
 		f.onEnter = a.saveSettings
 	}
 }
@@ -71,7 +73,16 @@ func (a *app) loadSettings() {
 		"defaults.os":       str("defaults.os", file.Defaults.OS),
 		"defaults.shell":    str("defaults.shell", file.Defaults.Shell),
 		"build.ogg_quality": strconv.Itoa(file.Build.OggQuality),
+		"layout.systems":    strconv.FormatBool(file.Layout.Systems),
 	}
+	def := config.Default().Layout
+	for i, k := range layoutKeys {
+		v := str(k, []string{file.Layout.DOS, file.Layout.Windows3x, file.Layout.Windows9x}[i])
+		a.saved[k] = v
+		a.fLayout[i].set(v)
+		a.fLayout[i].placeholder = []string{def.DOS, def.Windows3x, def.Windows9x}[i]
+	}
+	a.layoutSystems = file.Layout.Systems
 	a.fROMs = nil
 	for _, r := range roms {
 		a.fROMs = append(a.fROMs, a.romField(r))
@@ -111,7 +122,7 @@ func (a *app) form() map[string]string {
 			roms = append(roms, t)
 		}
 	}
-	return map[string]string{
+	m := map[string]string{
 		"paths.roms":        strings.Join(roms, "\x00"),
 		"paths.system":      a.fSys.text,
 		"paths.saves":       a.fSave.text,
@@ -121,8 +132,16 @@ func (a *app) form() map[string]string {
 		"defaults.os":       a.defOS,
 		"defaults.shell":    a.defShell,
 		"build.ogg_quality": strconv.Itoa(a.ogg),
+		"layout.systems":    strconv.FormatBool(a.layoutSystems),
 	}
+	for i, k := range layoutKeys {
+		m[k] = strings.TrimSpace(a.fLayout[i].text)
+	}
+	return m
 }
+
+// layoutKeys are the layout's folder names, in the form's order.
+var layoutKeys = []string{"layout.dos", "layout.windows3x", "layout.windows9x"}
 
 func (a *app) settingsChanged() bool {
 	for k, v := range a.form() {
@@ -388,6 +407,30 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 	})
 	y += a.px(38)
 	overridden("paths.roms")
+
+	// How games sort into the ROM folders.
+	label("Layout")
+	layouts := []string{"One folder", "Folder per system"}
+	cur := 0
+	if a.layoutSystems {
+		cur = 1
+	}
+	lx, ly := fx, y // y moves on before the click
+	a.button(layouts[cur]+" ▼", lx, ly, btnNormal, func() {
+		a.openPopup(lx, ly, a.px(200), layouts, cur, func(i int) { a.layoutSystems = i == 1 })
+	})
+	y += a.px(38)
+	if a.o.Layout != "" || a.o.Folders != nil {
+		note("Overridden by --layout, --folders", colShell)
+	} else if s, ok := a.effective["layout.systems"]; ok && s.From != "" && s.From != a.cfgPath && filepath.IsAbs(s.From) {
+		note("Overridden by "+s.From, colShell)
+	}
+	for i, name := range []string{"DOS folder", "Windows 3.x folder", "Windows 9x folder"} {
+		label(name)
+		a.drawField(&a.fLayout[i], fx, y, a.px(240))
+		y += a.px(38)
+	}
+	note("Subfolders of each games folder, with Folder per system", colFaint)
 	folder("System", "paths.system", &a.fSys)
 	folder("Saves", "paths.saves", &a.fSave)
 	folder("Sources", "paths.sources", &a.fSources)

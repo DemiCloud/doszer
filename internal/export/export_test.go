@@ -11,7 +11,10 @@ import (
 	"time"
 
 	"github.com/DemiCloud/doszer/internal/config"
+	"github.com/DemiCloud/doszer/internal/install"
 )
+
+var retroDECK, plain = Layouts[0], Layouts[1]
 
 func writeZip(t *testing.T, path string, files map[string]string) {
 	t.Helper()
@@ -43,7 +46,7 @@ func TestPlan(t *testing.T) {
 	img := filepath.Join(sys, "dosbox_pure", "Windows 98.vhd")
 	os.MkdirAll(filepath.Dir(img), 0o755)
 	os.WriteFile(img, make([]byte, 7<<20), 0o644)
-	tg := Target{ROMs: filepath.Join(dest, "roms"), BIOS: filepath.Join(dest, "bios")}
+	tg := Target{Layout: retroDECK, ROMs: filepath.Join(dest, "roms"), BIOS: filepath.Join(dest, "bios")}
 	archives := []string{filepath.Join(src, "Game.dosz"), filepath.Join(src, "Old.dosz"), filepath.Join(src, "Plain.dosz")}
 
 	actions := func(steps []Step) []string {
@@ -118,7 +121,7 @@ func TestZip(t *testing.T) {
 		systems []string
 		want    []string
 	}{
-		{Systems, []string{"Game.dosz", "Old.dosz", "Plain.dosz"}},
+		{install.Systems, []string{"Game.dosz", "Old.dosz", "Plain.dosz"}},
 		{[]string{"dos"}, []string{"Plain.dosz"}},
 		{[]string{"windows3x", "windows9x"}, []string{"Game.dosz", "Old.dosz"}},
 		{nil, nil},
@@ -145,7 +148,7 @@ func TestZip(t *testing.T) {
 			"copy roms/Plain.dosz",
 		}},
 	} {
-		steps, err := PlanZip(all, sys, tt.flat)
+		steps, err := Plan(all, sys, plain.Zip(), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -161,11 +164,11 @@ func TestZip(t *testing.T) {
 	// Two games of one name, from different folders: one place for both.
 	other := t.TempDir()
 	writeZip(t, filepath.Join(other, "Plain.dosz"), map[string]string{"AUTOBOOT.DBP": "C:\\GAME.EXE\n"})
-	if _, err := PlanZip(append(all, filepath.Join(other, "Plain.dosz")), sys, true); err == nil {
-		t.Error("PlanZip put two files in one place")
+	if _, err := Plan(append(all, filepath.Join(other, "Plain.dosz")), sys, plain.Zip(), false); err == nil {
+		t.Error("Plan put two files in one place")
 	}
 
-	steps, err := PlanZip(all, sys, false)
+	steps, err := Plan(all, sys, retroDECK.Zip(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +226,10 @@ func TestZip(t *testing.T) {
 	}
 }
 
-func TestFindRetroDECK(t *testing.T) {
+// TestFind: RetroDECK's folders come from its settings only; a layout
+// without a frontend, or a folder RetroDECK's settings don't name, takes
+// --dir (At).
+func TestFind(t *testing.T) {
 	mk := func(dirs ...string) {
 		for _, d := range dirs {
 			if err := os.MkdirAll(d, 0o755); err != nil {
@@ -237,10 +243,9 @@ func TestFindRetroDECK(t *testing.T) {
 		roots    []string
 		want     string // the root found, under home; "" for none
 	}{
-		{"default root", "", []string{"retrodeck"}, "retrodeck"},
 		{"settings' root", "Emulation/retrodeck", []string{"retrodeck", "Emulation/retrodeck"}, "Emulation/retrodeck"},
-		{"settings' root missing", "gone", []string{"retrodeck"}, "retrodeck"},
-		{"none", "", nil, ""},
+		{"no settings", "", []string{"retrodeck"}, ""},
+		{"settings' root missing", "gone", []string{"retrodeck"}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -257,7 +262,7 @@ func TestFindRetroDECK(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, err := FindRetroDECK("", "")
+			got, err := retroDECK.Find()
 			if c.want == "" {
 				if err == nil {
 					t.Fatalf("found %s, want none", got.ROMs)
@@ -267,10 +272,24 @@ func TestFindRetroDECK(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := filepath.Join(home, c.want, "roms"); got.ROMs != want {
-				t.Errorf("ROMs = %s, want %s", got.ROMs, want)
+			if want := filepath.Join(home, c.want, "roms"); got.ROMs != want || got.Layout.Name != "retrodeck" {
+				t.Errorf("ROMs = %s (%s), want %s", got.ROMs, got.Layout.Name, want)
 			}
 		})
+	}
+	if _, err := plain.Find(); err == nil {
+		t.Error("found a plain folder")
+	}
+	root := t.TempDir()
+	if _, err := plain.At(root); err == nil {
+		t.Error("At took a folder without roms and bios")
+	}
+	mk(filepath.Join(root, "roms"), filepath.Join(root, "bios"))
+	if tg, err := plain.At(root); err != nil || tg.ROMs != filepath.Join(root, "roms") {
+		t.Errorf("At = %+v, %v", tg, err)
+	}
+	if _, err := LayoutNamed("zip"); err == nil {
+		t.Error("LayoutNamed took zip")
 	}
 }
 
@@ -297,7 +316,7 @@ func TestPlanSaves(t *testing.T) {
 	put(dos, "Game.pure.zip", "remote c", old)
 	put(dos, "Game-CDRIVE.sav", "remote cdrive", newer)
 
-	tg := Target{ROMs: t.TempDir(), BIOS: t.TempDir(), Saves: saves}
+	tg := Target{Layout: retroDECK, ROMs: t.TempDir(), BIOS: t.TempDir(), Saves: saves}
 	steps := PlanSaves([]string{game}, tg, func(string) string { return local })
 	got := map[string]string{}
 	for _, s := range steps {
@@ -324,7 +343,7 @@ func TestPlanSaves(t *testing.T) {
 // that the export doesn't hold, and nothing else.
 func TestPrune(t *testing.T) {
 	root := t.TempDir()
-	tg := Target{ROMs: filepath.Join(root, "roms"), BIOS: filepath.Join(root, "bios")}
+	tg := Target{Layout: retroDECK, ROMs: filepath.Join(root, "roms"), BIOS: filepath.Join(root, "bios")}
 	for _, f := range []string{"dos/Kept.dosz", "dos/Gone.dosz", "dos/Gone.dosp", "dos/gamelist.xml", "windows9x/Other.dosz", "windows3x/Elsewhere.dosz"} {
 		p := filepath.Join(tg.ROMs, filepath.FromSlash(f))
 		os.MkdirAll(filepath.Dir(p), 0o755)
@@ -355,5 +374,22 @@ func TestPrune(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(tg.ROMs, "dos", "Gone.dosz")); err == nil {
 		t.Error("Gone.dosz kept")
+	}
+}
+
+// TestPrunePlain: without system folders, a sync looks in the ROM folder
+// itself, not below it.
+func TestPrunePlain(t *testing.T) {
+	root := t.TempDir()
+	tg := Target{Layout: plain, ROMs: filepath.Join(root, "roms"), BIOS: filepath.Join(root, "bios")}
+	for _, f := range []string{"Kept.dosz", "Gone.dosz", "dos/Below.dosz"} {
+		p := filepath.Join(tg.ROMs, filepath.FromSlash(f))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte("x"), 0o644)
+	}
+	exported := []Step{{What: "game", To: filepath.Join(tg.ROMs, "Kept.dosz"), Action: Same}}
+	steps := Prune(exported, tg, install.Systems)
+	if len(steps) != 1 || filepath.Base(steps[0].To) != "Gone.dosz" {
+		t.Errorf("prune = %+v, want Gone.dosz alone", steps)
 	}
 }
