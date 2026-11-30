@@ -619,6 +619,17 @@ func SafeName(name string) string {
 	return name
 }
 
+// CheckSystemPath reports whether p could be boot.shell's or boot.os's
+// value (§11): relative to the system directory, without extension, no
+// "\\" or control character. For settings that become one (init's
+// defaults).
+func CheckSystemPath(p string) error {
+	if hasControl(p) {
+		return fmt.Errorf("must not contain control characters, got %q", p)
+	}
+	return checkSystemPath(p)
+}
+
 // checkSystemPath validates a path relative to DOSBox Pure's system directory.
 func checkSystemPath(p string) error {
 	if strings.HasPrefix(p, "/") {

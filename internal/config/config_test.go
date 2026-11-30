@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -390,5 +391,37 @@ func TestPortableStateDir(t *testing.T) {
 		if p != want {
 			t.Errorf("%s: %s, want %s", name, p, want)
 		}
+	}
+}
+
+// A config file's values are checked like their flags: ogg_quality = 99
+// was accepted, paths.roms = 5 became a folder "5", and defaults.os with a
+// line break flowed into init's manifest.
+func TestLoadRejectsBadValues(t *testing.T) {
+	tests := []struct{ name, toml, want string }{
+		{"ogg_quality out of range", "[build]\nogg_quality = 99\n", "not a number from -1 to 10"},
+		{"ogg_quality a string", "[build]\nogg_quality = '6'\n", "not a number from -1 to 10"},
+		{"roms an integer", "[paths]\nroms = 5\n", "is not a string"},
+		{"roms array with an integer", "[paths]\nroms = ['a', 5]\n", "not a folder"},
+		{"system a boolean", "[paths]\nsystem = true\n", "is not a string"},
+		{"defaults.os with a line break", "[defaults]\nos = \"Windows 98\\nV*evil\"\n", "control characters"},
+		{"defaults.shell with an extension", "[defaults]\nshell = 'Win31.zip'\n", "extension"},
+		{"defaults.os with ..", "[defaults]\nos = '../Win98'\n", `".."`},
+		{"install.os entry a number", "[install.os]\nWin98 = 3\n", "is not a string"},
+	}
+	for _, tt := range tests {
+		p := filepath.Join(t.TempDir(), "config.toml")
+		os.WriteFile(p, []byte(tt.toml), 0o644)
+		if _, _, err := LoadFile(p); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
+		}
+	}
+	p := filepath.Join(t.TempDir(), "config.toml")
+	os.WriteFile(p, []byte("[build]\nogg_quality = -1\n[paths]\nroms = ['a', 'b']\n[defaults]\nos = 'dosbox_pure/Win98'\n"), 0o644)
+	if _, _, err := LoadFile(p); err != nil {
+		t.Errorf("valid file: %v", err)
+	}
+	if err := Set(p, "defaults.os", "Win98\r\nO*x"); err == nil {
+		t.Error("Set accepted defaults.os with CR/LF")
 	}
 }

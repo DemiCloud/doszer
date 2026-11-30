@@ -8,10 +8,12 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -196,6 +198,21 @@ func mergeLayer(cfg *Config, l Layer) ([]string, error) {
 	if l.manifest {
 		x, _ := raw["x-doszer"].(map[string]any)
 		raw = x
+	}
+	var errs []error
+	for _, k := range flatten(raw, "") {
+		if !isKey(k) {
+			continue // an unknown key in a manifest's lenient [x-doszer]
+		}
+		if err := checkValue(k, lookup(raw, k)); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, fmt.Errorf("%s: %w", l.Path, err)
+	}
+
+	if l.manifest {
 		wrapper := struct {
 			X Config `toml:"x-doszer"`
 		}{X: *cfg}
@@ -240,6 +257,62 @@ func mergeLayer(cfg *Config, l Layer) ([]string, error) {
 		}
 	}
 	return keys, nil
+}
+
+// checkValue checks a setting's value as decoded from TOML, as its flag
+// would be: a type TOML's decoder would otherwise coerce (paths.roms = 5
+// became a folder "5"), a range (ogg_quality), and init's defaults as the
+// manifest keys they become.
+func checkValue(key string, v any) error {
+	switch key {
+	case "build.ogg_quality":
+		n, ok := v.(int64)
+		if !ok || n < -1 || n > 10 {
+			return fmt.Errorf("%s: %v is not a number from -1 to 10", key, v)
+		}
+		return nil
+	case "paths.roms":
+		if a, ok := v.([]any); ok {
+			for _, e := range a {
+				if _, ok := e.(string); !ok {
+					return fmt.Errorf("%s: %v is not a folder (a string)", key, e)
+				}
+			}
+			return nil
+		}
+	}
+	s, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("%s: %v is not a string", key, v)
+	}
+	switch key {
+	case "defaults.os", "defaults.shell":
+		if s != "" {
+			if err := manifest.CheckSystemPath(s); err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+		}
+	}
+	return nil
+}
+
+// lookup is raw's value at a dotted key flatten gave.
+func lookup(raw map[string]any, key string) any {
+	for _, t := range tables {
+		if name, ok := strings.CutPrefix(key, t+"."); ok {
+			m, _ := lookup(raw, t).(map[string]any)
+			return m[name]
+		}
+	}
+	var v any = raw
+	for _, part := range strings.Split(key, ".") {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return nil
+		}
+		v = m[part]
+	}
+	return v
 }
 
 // flatten lists a decoded file's keys, dotted: "paths.system", and a
@@ -321,19 +394,25 @@ var moved = map[string]string{
 	"install_os": "install.os", "templates": "install.templates",
 }
 
+// isKey reports whether k is a setting: one of Keys, or a table's entry.
+func isKey(k string) bool {
+	if slices.Contains(Keys, k) {
+		return true
+	}
+	for _, t := range tables {
+		if strings.HasPrefix(k, t+".") {
+			return true
+		}
+	}
+	return false
+}
+
 // unknownKeys names a config file's keys that aren't settings, saying
 // where a moved one went.
 func unknownKeys(raw map[string]any) []string {
 	var out []string
 	for _, k := range flatten(raw, "") {
-		known := false
-		for _, s := range Keys {
-			known = known || k == s
-		}
-		for _, t := range tables {
-			known = known || strings.HasPrefix(k, t+".")
-		}
-		if known {
+		if isKey(k) {
 			continue
 		}
 		top, _, _ := strings.Cut(k, ".")

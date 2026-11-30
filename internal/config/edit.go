@@ -145,6 +145,10 @@ func Set(path, key string, values ...string) error {
 			return fmt.Errorf("build.ogg_quality: %q is not a number from -1 to 10", values[0])
 		}
 		v = n
+	case key == "defaults.os" || key == "defaults.shell":
+		if err := checkValue(key, values[0]); err != nil {
+			return err
+		}
 	case isPathKey(key):
 		stored := make([]string, len(values))
 		for i, p := range values {
