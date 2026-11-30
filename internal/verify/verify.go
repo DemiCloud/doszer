@@ -61,7 +61,7 @@ func Check(archivePath string) (warnings []string, err error) {
 		errs = append(errs, fmt.Errorf("%s: a generated file must use the fixed epoch (§8.2)", mf.Name))
 	}
 
-	data, err := readZipFile(mf)
+	data, err := manifest.ReadZip(mf)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("%s: %w", manifest.FileName, err))
 		return nil, errors.Join(errs...)

@@ -92,7 +92,7 @@ func Set(opts SetOptions) (*SetResult, error) {
 	case mf == nil:
 		return nil, fmt.Errorf("%s: no embedded %s (repack --manifest adds one)", opts.Path, manifest.FileName)
 	default:
-		data, err := readEntry(mf)
+		data, err := manifest.ReadZip(mf)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %s: %w", opts.Path, manifest.FileName, err)
 		}

@@ -3,9 +3,11 @@
 package manifest
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -245,7 +247,7 @@ func (m *Manifest) AudioEncoding() string {
 // Load reads, parses and validates the manifest in a source directory.
 // The source directory's base name is the default for Name.
 func Load(sourceDir string) (*Manifest, error) {
-	data, err := os.ReadFile(filepath.Join(sourceDir, FileName))
+	data, err := ReadFile(filepath.Join(sourceDir, FileName))
 	if err != nil {
 		return nil, err
 	}
@@ -256,6 +258,51 @@ func Load(sourceDir string) (*Manifest, error) {
 	}
 
 	return Parse(data, filepath.Base(abs))
+}
+
+// MaxSize is the largest manifest doszer reads: 1 MiB, where a real one
+// is a few KB (padded to 4096 bytes, §8.3). An archive's DOSZ.TOML is
+// otherwise read whole, and one inflating to 2 GB once cost info 7 GB.
+const MaxSize = 1 << 20
+
+// ReadZip reads an archive's manifest entry, refusing one over MaxSize.
+func ReadZip(f *zip.File) ([]byte, error) {
+	if f.UncompressedSize64 > MaxSize {
+		return nil, fmt.Errorf("%d bytes, more than %d", f.UncompressedSize64, MaxSize)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return readMax(rc)
+}
+
+// ReadFile reads a manifest file, refusing one over MaxSize.
+func ReadFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := readMax(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return data, nil
+}
+
+// readMax reads r to its end, failing past MaxSize (whatever a ZIP
+// header claimed).
+func readMax(r io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, MaxSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > MaxSize {
+		return nil, fmt.Errorf("more than %d bytes", MaxSize)
+	}
+	return data, nil
 }
 
 // Parse parses and validates manifest data. defaultName is used when the

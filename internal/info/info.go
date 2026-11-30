@@ -140,14 +140,14 @@ func ReadWith(p string, dat *puredos.DB) (*Report, error) {
 	_, r.Padmap = byName["PADMAP.DBP"]
 	_, r.DOSYML = byName["DOS.YML"]
 	_, r.Frontend = byName["FRONTEND.DBP"]
-	if e := byName["DOSZ.ICO"]; e != nil {
-		if data, err := readAll(e); err == nil {
+	if e := byName["DOSZ.ICO"]; e != nil && e.UncompressedSize64 <= maxRead {
+		if data, err := readAll(e); err == nil && len(data) <= maxRead {
 			r.Icon = iconSizes(data)
 		}
 	}
 
 	if e := byName[strings.ToUpper(manifest.FileName)]; e != nil {
-		data, err := readAll(e)
+		data, err := manifest.ReadZip(e)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", manifest.FileName, err)
 		}
@@ -276,13 +276,17 @@ func contentHash(files []*zip.File) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// maxRead bounds what info reads whole (DOSZ.ICO, a CUE sheet), whatever
+// its ZIP header claims: real ones are a few hundred KB at most.
+const maxRead = 16 << 20
+
 func readAll(e *zip.File) ([]byte, error) {
 	rc, err := e.Open()
 	if err != nil {
 		return nil, err
 	}
 	defer rc.Close()
-	return io.ReadAll(rc)
+	return io.ReadAll(io.LimitReader(rc, maxRead+1))
 }
 
 // entry is a file of an archive or source directory, for discs.

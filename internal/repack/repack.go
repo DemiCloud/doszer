@@ -94,15 +94,15 @@ func Run(opts Options) (*build.Result, error) {
 	manifestSource := opts.InputPath + "'s embedded " + manifest.FileName
 	if opts.ManifestPath != "" {
 		manifestSource = opts.ManifestPath
-		data, err = os.ReadFile(opts.ManifestPath)
+		data, err = manifest.ReadFile(opts.ManifestPath)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", opts.ManifestPath, err)
+			return nil, err
 		}
 	} else {
 		if mf == nil {
 			return nil, fmt.Errorf("%s: missing %s (§8.3)", opts.InputPath, manifest.FileName)
 		}
-		data, err = readEntry(mf)
+		data, err = manifest.ReadZip(mf)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %s: %w", opts.InputPath, manifest.FileName, err)
 		}
@@ -117,7 +117,7 @@ func Run(opts Options) (*build.Result, error) {
 	// was built: its rules finding nothing more to do is expected.
 	var applied *manifest.Layout
 	if mf != nil {
-		if own, err := readEntry(mf); err == nil {
+		if own, err := manifest.ReadZip(mf); err == nil {
 			if em, err := manifest.Parse(own, defaultName); err == nil {
 				applied = &em.Layout
 			}

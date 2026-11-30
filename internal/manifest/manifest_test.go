@@ -1,6 +1,8 @@
 package manifest
 
 import (
+	"archive/zip"
+	"bytes"
 	"reflect"
 	"strings"
 	"testing"
@@ -380,6 +382,46 @@ func TestSafeName(t *testing.T) {
 		}
 		if err := CheckName(got); err != nil {
 			t.Errorf("SafeName(%q) = %q: %v", in, got, err)
+		}
+	}
+}
+
+// A manifest over MaxSize is refused, whatever its ZIP header says: one
+// inflating to 2 GB once cost info 7 GB.
+func TestReadZipCapsSize(t *testing.T) {
+	big := "format = 1\n#" + strings.Repeat("x", MaxSize) + "\n"
+	tests := []struct {
+		name    string
+		body    string
+		lie     bool // header claims a small size
+		wantErr bool
+	}{
+		{"small", "format = 1\n", false, false},
+		{"exactly MaxSize", "format = 1\n#" + strings.Repeat("x", MaxSize-13) + "\n", false, false},
+		{"too big", big, false, true},
+		{"too big, header lies", big, true, true},
+	}
+	for _, tt := range tests {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		w, _ := zw.Create(FileName)
+		w.Write([]byte(tt.body))
+		zw.Close()
+		raw := buf.Bytes()
+		zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := zr.File[0]
+		if tt.lie {
+			f.UncompressedSize64 = 100
+		}
+		data, err := ReadZip(f)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("%s: err = %v", tt.name, err)
+		}
+		if err == nil && len(data) != len(tt.body) {
+			t.Errorf("%s: read %d bytes, want %d", tt.name, len(data), len(tt.body))
 		}
 	}
 }
