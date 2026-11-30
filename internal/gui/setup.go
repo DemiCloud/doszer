@@ -29,25 +29,38 @@ func (a *app) whenSetUp(fn func()) {
 	a.setup, a.popup = &setupDialog{then: fn}, nil
 }
 
+// Setup choices, in the dialog's order (setupChoices).
+const (
+	setupRetroDECK = iota // user profile over RetroDECK's folders, when it's installed
+	setupPortable
+	setupUser
+	setupNone
+)
+
+// setupChoices are the choices the dialog offers: RetroDECK first when
+// its settings name its folders.
+func setupChoices() []int {
+	if config.RetroDECK().Usable() {
+		return []int{setupRetroDECK, setupPortable, setupUser, setupNone}
+	}
+	return []int{setupPortable, setupUser, setupNone}
+}
+
 func (a *app) setupKey(sc int32) {
-	switch sc {
-	case scEscape:
-		a.setupChoose(2)
-	case sc1:
-		a.setupChoose(0)
-	case sc2:
-		a.setupChoose(1)
-	case sc3:
-		a.setupChoose(2)
+	choices := setupChoices()
+	switch {
+	case sc == scEscape:
+		a.setupChoose(setupNone)
+	case sc >= sc1 && int(sc-sc1) < len(choices):
+		a.setupChoose(choices[sc-sc1])
 	}
 }
 
-// setupChoose applies choice 0 (portable), 1 (user profile) or 2 (don't
-// save).
+// setupChoose applies a setup choice.
 func (a *app) setupChoose(choice int) {
 	then := a.setup.then
 	switch choice {
-	case 0:
+	case setupPortable:
 		dir := config.ExeDir()
 		if dir == "" || !config.Writable(dir) {
 			a.say("doszer's folder can't be written to, so it can't be portable there", true)
@@ -58,8 +71,12 @@ func (a *app) setupChoose(choice int) {
 			return
 		}
 		a.say("Set up portable in "+dir, false)
-	case 1:
-		p, err := config.SetupUser()
+	case setupUser, setupRetroDECK:
+		setup := config.SetupUser
+		if choice == setupRetroDECK {
+			setup = config.SetupRetroDECK
+		}
+		p, err := setup()
 		if err != nil {
 			a.say("Setup: "+err.Error(), true)
 			return
@@ -86,9 +103,10 @@ func (a *app) drawSetup() {
 	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
 	a.onClick(0, 0, a.w, a.h, func(bool) {}) // the page below is out of reach
 
+	choices := setupChoices()
 	w := min(a.w-a.px(40), a.px(720))
 	cardH := a.px(104)
-	h := a.px(120) + 3*(cardH+a.px(10))
+	h := a.px(120) + int32(len(choices))*(cardH+a.px(10))
 	x, y := (a.w-w)/2, max(a.px(20), (a.h-h)/2)
 	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
 	a.round(x, y, w, h, a.px(14), colPopup)
@@ -107,8 +125,10 @@ func (a *app) drawSetup() {
 	if data, err := config.DataDir(); err == nil {
 		userDirs += data
 	}
-	if config.RetroDECK() != (config.RetroDECKDirs{}) {
-		userDirs = "Games, systems and saves in RetroDECK's folders"
+	rd := config.RetroDECK()
+	rdRoot := rd.Home
+	if rdRoot == "" {
+		rdRoot = filepath.Dir(rd.ROMs)
 	}
 	type option struct {
 		title, line1, line2 string
@@ -116,10 +136,20 @@ func (a *app) drawSetup() {
 		why                 string
 		accent              bool
 	}
-	options := []option{
-		{"Portable", "Everything beside doszer, to carry on a USB stick or keep in one folder:", filepath.Join(exe, "{config.toml, roms, system, saves}"), portableOK, "doszer's folder can't be written to", false},
-		{"User profile (recommended)", "Settings in " + user, userDirs, true, "", true},
-		{"Don't save", "Try doszer without writing anything: no settings, play time or game saves.", "This question comes back next time.", true, "", false},
+	all := map[int]option{
+		setupRetroDECK: {"RetroDECK (recommended)", "Settings in " + user, "Games, systems and saves in RetroDECK's folders: " + rdRoot, true, "", true},
+		setupPortable:  {"Portable", "Everything beside doszer, to carry on a USB stick or keep in one folder:", filepath.Join(exe, "{config.toml, roms, system, saves}"), portableOK, "doszer's folder can't be written to", false},
+		setupUser:      {"User profile", "Settings in " + user, userDirs, true, "", false},
+		setupNone:      {"Don't save", "Try doszer without writing anything: no settings, play time or game saves.", "This question comes back next time.", true, "", false},
+	}
+	if !rd.Usable() {
+		o := all[setupUser]
+		o.title, o.accent = "User profile (recommended)", true
+		all[setupUser] = o
+	}
+	var options []option
+	for _, c := range choices {
+		options = append(options, all[c])
 	}
 	for i, o := range options {
 		cx, cw := x+p, w-2*p
@@ -157,7 +187,7 @@ func (a *app) drawSetup() {
 		}
 		var fn func()
 		if o.ok {
-			choice := i
+			choice := choices[i]
 			fn = func() { a.setupChoose(choice) }
 		}
 		a.button("Choose", cx+cw-a.px(18)-a.buttonW("Choose"), ty+(cardH-a.px(32))/2, style, fn)

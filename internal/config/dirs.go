@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -323,27 +324,72 @@ func Configured() bool {
 }
 
 // SetupUser makes a user-profile configuration (not portable): the user
-// config file, with system, save and ROM folders in DataDir - unless
-// RetroDECK is installed, whose folders are then the defaults - and
-// returns the config's path.
+// config file, with system, save, ROM and sources folders in DataDir,
+// and returns the config's path.
 func SetupUser() (string, error) {
+	data, err := DataDir()
+	if err != nil {
+		return "", err
+	}
+	cfg := Default()
+	cfg.Paths = Paths{ROMs: List{filepath.Join(data, "roms")}, System: filepath.Join(data, "system"), Saves: filepath.Join(data, "saves"), Sources: filepath.Join(data, "sources")}
+	return setupUser(cfg, []string{cfg.Paths.ROMs[0], cfg.Paths.System, cfg.Paths.Saves, cfg.Paths.Sources}, "paths.roms", "paths.system", "paths.saves", "paths.sources")
+}
+
+// RetroDECKSystems are the ES-DE system folders under RetroDECK's ROM
+// folder that DOS and Windows archives go in (export.System).
+var RetroDECKSystems = []string{"dos", "windows3x", "windows9x"}
+
+// Usable reports whether RetroDECK's settings name both a ROM and a BIOS
+// folder that exist: enough to set doszer up over them (SetupRetroDECK).
+func (d RetroDECKDirs) Usable() bool { return d.ROMs != "" && d.BIOS != "" }
+
+// ROMDirs are the folders of RetroDECK's ROM folder doszer's archives go
+// in (RetroDECKSystems) that exist, or the ROM folder itself if none
+// does.
+func (d RetroDECKDirs) ROMDirs() List {
+	var l List
+	for _, s := range RetroDECKSystems {
+		if p := filepath.Join(d.ROMs, s); existingDir(p) != "" {
+			l = append(l, p)
+		}
+	}
+	if len(l) == 0 && d.ROMs != "" {
+		l = List{d.ROMs}
+	}
+	return l
+}
+
+// SetupRetroDECK makes a user-profile configuration over RetroDECK's
+// folders: its DOS and Windows ROM folders, its BIOS folder as the system
+// directory, sources in DataDir. paths.saves stays unset, so run keeps an
+// archive's saves where RetroDECK's RetroArch does (install.PlaySaveDir).
+// Nothing is created in RetroDECK's folders. It returns the config's path.
+func SetupRetroDECK() (string, error) {
+	rd := RetroDECK()
+	if !rd.Usable() {
+		return "", errors.New("RetroDECK's ROM and BIOS folders not found")
+	}
+	data, err := DataDir()
+	if err != nil {
+		return "", err
+	}
+	cfg := Default()
+	cfg.Paths = Paths{ROMs: rd.ROMDirs(), System: rd.BIOS, Sources: filepath.Join(data, "sources")}
+	return setupUser(cfg, []string{cfg.Paths.Sources}, "paths.roms", "paths.system", "paths.sources")
+}
+
+// setupUser writes cfg, with keys set, as the user config file, unless
+// one is already there, after making the folders dirs.
+func setupUser(cfg Config, dirs []string, keys ...string) (string, error) {
 	path, err := XDGConfigPath()
 	if err != nil {
 		return "", err
 	}
-	cfg, keys := Default(), map[string]bool{}
-	if RetroDECK() == (RetroDECKDirs{}) {
-		data, err := DataDir()
-		if err != nil {
+	for _, p := range dirs {
+		if err := os.MkdirAll(p, 0o755); err != nil {
 			return "", err
 		}
-		cfg.Paths = Paths{ROMs: List{filepath.Join(data, "roms")}, System: filepath.Join(data, "system"), Saves: filepath.Join(data, "saves"), Sources: filepath.Join(data, "sources")}
-		for _, p := range []string{cfg.Paths.ROMs[0], cfg.Paths.System, cfg.Paths.Saves, cfg.Paths.Sources} {
-			if err := os.MkdirAll(p, 0o755); err != nil {
-				return "", err
-			}
-		}
-		keys = map[string]bool{"paths.roms": true, "paths.system": true, "paths.saves": true, "paths.sources": true}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err
@@ -351,7 +397,11 @@ func SetupUser() (string, error) {
 	if _, err := os.Stat(path); err == nil {
 		return path, nil // already there: kept
 	}
-	return path, os.WriteFile(path, []byte(Template(cfg, keys)), 0o644)
+	set := map[string]bool{}
+	for _, k := range keys {
+		set[k] = true
+	}
+	return path, os.WriteFile(path, []byte(Template(cfg, set)), 0o644)
 }
 
 // Writable reports whether files can be created in dir.

@@ -108,11 +108,24 @@ func TestSetupChoices(t *testing.T) {
 		return out
 	}
 
+	// RetroDECK offered, first, only when its settings name its folders.
+	if c := setupChoices(); c[0] == setupRetroDECK {
+		t.Errorf("choices without RetroDECK: %v", c)
+	}
+	rd := t.TempDir()
+	rdConfig := filepath.Join(home, config.RetroDECKConfig)
+	os.MkdirAll(filepath.Dir(rdConfig), 0o755)
+	os.WriteFile(rdConfig, []byte(`{"paths": {"roms_path": "`+rd+`", "bios_path": "`+rd+`"}}`), 0o644)
+	if c := setupChoices(); c[0] != setupRetroDECK || len(c) != 4 {
+		t.Errorf("choices with RetroDECK: %v", c)
+	}
+	os.Remove(rdConfig)
+
 	// Don't save: nothing written, and what needed the setup isn't done.
 	a := newApp()
 	ran := false
 	a.whenSetUp(func() { ran = true })
-	a.setupChoose(2)
+	a.setupChoose(setupNone)
 	if ran || a.setup != nil || len(files()) != 0 || config.Configured() {
 		t.Fatalf("don't save: ran %v, dialog %v, files %v", ran, a.setup, files())
 	}
@@ -120,7 +133,7 @@ func TestSetupChoices(t *testing.T) {
 	// User profile: the config file and the data folders, then the
 	// pending action.
 	a.whenSetUp(func() { ran = true })
-	a.setupChoose(1)
+	a.setupChoose(setupUser)
 	if !ran || a.setup != nil || !config.Configured() {
 		t.Fatalf("user profile: ran %v, dialog %v, configured %v (%s)", ran, a.setup, config.Configured(), a.message)
 	}
