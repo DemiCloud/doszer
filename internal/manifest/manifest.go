@@ -374,12 +374,22 @@ func (m *Manifest) validate() []error {
 		}
 	}
 
+	// Each becomes one line of AUTOBOOT.DBP, or an entry name (§6.8).
+	for _, kv := range [][2]string{{"boot.exec", m.Boot.Exec}, {"boot.shell", m.Boot.Shell}, {"boot.os", m.Boot.OS}, {"boot.disc", m.Boot.Disc}, {"boot.parent", m.Boot.Parent}} {
+		if hasControl(kv[1]) {
+			add("%s: must not contain control characters, got %q", kv[0], kv[1])
+		}
+	}
 	if p := m.Boot.Parent; p != "" {
 		switch {
 		case strings.ContainsAny(p, `/\`):
 			add("boot.parent: must be a bare file name, got %q", p)
+		case strings.ContainsAny(p, `:*?"<>|`):
+			add("boot.parent: must not contain any of : * ? \" < > |, got %q", p)
 		case filepath.Ext(p) == "":
 			add("boot.parent: must include an extension, got %q", p)
+		case IsDeviceName(p):
+			add("boot.parent: must not be a device name, got %q", p)
 		}
 	}
 
@@ -550,6 +560,12 @@ func CheckName(name string) error {
 		return fmt.Errorf("must not be a device name, got %q", name)
 	}
 	return nil
+}
+
+// hasControl reports whether s holds a control character (U+0000 to
+// U+001F, U+007F).
+func hasControl(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f })
 }
 
 // IsDeviceName reports whether a file name is one Windows and DOS take

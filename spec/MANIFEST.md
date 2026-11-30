@@ -700,7 +700,8 @@ An implementation MUST reject a manifest that violates any of the following:
 | `skip` is set only if one of `exec`, `shell`, `os` is set, and is not negative. |
 | `input` is set only if one of `exec`, `shell`, `os` is set and `skip` is not, and is a sequence of characters and commands §5.3 defines. |
 | `shell` and `os` contain no extension, no leading `/` and no `\`. |
-| `parent` contains an extension and no `/`. |
+| `parent` contains an extension and no `/`, none of `\ : * ? " < > \|`, and is not a device name (as for `name`). |
+| `exec`, `shell`, `os`, `disc` and `parent` contain no control character (U+0000 to U+001F, U+007F): each becomes one line of `AUTOBOOT.DBP` or an entry name (§6.8). |
 | Paths are relative and have no empty, `.` or `..` component and no `\` (§2). |
 | `[[source.media]]` `id` values are unique. |
 | `[[extract]]` `media` refers to an existing `id`. |
