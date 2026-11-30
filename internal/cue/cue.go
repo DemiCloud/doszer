@@ -179,8 +179,48 @@ func Parse(data []byte) (*Sheet, error) {
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
-
+	if err := sheet.check(); err != nil {
+		return nil, err
+	}
 	return sheet, nil
+}
+
+// check applies the CUE sheet's structural rules, which a crafted or
+// damaged sheet breaks: track numbers 1-99, increasing; each track's
+// index numbers 0-99, increasing, with an INDEX 01; and index times that
+// never go back within a FILE. A sheet that breaks them has no track
+// layout to copy or hash (an INDEX 00 after INDEX 01 once imported as a
+// negative timecode).
+func (s *Sheet) check() error {
+	last := 0
+	for _, f := range s.Files {
+		pos := 0 // the FILE's last index time
+		for _, t := range f.Tracks {
+			if t.Number < 1 || t.Number > 99 {
+				return fmt.Errorf("track %d: number outside 1-99", t.Number)
+			}
+			if t.Number <= last {
+				return fmt.Errorf("track %d after track %d: numbers must increase", t.Number, last)
+			}
+			last = t.Number
+			prev := -1
+			for _, idx := range t.Indexes {
+				switch {
+				case idx.Number < 0 || idx.Number > 99:
+					return fmt.Errorf("track %d: INDEX %d outside 0-99", t.Number, idx.Number)
+				case idx.Number <= prev:
+					return fmt.Errorf("track %d: INDEX %02d after INDEX %02d", t.Number, idx.Number, prev)
+				case idx.Frames < pos:
+					return fmt.Errorf("track %d: INDEX %02d at %s, before %s", t.Number, idx.Number, FormatTimecode(idx.Frames), FormatTimecode(pos))
+				}
+				prev, pos = idx.Number, idx.Frames
+			}
+			if _, err := t.Index01(); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func lastFile(s *Sheet) *File {
@@ -199,7 +239,8 @@ func parseTimecode(s string) (int, error) {
 	m, err1 := strconv.Atoi(parts[0])
 	sec, err2 := strconv.Atoi(parts[1])
 	f, err3 := strconv.Atoi(parts[2])
-	if err1 != nil || err2 != nil || err3 != nil {
+	// Minutes to 999: a CD holds 80, and nothing overflows.
+	if err1 != nil || err2 != nil || err3 != nil || m < 0 || m > 999 || sec < 0 || sec > 59 || f < 0 || f >= FramesPerSecond {
 		return 0, fmt.Errorf("bad timecode %q", s)
 	}
 	return (m*60+sec)*FramesPerSecond + f, nil

@@ -68,6 +68,14 @@ func Import(image, dir string, offset int) (*Result, error) {
 	}); err != nil {
 		return fail(err)
 	}
+	written = append(written, res.Cue)
+	// What was written must read back as an image, or it isn't left to
+	// count as imported next time.
+	back, err := redump.OpenImage(res.Cue, 0)
+	if err != nil {
+		return fail(fmt.Errorf("%s: imported image doesn't read back: %w", res.Cue, err))
+	}
+	back.Close()
 	return res, nil
 }
 

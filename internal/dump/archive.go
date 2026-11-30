@@ -108,8 +108,12 @@ func manifestProblem(f *zip.File) string {
 // ImportArchive extracts a game's archive into dir, every file at its
 // path with the date recorded for it (its MS-DOS date and time, the one
 // DOSBox Pure reads), and returns how many files it wrote. A file already
-// in dir is an error, as is an entry naming a path outside it.
-func ImportArchive(archive, dir string) (int, error) {
+// in dir is an error, as is an entry naming a path outside it, a name no
+// file system holds, or two entries that would be one file (paths match
+// case-insensitively) or a file where a folder is. Every check comes
+// first; a write failing part-way removes what was written, so a failed
+// import leaves dir as it was.
+func ImportArchive(archive, dir string) (n int, err error) {
 	zr, err := zip.OpenReader(archive)
 	if err != nil {
 		return 0, err
@@ -120,28 +124,59 @@ func ImportArchive(archive, dir string) (int, error) {
 		path string
 	}
 	var entries []entry
+	files := map[string]string{} // upper-cased path: the entry's name
 	for _, f := range zr.File {
 		name := strings.ReplaceAll(f.Name, `\`, "/")
 		if strings.HasSuffix(name, "/") {
 			continue // a folder: made for the files in it
 		}
 		clean := pathpkg.Clean(name)
-		if pathpkg.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") || strings.Contains(clean, ":") {
+		if pathpkg.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") || isDrivePath(clean) {
 			return 0, fmt.Errorf("%s: entry %q is outside the archive's folder", archive, f.Name)
 		}
+		if strings.ContainsFunc(clean, func(r rune) bool { return r < 0x20 || r == 0x7f || strings.ContainsRune(`<>:"|?*`, r) }) {
+			return 0, fmt.Errorf("%s: entry %q: not a valid file name", archive, f.Name)
+		}
+		key := strings.ToUpper(clean)
+		if other, dup := files[key]; dup {
+			if other == f.Name {
+				return 0, fmt.Errorf("%s: entry %q appears twice", archive, f.Name)
+			}
+			return 0, fmt.Errorf("%s: entries %q and %q are one file (paths match case-insensitively)", archive, other, f.Name)
+		}
+		files[key] = f.Name
 		entries = append(entries, entry{f, filepath.Join(dir, filepath.FromSlash(clean))})
 	}
 	if len(entries) == 0 {
 		return 0, fmt.Errorf("%s: no files", archive)
+	}
+	for key, name := range files {
+		for d := pathpkg.Dir(key); d != "."; d = pathpkg.Dir(d) {
+			if other, ok := files[d]; ok {
+				return 0, fmt.Errorf("%s: entry %q is a file, and %q is in a folder of that name", archive, other, name)
+			}
+		}
 	}
 	for _, e := range entries {
 		if _, err := os.Stat(e.path); err == nil {
 			return 0, fmt.Errorf("%s already exists", e.path)
 		}
 	}
-	n := 0
+
+	var written, made []string
+	defer func() {
+		if err == nil {
+			return
+		}
+		for _, p := range written {
+			os.Remove(p)
+		}
+		for i := len(made) - 1; i >= 0; i-- {
+			os.Remove(made[i]) // only if empty
+		}
+	}()
 	for _, e := range entries {
-		if err := os.MkdirAll(filepath.Dir(e.path), 0o755); err != nil {
+		if made, err = mkdirAll(filepath.Dir(e.path), made); err != nil {
 			return n, err
 		}
 		rc, err := e.f.Open()
@@ -156,6 +191,7 @@ func ImportArchive(archive, dir string) (int, error) {
 		if err != nil {
 			return n, fmt.Errorf("%s: %w", e.f.Name, err)
 		}
+		written = append(written, e.path)
 		// The recorded wall-clock time, as the files' own clock tells it.
 		m := zipw.DOSModified(&e.f.FileHeader)
 		local := time.Date(m.Year(), m.Month(), m.Day(), m.Hour(), m.Minute(), m.Second(), 0, time.Local)
@@ -163,6 +199,34 @@ func ImportArchive(archive, dir string) (int, error) {
 		n++
 	}
 	return n, nil
+}
+
+// isDrivePath reports whether p starts with a drive: "C:" alone or
+// "C:/...". "a:b.txt" is only a name no file system holds.
+func isDrivePath(p string) bool {
+	return len(p) >= 2 && p[1] == ':' && (len(p) == 2 || p[2] == '/')
+}
+
+// mkdirAll is os.MkdirAll, adding each folder it creates to made,
+// outermost first.
+func mkdirAll(dir string, made []string) ([]string, error) {
+	var missing []string
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Stat(d); err == nil {
+			break
+		}
+		missing = append(missing, d)
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	for i := len(missing) - 1; i >= 0; i-- {
+		if err := os.Mkdir(missing[i], 0o755); err != nil && !os.IsExist(err) {
+			return made, err
+		}
+		made = append(made, missing[i])
+	}
+	return made, nil
 }
 
 // ErrDoszerArchive is ImportArchive's caller's answer for an archive

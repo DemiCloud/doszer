@@ -3,6 +3,7 @@ package cue
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -192,5 +193,33 @@ func TestParseSkipsBOM(t *testing.T) {
 	}
 	if len(sheet.Files) != 1 || sheet.Files[0].Name != "game.bin" {
 		t.Errorf("Parse() = %+v, want one FILE game.bin", sheet)
+	}
+}
+
+// Sheet.check: a sheet with no consistent track layout is refused as it
+// is parsed.
+func TestParseRejectsBadStructure(t *testing.T) {
+	const ok = "FILE \"d.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n"
+	tests := []struct{ name, sheet, want string }{
+		{"INDEX 00 after INDEX 01", ok + "  TRACK 02 AUDIO\n    INDEX 01 00:00:05\n    INDEX 00 00:00:10\n", "INDEX 00 after INDEX 01"},
+		{"index going back", ok + "  TRACK 02 AUDIO\n    INDEX 00 00:00:10\n    INDEX 01 00:00:05\n", "before"},
+		{"track 00", "FILE \"d.bin\" BINARY\n  TRACK 00 MODE1/2352\n    INDEX 01 00:00:00\n", "outside 1-99"},
+		{"track 4294967297", "FILE \"d.bin\" BINARY\n  TRACK 4294967297 MODE1/2352\n    INDEX 01 00:00:00\n", "outside 1-99"},
+		{"track repeated", ok + "  TRACK 01 AUDIO\n    INDEX 01 00:00:05\n", "must increase"},
+		{"no INDEX 01", "FILE \"d.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 00 00:00:00\n", "missing INDEX 01"},
+		{"negative timecode", "FILE \"d.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:-5\n", "bad timecode"},
+		{"frame 75", "FILE \"d.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:75\n", "bad timecode"},
+		{"second 60", "FILE \"d.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:60:00\n", "bad timecode"},
+		{"overflowing minutes", "FILE \"d.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 99999999999:00:00\n", "bad timecode"},
+	}
+	for _, tt := range tests {
+		if _, err := Parse([]byte(tt.sheet)); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
+		}
+	}
+	// A second FILE starts its times again.
+	two := ok + "FILE \"e.bin\" BINARY\n  TRACK 02 AUDIO\n    INDEX 00 00:00:00\n    INDEX 01 00:02:00\n"
+	if _, err := Parse([]byte(two)); err != nil {
+		t.Errorf("two FILEs: %v", err)
 	}
 }

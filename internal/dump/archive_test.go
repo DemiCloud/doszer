@@ -110,3 +110,32 @@ func TestInspectProblems(t *testing.T) {
 		}
 	}
 }
+
+// An archive that can't be imported whole is refused before anything is
+// written, so a failed import leaves no stray folder or file behind.
+func TestImportArchiveRefusesUpFront(t *testing.T) {
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"case duplicates", map[string]string{"GAME/A.TXT": "1", "game/a.txt": "2"}, "case-insensitively"},
+		{"file and folder", map[string]string{"GAME": "file", "GAME/X.TXT": "x"}, "is a file"},
+		{"question mark", map[string]string{"GAME/WHAT?.TXT": "x"}, "not a valid file name"},
+		{"colon", map[string]string{"a:b.txt": "x"}, "not a valid file name"},
+		{"control character", map[string]string{"A\x1bB.TXT": "x"}, "not a valid file name"},
+		{"drive letter", map[string]string{"C:/X.TXT": "x"}, "outside the archive's folder"},
+	}
+	for _, tt := range tests {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "game.zip")
+		writeZip(t, p, tt.files)
+		out := filepath.Join(dir, "src")
+		if _, err := ImportArchive(p, out); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
+		}
+		if _, err := os.Stat(out); err == nil {
+			t.Errorf("%s: left %s behind", tt.name, out)
+		}
+	}
+}
