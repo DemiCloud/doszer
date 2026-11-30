@@ -5,6 +5,7 @@ package verify
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -166,6 +167,41 @@ func isEpoch(t time.Time) bool {
 	return t.UTC().Format("2006-01-02T15:04:05Z") == "1980-01-01T00:00:00Z"
 }
 
+// zip64Max is the largest size or offset a ZIP header's 32-bit fields
+// hold; at or past it, the ZIP64 extra field carries the value.
+const zip64Max = 0xFFFFFFFF
+
+// checkExtra applies §8.2's extra field rule to f's central directory
+// record: none, except the ZIP64 extended information field (0x0001) when
+// a size or the local header's offset needs it.
+func checkExtra(f *zip.File) error {
+	if len(f.Extra) == 0 {
+		return nil
+	}
+	needs := f.UncompressedSize64 >= zip64Max || f.CompressedSize64 >= zip64Max
+	if !needs {
+		// The local header's offset: its data's, less the header (no
+		// extra field there for an entry this small).
+		if off, err := f.DataOffset(); err == nil && off-30-int64(len(f.Name)) >= zip64Max {
+			needs = true
+		}
+	}
+	for b := f.Extra; len(b) > 0; {
+		if len(b) < 4 {
+			return errors.New("malformed extra field")
+		}
+		id, n := binary.LittleEndian.Uint16(b), int(binary.LittleEndian.Uint16(b[2:]))
+		if len(b) < 4+n {
+			return errors.New("malformed extra field")
+		}
+		if id != 0x0001 || !needs {
+			return errors.New("must not have extra fields")
+		}
+		b = b[4+n:]
+	}
+	return nil
+}
+
 // checkDeterministic enforces the structural part of §8.2 that applies to
 // every entry regardless of its source: compression method, external
 // attributes, extra fields, no directory entries and path order. A collected or extracted
@@ -186,8 +222,8 @@ func checkDeterministic(files []*zip.File) []error {
 		if f.ExternalAttrs != 0 {
 			errs = append(errs, fmt.Errorf("%s: external attributes must be zero (§8.2)", f.Name))
 		}
-		if len(f.Extra) != 0 {
-			errs = append(errs, fmt.Errorf("%s: must not have extra fields (§8.2)", f.Name))
+		if err := checkExtra(f); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w (§8.2)", f.Name, err))
 		}
 		if strings.HasSuffix(f.Name, "/") {
 			errs = append(errs, fmt.Errorf("%s: must not be a directory entry (§8.2)", f.Name))

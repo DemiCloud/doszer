@@ -632,7 +632,10 @@ archive comment is exempt, §8.4):
   data track, or 1980-01-01 00:00:00 if it has no data track, that track
   has no primary volume descriptor, or the date is not specified there.
   Modification times are recorded in UTC.
-- Omit extra fields and set external attributes to zero.
+- Omit extra fields, except the ZIP64 extended information extra field
+  (header ID `0x0001`) on an entry whose size, or whose local header's
+  offset, is 4 GiB or more (0xFFFFFFFF) and so needs it, and set external
+  attributes to zero.
 - Write no directory entries: a directory exists only as part of the paths
   of the files in it.
 - Name every entry by a path as §2 defines it.
