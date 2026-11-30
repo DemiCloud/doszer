@@ -74,7 +74,9 @@ files cannot replace anything on it.
 ### 5.1 Encoding and location
 
 A manifest MUST be a [TOML 1.0](https://toml.io/en/v1.0.0) document encoded as
-UTF-8, named `DOSZ.TOML`, at the root of the source.
+UTF-8, named `DOSZ.TOML`, at the root of the source. An implementation MUST
+ignore a leading UTF-8 byte order mark (`EF BB BF`), which some editors
+write.
 
 ### 5.2 Top-level keys
 

@@ -90,7 +90,7 @@ func manifestProblem(f *zip.File) string {
 	var head struct {
 		Format int `toml:"format"`
 	}
-	if toml.Unmarshal(data, &head) == nil {
+	if toml.Unmarshal(manifest.TrimBOM(data), &head) == nil {
 		switch {
 		case head.Format > 0 && head.Format < manifest.FormatVersion:
 			return fmt.Sprintf("an old manifest (format %d; this doszer writes format %d)", head.Format, manifest.FormatVersion)

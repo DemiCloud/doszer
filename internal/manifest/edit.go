@@ -18,6 +18,7 @@ var (
 // replaced, else the key is added right after [boot], else a [boot] table
 // is appended. The result must still parse.
 func SetExec(data []byte, exec string) ([]byte, error) {
+	data = TrimBOM(data)
 	nl := "\n"
 	if bytes.Contains(data, []byte("\r\n")) {
 		nl = "\r\n"

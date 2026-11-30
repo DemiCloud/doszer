@@ -434,3 +434,16 @@ func TestReadZipCapsSize(t *testing.T) {
 		}
 	}
 }
+
+// A leading byte order mark is ignored (§5.1): Notepad's "UTF-8 with BOM"
+// was refused as "invalid character at start of key".
+func TestParseBOM(t *testing.T) {
+	m, err := Parse([]byte("\xEF\xBB\xBFformat = 1\nname = 'Example Game'\n"), "x")
+	if err != nil || m.Name != "Example Game" {
+		t.Fatalf("%v, %v", m, err)
+	}
+	out, err := SetExec([]byte("\xEF\xBB\xBFformat = 1\n[boot]\nexec = 'C:\\A.EXE'\n"), `C:\B.EXE`)
+	if err != nil || !strings.Contains(string(out), `B.EXE`) || strings.Contains(string(out), "A.EXE") {
+		t.Fatalf("SetExec: %q, %v", out, err)
+	}
+}

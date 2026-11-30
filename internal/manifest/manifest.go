@@ -305,9 +305,16 @@ func readMax(r io.Reader) ([]byte, error) {
 	return data, nil
 }
 
+// TrimBOM is data without a leading UTF-8 byte order mark, which §5.1
+// says to ignore (Notepad's "UTF-8 with BOM", PowerShell 5's utf8).
+func TrimBOM(data []byte) []byte {
+	return bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))
+}
+
 // Parse parses and validates manifest data. defaultName is used when the
 // manifest does not set name.
 func Parse(data []byte, defaultName string) (*Manifest, error) {
+	data = TrimBOM(data)
 	var raw map[string]any
 	if err := toml.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("%s: %w", FileName, err)
