@@ -174,7 +174,7 @@ func ImportArchive(archive, dir string) (n int, err error) {
 		return 0, fmt.Errorf("%s: no files", archive)
 	}
 	for key, name := range files {
-		for d := pathpkg.Dir(key); d != "."; d = pathpkg.Dir(d) {
+		for d := pathpkg.Dir(key); d != "." && d != "/"; d = pathpkg.Dir(d) {
 			if other, ok := files[d]; ok {
 				return 0, fmt.Errorf("%s: entry %q is a file, and %q is in a folder of that name", archive, other, name)
 			}

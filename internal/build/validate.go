@@ -40,7 +40,7 @@ func ValidateArchiveContent(paths []string, model manifest.Model) error {
 	}
 	for _, key := range slices.Sorted(maps.Keys(files)) {
 		p := files[key]
-		for d := path.Dir(key); d != "."; d = path.Dir(d) {
+		for d := path.Dir(key); d != "." && d != "/"; d = path.Dir(d) {
 			if other, ok := files[d]; ok {
 				errs = append(errs, fmt.Errorf("%s is a file, and %s is in a directory of that name (§11)", other, p))
 			}

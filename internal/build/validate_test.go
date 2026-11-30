@@ -26,6 +26,7 @@ func TestValidateArchiveContent(t *testing.T) {
 		{"a file and a folder, in other case", manifest.ModelPlain, []string{"game", "GAME/SUB/X.DAT"}, true},
 		{"a directory entry beside its files is fine", manifest.ModelPlain, []string{"GAME/", "GAME/GAME.EXE"}, false},
 		{"similar names are fine", manifest.ModelPlain, []string{"GAME.EXE", "GAME/GAME.EXE", "GAMES/X"}, false},
+		{"absolute and climbing names end", manifest.ModelPlain, []string{"/abs/evil3.txt", "../../../evil.txt", "GAME/../../evil5.txt"}, true},
 	}
 
 	for _, tt := range tests {
