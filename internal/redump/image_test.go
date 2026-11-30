@@ -3,6 +3,7 @@ package redump
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
 	"io"
 	"os"
 	"path/filepath"
@@ -274,5 +275,51 @@ func TestOpenISO(t *testing.T) {
 	}
 	if _, err := OpenImage(filepath.Join(dir, "disc.iso"), 6); err == nil {
 		t.Error("offset accepted for 2048-byte sectors")
+	}
+}
+
+// A sheet whose files can't give a track layout is refused when opened,
+// so dump --from writes nothing for it.
+func TestOpenImageRefusesBadFiles(t *testing.T) {
+	sector := make([]byte, 2352)
+	wav := func(dataSize uint32, pcm int) []byte {
+		var b bytes.Buffer
+		b.WriteString("RIFF")
+		binary.Write(&b, binary.LittleEndian, uint32(36+pcm))
+		b.WriteString("WAVEfmt ")
+		binary.Write(&b, binary.LittleEndian, []uint32{16})
+		binary.Write(&b, binary.LittleEndian, []uint16{1, 2})
+		binary.Write(&b, binary.LittleEndian, []uint32{44100, 44100 * 4})
+		binary.Write(&b, binary.LittleEndian, []uint16{4, 16})
+		b.WriteString("data")
+		binary.Write(&b, binary.LittleEndian, dataSize)
+		b.Write(make([]byte, pcm))
+		return b.Bytes()
+	}
+	tests := []struct {
+		name  string
+		sheet string
+		files map[string][]byte
+		dir   string
+		want  string
+	}{
+		{"FILE is a folder", "FILE \"adir\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n", nil, "adir", "not a file"},
+		{"empty BIN", "FILE \"d.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n", map[string][]byte{"d.bin": nil}, "", "empty"},
+		{"BIN not whole sectors", "FILE \"d.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n", map[string][]byte{"d.bin": append(bytes.Clone(sector), 1, 2, 3)}, "", "no whole number"},
+		{"WAV data past its end", "FILE \"d.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\nFILE \"a.wav\" WAVE\n TRACK 02 AUDIO\n  INDEX 01 00:00:00\n",
+			map[string][]byte{"d.bin": sector, "a.wav": wav(0xFFFFFFFF, 2352)}, "", "runs past the file's end"},
+	}
+	for _, tt := range tests {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "disc.cue"), []byte(tt.sheet), 0o644)
+		for n, d := range tt.files {
+			os.WriteFile(filepath.Join(dir, n), d, 0o644)
+		}
+		if tt.dir != "" {
+			os.Mkdir(filepath.Join(dir, tt.dir), 0o755)
+		}
+		if _, err := OpenImage(filepath.Join(dir, "disc.cue"), 0); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
+		}
 	}
 }

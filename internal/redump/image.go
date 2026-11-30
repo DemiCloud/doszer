@@ -288,6 +288,9 @@ func readImage(fsys fs.FS, cueName string, offset int) (*Image, error) {
 		if err != nil {
 			return "", 0, err
 		}
+		if !info.Mode().IsRegular() {
+			return "", 0, errors.New("not a file")
+		}
 		return p, info.Size(), nil
 	}, func(key string) (io.ReadCloser, error) { return fsys.Open(key) })
 	if err != nil {
@@ -320,6 +323,12 @@ func readImage(fsys fs.FS, cueName string, offset int) (*Image, error) {
 			it.Size += n
 		}
 		frames := (rt.End - start) / fsize
+		switch {
+		case frames == 0:
+			return nil, fmt.Errorf("track %d is empty", t.Number)
+		case (rt.End-start)%fsize != 0:
+			return nil, fmt.Errorf("track %d: %d bytes is no whole number of %d-byte sectors", t.Number, rt.End-start, fsize)
+		}
 		it.parts = append(it.parts, part{name: rt.FilePath, off: start, size: frames * fsize, mode1: mode1, lba: lba + it.Size/2352})
 		it.Size += frames * 2352
 		it.Pregap = inFile

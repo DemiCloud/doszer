@@ -52,9 +52,13 @@ func ResolveOpen(sheet *Sheet, resolve FileResolver, open func(key string) (io.R
 			return "", 0, err
 		}
 		defer rc.Close()
+		fileSize := size
 		off, size, err := WAVDataFrom(rc)
 		if err != nil {
 			return "", 0, err
+		}
+		if off+size > fileSize {
+			return "", 0, fmt.Errorf("WAV data chunk of %d bytes runs past the file's end", size)
 		}
 		wavData[key] = off
 		return key, size, nil

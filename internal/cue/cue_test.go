@@ -223,3 +223,10 @@ func TestParseRejectsBadStructure(t *testing.T) {
 		t.Errorf("two FILEs: %v", err)
 	}
 }
+
+func TestParseRejectsRepeatedFile(t *testing.T) {
+	s := "FILE \"d.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\nFILE \"D.BIN\" BINARY\n TRACK 02 AUDIO\n  INDEX 01 00:00:00\n"
+	if _, err := Parse([]byte(s)); err == nil || !strings.Contains(err.Error(), "listed twice") {
+		t.Errorf("err = %v", err)
+	}
+}

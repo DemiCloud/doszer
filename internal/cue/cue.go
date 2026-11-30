@@ -186,14 +186,23 @@ func Parse(data []byte) (*Sheet, error) {
 }
 
 // check applies the CUE sheet's structural rules, which a crafted or
-// damaged sheet breaks: track numbers 1-99, increasing; each track's
+// damaged sheet breaks: each FILE listed once; track numbers 1-99,
+// increasing; each track's
 // index numbers 0-99, increasing, with an INDEX 01; and index times that
 // never go back within a FILE. A sheet that breaks them has no track
 // layout to copy or hash (an INDEX 00 after INDEX 01 once imported as a
 // negative timecode).
 func (s *Sheet) check() error {
 	last := 0
+	files := map[string]bool{}
 	for _, f := range s.Files {
+		// One FILE line per file: the same file listed again would be
+		// copied again per line.
+		key := strings.ToUpper(strings.ReplaceAll(f.Name, `\`, "/"))
+		if files[key] {
+			return fmt.Errorf("FILE %q listed twice", f.Name)
+		}
+		files[key] = true
 		pos := 0 // the FILE's last index time
 		for _, t := range f.Tracks {
 			if t.Number < 1 || t.Number > 99 {
