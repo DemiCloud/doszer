@@ -3,6 +3,8 @@ package dump
 import (
 	"bytes"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -155,5 +157,42 @@ func TestDecodeIMD(t *testing.T) {
 		if _, err := decodeIMD(bytes.NewReader([]byte(bad))); err == nil {
 			t.Errorf("%q decoded, want an error", bad)
 		}
+	}
+}
+
+// A decompression bomb stops as its sectors pass a floppy's size, not
+// after every track is expanded: 40000 tracks of 255 compressed sectors
+// once cost 5.8 GB before the size check.
+func TestDecodeIMDBomb(t *testing.T) {
+	var b bytes.Buffer
+	b.WriteString("IMD 1.18\x1A")
+	for tr := range 4000 {
+		const n = 60
+		b.Write([]byte{5, byte(tr / 2), byte(tr % 2), n, 2})
+		for i := range n {
+			b.WriteByte(byte(i + 1))
+		}
+		for range n {
+			b.Write([]byte{2, 0xE5})
+		}
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := decodeIMD(bytes.NewReader(b.Bytes()))
+	runtime.ReadMemStats(&after)
+	if err == nil || !strings.Contains(err.Error(), "no floppy disk") {
+		t.Errorf("err = %v", err)
+	}
+	if d := after.TotalAlloc - before.TotalAlloc; d > 64<<20 {
+		t.Errorf("allocated %d bytes", d)
+	}
+
+	// More sectors on a track than any floppy has.
+	b.Reset()
+	b.WriteString("IMD 1.18\x1A")
+	b.Write([]byte{5, 0, 0, 255, 2})
+	b.Write(make([]byte, 255))
+	if _, err := decodeIMD(bytes.NewReader(b.Bytes())); err == nil || !strings.Contains(err.Error(), "255 sectors on a track") {
+		t.Errorf("255 sectors: err = %v", err)
 	}
 }

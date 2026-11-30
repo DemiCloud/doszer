@@ -39,6 +39,9 @@ type imdTrack struct {
 // extra cylinders.
 const maxIMDSize = 4 << 20
 
+// maxIMDSectors bounds a track's sectors: a 2.88 MB disk has 36.
+const maxIMDSectors = 63
+
 // decodeIMD converts an ImageDisk image of a PC disk (MFM, 512-byte
 // sectors numbered alike on every track) to raw sectors, the layout of
 // a .img. A disk that isn't one - FM, other sector sizes, sectors
@@ -53,6 +56,7 @@ func decodeIMD(r io.Reader) (*imdDisk, error) {
 	}
 	disk := &imdDisk{Comment: string(bytes.TrimRight(head[:len(head)-1], "\r\n"))}
 	var tracks []imdTrack
+	var total int64 // bytes of sectors decoded, checked as they come
 	for {
 		t, err := readIMDTrack(br)
 		if err == io.EOF {
@@ -60,6 +64,9 @@ func decodeIMD(r io.Reader) (*imdDisk, error) {
 		}
 		if err != nil {
 			return nil, fmt.Errorf("track %d: %w", len(tracks), err)
+		}
+		if total += int64(len(t.ids)) * sectorSize; total > maxIMDSize {
+			return nil, fmt.Errorf("more than %d bytes of sectors: no floppy disk", maxIMDSize)
 		}
 		tracks = append(tracks, *t)
 	}
@@ -167,6 +174,8 @@ func readIMDTrack(br *bufio.Reader) (*imdTrack, error) {
 		return nil, errors.New("FM recording: not a PC disk")
 	case code != 2:
 		return nil, fmt.Errorf("sectors of %s bytes, not 512: not a PC disk", sectorBytes(code))
+	case n > maxIMDSectors:
+		return nil, fmt.Errorf("%d sectors on a track: no floppy disk", n)
 	}
 	for i := range n {
 		t.ids = append(t.ids, int(m[i]))
