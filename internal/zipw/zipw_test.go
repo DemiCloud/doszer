@@ -3,6 +3,8 @@ package zipw
 import (
 	"archive/zip"
 	"bytes"
+	"compress/flate"
+	"hash/crc32"
 	"strings"
 	"testing"
 	"time"
@@ -73,5 +75,49 @@ func TestToDOSTimeClampsOutOfRangeYears(t *testing.T) {
 	date, _ = toDOSTime(tooLate)
 	if year := 1980 + int(date>>9); year != dosMaxYear {
 		t.Errorf("toDOSTime(3000) year = %d, want %d", year, dosMaxYear)
+	}
+}
+
+// AddRaw checks what it copies through: a corrupt entry once repacked
+// "successfully" into another corrupt archive.
+func TestAddRawChecksContent(t *testing.T) {
+	content := []byte(strings.Repeat("doszer raw pass-through ", 200))
+	var deflated bytes.Buffer
+	fw, _ := flate.NewWriter(&deflated, flate.BestCompression)
+	fw.Write(content)
+	fw.Close()
+	good := deflated.Bytes()
+	broken := bytes.Clone(good)
+	for i := 2; i < len(broken); i++ {
+		broken[i] = 0xff
+	}
+	sum := crc32.ChecksumIEEE(content)
+	n := uint64(len(content))
+	tests := []struct {
+		name    string
+		method  uint16
+		crc     uint32
+		size    uint64
+		body    []byte
+		wantErr string
+	}{
+		{"deflate ok", zip.Deflate, sum, n, good, ""},
+		{"store ok", zip.Store, sum, n, content, ""},
+		{"deflate wrong CRC", zip.Deflate, sum ^ 1, n, good, "checksum error"},
+		{"store wrong CRC", zip.Store, sum ^ 1, n, content, "checksum error"},
+		{"deflate wrong size", zip.Deflate, sum, n + 1, good, "want"},
+		{"deflate broken stream", zip.Deflate, sum, n, broken, "corrupt compressed data"},
+		{"unknown method", 99, sum, n, good, "not Store or Deflate"},
+	}
+	for _, tt := range tests {
+		var buf bytes.Buffer
+		w := New(&buf)
+		err := w.AddRaw("A.BIN", tt.method, tt.crc, uint64(len(tt.body)), tt.size, bytes.NewReader(tt.body), time.Time{})
+		switch {
+		case tt.wantErr == "" && err != nil:
+			t.Errorf("%s: %v", tt.name, err)
+		case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.wantErr)
+		}
 	}
 }

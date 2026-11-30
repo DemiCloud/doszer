@@ -4,6 +4,8 @@ package zipw
 import (
 	"archive/zip"
 	"bytes"
+	"compress/flate"
+	"fmt"
 	"hash/crc32"
 	"io"
 	"os"
@@ -167,8 +169,13 @@ func (s *spool) close() {
 // AddRaw writes one entry whose content is already compressed, copying it
 // through unchanged rather than compressing it: method, crc32 and both
 // sizes must already describe body exactly, as they would for the zip.File
-// an already-compressed entry was read from.
+// an already-compressed entry was read from. They are checked as it is
+// copied - the content inflated into a CRC-32, in the same pass - so a
+// corrupt entry fails rather than being passed on.
 func (w *Writer) AddRaw(name string, method uint16, crc32 uint32, compressedSize, uncompressedSize uint64, body io.Reader, modified time.Time) error {
+	if method != zip.Store && method != zip.Deflate {
+		return fmt.Errorf("compression method %d: not Store or Deflate", method)
+	}
 	fh := &zip.FileHeader{
 		Name:               name,
 		Method:             method,
@@ -186,8 +193,52 @@ func (w *Writer) AddRaw(name string, method uint16, crc32 uint32, compressedSize
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(fw, body)
+	checked, wait := checkRaw(body, method, crc32, uncompressedSize)
+	n, err := io.Copy(fw, checked)
+	if werr := wait(); err == nil {
+		err = werr
+	}
+	if err == nil && uint64(n) != compressedSize {
+		err = fmt.Errorf("compressed size %d, want %d", n, compressedSize)
+	}
 	return err
+}
+
+// checkRaw returns body teed into a check of the content it holds against
+// crc and size: inflated (Deflate) or as it is (Store) into a CRC-32.
+// wait, called once body has been read, reports a mismatch; a broken
+// Deflate stream fails the read itself.
+func checkRaw(body io.Reader, method uint16, crc uint32, size uint64) (io.Reader, func() error) {
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		var r io.Reader = pr
+		if method == zip.Deflate {
+			fr := flate.NewReader(pr)
+			defer fr.Close()
+			r = fr
+		}
+		h := crc32.NewIEEE()
+		n, err := io.Copy(h, r)
+		if err != nil {
+			err = fmt.Errorf("corrupt compressed data: %w", err)
+			pr.CloseWithError(err)
+			done <- err
+			return
+		}
+		io.Copy(io.Discard, pr) // anything after the Deflate stream's end
+		switch {
+		case uint64(n) != size:
+			err = fmt.Errorf("content is %d bytes, want %d", n, size)
+		case h.Sum32() != crc:
+			err = fmt.Errorf("checksum error: CRC-32 %08x, want %08x", h.Sum32(), crc)
+		}
+		done <- err
+	}()
+	return io.TeeReader(body, pw), func() error {
+		pw.Close()
+		return <-done
+	}
 }
 
 // SetComment sets the archive comment, written by Close (at most 65535
