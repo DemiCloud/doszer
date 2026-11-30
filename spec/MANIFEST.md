@@ -704,6 +704,7 @@ An implementation MUST reject a manifest that violates any of the following:
 | `exec`, `shell`, `os`, `disc` and `parent` contain no control character (U+0000 to U+001F, U+007F): each becomes one line of `AUTOBOOT.DBP` or an entry name (§6.8). |
 | Paths are relative and have no empty, `.` or `..` component and no `\` (§2). |
 | `[[source.media]]` `id` values are unique. |
+| `[[file]]` `path` values are unique, matched case-insensitively (§2). |
 | `[[extract]]` `media` refers to an existing `id`. |
 | `sha1` and `redump_sha1` values are 40 lowercase hexadecimal characters. |
 | `audio` is `"ogg"` or `"wav"`. |
@@ -718,7 +719,8 @@ An implementation MUST reject an archive build that would contain, under the
 shell model, `WINDOWS/WIN.INI`, `WINDOWS/SYSTEM.INI`, `WINDOWS/PROGMAN.INI` or
 `WINDOWS/*.GRP`, or, under the shell or OS image model, `DOSBOX.BAT`.
 It MUST also reject a build in which flattening (§6.3) would give two entries
-the same path, and one whose `[icon]` `path` does not exist, or is neither an
+the same path, in which two entries' paths match (§2) or one entry's path
+is a directory of another's (`GAME` beside `GAME/GAME.EXE`), and one whose `[icon]` `path` does not exist, or is neither an
 ICO file, an image (§6.8.4) nor a program with an icon group numbered
 `index`.
 

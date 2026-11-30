@@ -21,6 +21,11 @@ func TestValidateArchiveContent(t *testing.T) {
 		{"OS image with DOSBOX.BAT", manifest.ModelOS, []string{"DOSBOX.BAT"}, true},
 		{"plain with DOSBOX.BAT is fine", manifest.ModelPlain, []string{"DOSBOX.BAT"}, false},
 		{"nested DOSBOX.BAT is fine", manifest.ModelShell, []string{"SUB/DOSBOX.BAT"}, false},
+		{"paths differing in case", manifest.ModelPlain, []string{"A.TXT", "a.txt"}, true},
+		{"a file and a folder of one name", manifest.ModelPlain, []string{"GAME", "GAME/GAME.EXE"}, true},
+		{"a file and a folder, in other case", manifest.ModelPlain, []string{"game", "GAME/SUB/X.DAT"}, true},
+		{"a directory entry beside its files is fine", manifest.ModelPlain, []string{"GAME/", "GAME/GAME.EXE"}, false},
+		{"similar names are fine", manifest.ModelPlain, []string{"GAME.EXE", "GAME/GAME.EXE", "GAMES/X"}, false},
 	}
 
 	for _, tt := range tests {

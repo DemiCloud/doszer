@@ -138,6 +138,7 @@ func TestParseInvalid(t *testing.T) {
 		{"file path is dot", "format = 1\n[[file]]\npath = \".\"\ntext = \"\"", `file[0].path: must not have a "." component`},
 		{"file path doubled slash", "format = 1\n[[file]]\npath = \"GAME//X.TXT\"\ntext = \"\"", "file[0].path: must not have an empty component"},
 		{"file path trailing slash", "format = 1\n[[file]]\npath = \"GAME/X.TXT/\"\ntext = \"\"", "file[0].path: must not have an empty component"},
+		{"file paths differing in case", "format = 1\n[[file]]\npath = \"A.TXT\"\ntext = \"\"\n[[file]]\npath = \"a.txt\"\ntext = \"\"", `file[1].path: "a.txt" is file[0]'s`},
 		{"file path backslash", "format = 1\n[[file]]\npath = 'GAME\\X.TXT'\ntext = \"\"", "file[0].path: must use / as separator"},
 		{"extract to with dot", "format = 1\n[[source.media]]\nid = \"a\"\ntracks = [{type=\"data\",sha1=\"0123456789abcdef0123456789abcdef01234567\"}]\n[[extract]]\nmedia = \"a\"\nfrom = \"/\"\nto = \"GAME/.\"", `extract[0].to: must not have a "." component`},
 		{"extract from absolute", "format = 1\n[[source.media]]\nid = \"a\"\ntracks = [{type=\"data\",sha1=\"0123456789abcdef0123456789abcdef01234567\"}]\n[[extract]]\nmedia = \"a\"\nfrom = \"/RESOURCE\"\nto = \"GAME\"", "extract[0].from: must not have an empty component"},

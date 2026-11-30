@@ -3,6 +3,9 @@ package build
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/manifest"
@@ -21,12 +24,26 @@ var shellForbidden = []string{
 func ValidateArchiveContent(paths []string, model manifest.Model) error {
 	var errs []error
 
+	files := map[string]string{} // upper-cased path: the entry's
 	for _, p := range paths {
 		if strings.HasSuffix(p, "/") {
 			continue
 		}
 		if err := manifest.CheckPath(p); err != nil {
 			errs = append(errs, fmt.Errorf("entry name %v (§8.2)", err))
+		}
+		key := strings.ToUpper(p)
+		if other, ok := files[key]; ok {
+			errs = append(errs, fmt.Errorf("%s and %s name one file: paths match case-insensitively (§2, §11)", other, p))
+		}
+		files[key] = p
+	}
+	for _, key := range slices.Sorted(maps.Keys(files)) {
+		p := files[key]
+		for d := path.Dir(key); d != "."; d = path.Dir(d) {
+			if other, ok := files[d]; ok {
+				errs = append(errs, fmt.Errorf("%s is a file, and %s is in a directory of that name (§11)", other, p))
+			}
 		}
 	}
 

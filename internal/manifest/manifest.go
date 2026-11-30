@@ -485,9 +485,15 @@ func (m *Manifest) validate() []error {
 	}
 
 	// [[file]]
+	filePaths := map[string]int{}
 	for i, f := range m.File {
 		if err := checkRelativePath(f.Path); err != nil {
 			add("file[%d].path: %v", i, err)
+		}
+		if j, dup := filePaths[strings.ToUpper(f.Path)]; dup {
+			add("file[%d].path: %q is file[%d]'s, matched case-insensitively", i, f.Path, j)
+		} else {
+			filePaths[strings.ToUpper(f.Path)] = i
 		}
 		if f.Text == nil {
 			add("file[%d].text: must be set", i)
