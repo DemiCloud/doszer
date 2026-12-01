@@ -646,7 +646,7 @@ waits on a game that needs it.
 12. dospe name map (requested 2026-12-01, not started): when building an
     archive for the dospe runtime, rename long file names to dospe's
     hashed 8.3 names and write `C:\DOSPE\NAMES.MAP`, by importing dospe's
-    `pack` module (package `namemap`; `replace` to `../dospe/pack` until it
+    `dospe-pack` module (package `namemap`; `replace` to `../dospe-pack` until it
     has a remote), never a copy of its logic. Spec: dospe
     `docs/longnames.md`. DOSBox Pure has no long-name API in DOS sessions.
 
