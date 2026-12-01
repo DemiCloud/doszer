@@ -642,7 +642,7 @@ waits on a game that needs it.
     `debug/pe`'s `ImportedSymbols` drops ordinal imports (used in
     `internal/install/dlls.go`), so parse the import and delay-import
     directories directly. A working draft (Go, stdlib, tests with
-    zig-built fixtures) is in dospe's `.scratch/tools/T8`.
+    zig-built fixtures) is in dospe's `tools/census`.
 12. dospe name map (requested 2026-12-01, not started): when building an
     archive for the dospe runtime, rename long file names to dospe's
     hashed 8.3 names and write `C:\DOSPE\NAMES.MAP`, by importing dospe's
