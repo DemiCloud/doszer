@@ -632,6 +632,17 @@ waits on a game that needs it.
       is a DOS-hosted Win32 runtime planned in its own repository.
     - Next: a headless Win98 SE unattended install probe (`TestProbe`),
       then the spec.
+11. Win32 import census (requested 2026-12-01, not started): read the
+    import tables of every PE in a `.dosz` (EXEs and the game's own DLLs;
+    skip Microsoft redistributables) and record the whole archive's
+    dependency list (DLL, function name or ordinal, delay-load), plus
+    threads/DirectDraw/DirectSound use and the count of non-8.3 names, in
+    local metadata (cached; archives rarely change), with a summary across
+    the library. It tells which archives a runtime such as dospe can run.
+    `debug/pe`'s `ImportedSymbols` drops ordinal imports (used in
+    `internal/install/dlls.go`), so parse the import and delay-import
+    directories directly. A working draft (Go, stdlib, tests with
+    zig-built fixtures) is in dospe's `.scratch/tools/T8`.
 
 `internal/config` is implemented (wiki "Configuration"); `build` and
 `repack` consume `build.ogg_quality`, `install` and `run` the rest. With the OS image
