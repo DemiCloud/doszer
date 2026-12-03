@@ -100,6 +100,7 @@ func init() {
 		{"prepare", "make a game-ready copy of a Windows shell or OS image", runPrepare},
 		{"info", "show what an archive or source directory holds", runInfo},
 		{"deps", "show what archives need: parents, shell or OS image", runDeps},
+		{"imports", "list the Windows functions an archive's programs import", runImports},
 		{"verify", "check archives against their manifests and the specification", runVerify},
 		{"lint", "warn about what makes archives worse without making them wrong", runLint},
 		{"export", "copy archives, with what they need, into a frontend's folders or a ZIP", runExport},
@@ -259,7 +260,7 @@ func newFlags(name string) *pflag.FlagSet {
 }
 
 // dataCommands are the commands with a result --format can encode.
-var dataCommands = map[string]bool{"start": true, "child": true, "deps": true, "lint": true, "export": true, "info": true, "verify": true, "set": true, "version": true, "env": true, "config": true, "logs": true, "pad": true}
+var dataCommands = map[string]bool{"start": true, "child": true, "deps": true, "imports": true, "lint": true, "export": true, "info": true, "verify": true, "set": true, "version": true, "env": true, "config": true, "logs": true, "pad": true}
 
 // format is the resolved --format of the command running.
 var format = output.Plain
