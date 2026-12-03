@@ -114,3 +114,23 @@ func TestScan(t *testing.T) {
 		t.Errorf("dll = %+v", d)
 	}
 }
+
+func TestScanCached(t *testing.T) {
+	dir := t.TempDir()
+	cacheDir = func() (string, error) { return dir, nil }
+	p := filepath.Join(t.TempDir(), "x.dosz")
+	out, _ := os.Create(p)
+	zw := zip.NewWriter(out)
+	w, _ := zw.Create("GAME.EXE")
+	w.Write(testPE("kernel32.dll"))
+	zw.Close()
+	out.Close()
+	a, hit, err := ScanCached(p)
+	if err != nil || hit {
+		t.Fatalf("first: hit=%v err=%v", hit, err)
+	}
+	b, hit, err := ScanCached(p)
+	if err != nil || !hit || !reflect.DeepEqual(a, b) {
+		t.Fatalf("second: hit=%v err=%v equal=%v", hit, err, reflect.DeepEqual(a, b))
+	}
+}

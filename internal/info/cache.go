@@ -38,8 +38,8 @@ type cachedHashes struct {
 	Content string `json:"content"`
 }
 
-// fingerprint names an archive's state for the cache.
-func fingerprint(fi os.FileInfo, zr *zip.Reader) string {
+// Fingerprint names an archive's state for the cache.
+func Fingerprint(fi os.FileInfo, zr *zip.Reader) string {
 	h := sha256.New()
 	var b [8]byte
 	put := func(v uint64) {

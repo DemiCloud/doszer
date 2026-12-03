@@ -96,7 +96,7 @@ func ReadWith(p string, dat *puredos.DB) (*Report, error) {
 	}
 	r := &Report{Path: p, Size: fi.Size(), Comment: zr.Comment}
 	var progs []platform.Program
-	key := fingerprint(fi, zr)
+	key := Fingerprint(fi, zr)
 	if c, ok := loadHashes(key); ok {
 		r.SHA256, r.Content = c.SHA256, c.Content
 	} else {

@@ -147,6 +147,10 @@ func read(dir, p string, dat *puredos.DB) Game {
 	}
 	if g.Boot != "" {
 		g.System = path.Base(g.Boot)
+		switch strings.ToLower(path.Ext(g.System)) { // a real extension, not "Windows 3.1"'s ".1"
+		case ".dosz", ".zip", ".img", ".vhd":
+			g.System = strings.TrimSuffix(g.System, path.Ext(g.System))
+		}
 	}
 	for _, l := range c.Links[1:] {
 		g.Parents = append(g.Parents, l.Name)

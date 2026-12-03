@@ -19,7 +19,7 @@ Options:
 	if ok, err := parse(fs, args, help, 1, 1); !ok {
 		return err
 	}
-	rep, err := imports.Scan(fs.Arg(0))
+	rep, _, err := imports.ScanCached(fs.Arg(0))
 	if err != nil {
 		return fmt.Errorf("imports: %w", err)
 	}

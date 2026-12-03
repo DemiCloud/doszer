@@ -94,7 +94,7 @@ checked, edited and rebuilt byte for byte.
   **lint** for what makes it worse (no icon, unidentified discs, a
   Windows too old for its programs); **info** for hashes, programs and
   what they need; **deps** for its parent chain and system files;
-  **imports** for the Windows functions its programs call.
+  **imports** for the Windows functions its programs call (cached).
 - **Edit in place**: change the name, boot system, start program, CPU
   limit, icon or mapping in the window; `repack` rebuilds from the
   embedded manifest, `set` swaps an OS image or parent across many
