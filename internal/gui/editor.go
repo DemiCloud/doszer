@@ -338,7 +338,8 @@ func (a *app) regenerate() {
 		}
 	}
 	reg := start.FindRegistry(e.program, func(p string) bool { return e.files[strings.ToUpper(p)] })
-	text, err := start.Batch(model, e.program, reg, display)
+	wait := strings.Contains(strings.ToUpper(e.bat.text()), "WAITEXE") // keep a wait line
+	text, err := start.Batch(model, e.program, reg, display, wait)
 	if err != nil {
 		e.err = err.Error()
 		return

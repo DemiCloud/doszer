@@ -160,7 +160,11 @@ type Options struct {
 	Force   bool   // replace an existing WINDOWS.BAT
 	DryRun  bool   // report without writing
 	Display string // OS image model: a display mode to switch to first, WxHxBPP (640x480x8: 256 colours)
+	Wait    bool   // OS image model: after the program returns, wait until its process ends (WAITEXE)
 }
+
+// waitExe is where `prepare os` puts WAITEXE in the image.
+const waitExe = `C:\WINDOWS\WAITEXE.EXE`
 
 // displayMode is a QuickRes mode: width x height x bits per pixel.
 var displayMode = regexp.MustCompile(`^[0-9]{3,4}x[0-9]{3,4}x(4|8|15|16|24|32)$`)
@@ -187,6 +191,9 @@ func Set(source, program string, o Options) (*Result, error) {
 			return nil, fmt.Errorf("--display %s: want WIDTHxHEIGHTxBITS, e.g. 640x480x8", o.Display)
 		}
 	}
+	if o.Wait && m.Model() != manifest.ModelOS {
+		return nil, errors.New("--wait: only under the OS image model (Windows 9x)")
+	}
 	res := &Result{Model: m.Model().String()}
 	if m.Model() == manifest.ModelPlain {
 		res.Exec = dos
@@ -207,7 +214,7 @@ func Set(source, program string, o Options) (*Result, error) {
 		_, err := os.Stat(filepath.Join(source, filepath.FromSlash(p)))
 		return err == nil
 	})
-	batch, err := Batch(m.Model(), program, reg, o.Display)
+	batch, err := Batch(m.Model(), program, reg, o.Display, o.Wait)
 	if err != nil {
 		return nil, err
 	}
@@ -246,8 +253,10 @@ func winPath(rel string) string {
 
 // Batch is the WINDOWS.BAT that starts program (a source path) under the
 // shell or OS image model: restoring registry (an INSTALL.REG source
-// path, or ""), switching to display first (WxHxBPP, or "").
-func Batch(model manifest.Model, program, registry, display string) (string, error) {
+// path, or ""), switching to display first (WxHxBPP, or ""). With wait,
+// it then waits for the program's process to end, for a program whose
+// launcher returns while the game runs on.
+func Batch(model manifest.Model, program, registry, display string, wait bool) (string, error) {
 	dir, file := path.Dir(program), path.Base(program)
 	var b strings.Builder
 	b.WriteString("@ECHO OFF\r\n")
@@ -290,6 +299,11 @@ func Batch(model manifest.Model, program, registry, display string) (string, err
 			b.WriteString("CD " + quote(`\`+strings.ReplaceAll(dir, "/", `\`)) + "\r\n")
 		}
 		b.WriteString("START /W " + quote(file) + "\r\n")
+		if wait {
+			// WAITEXE (prepare os puts it in C:\WINDOWS): up to 5 s for the
+			// process to appear, then until it ends. An older image has none.
+			b.WriteString("IF EXIST " + waitExe + " START /W " + waitExe + " /W 5 " + quote(file) + "\r\n")
+		}
 	default:
 		return "", errors.New("WINDOWS.BAT is for the shell and OS image models")
 	}

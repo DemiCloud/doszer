@@ -2837,6 +2837,7 @@ func runStart(args []string) error {
 	force := fs.BoolP("force", "f", false, "")
 	dryRun := fs.BoolP("dry-run", "n", false, "")
 	display := fs.String("display", "", "")
+	wait := fs.Bool("wait", false, "")
 	const help = `doszer start - list or set the program a source's game starts with
 
 Usage: doszer start [options] SOURCE [PROGRAM]
@@ -2845,6 +2846,7 @@ Options:
       --display MODE      Windows 9x: switch to WxHxBPP first (640x480x8: 256 colours)
   -n, --dry-run           show the change without writing
   -f, --force             replace an existing WINDOWS.BAT
+      --wait              Windows 9x: wait for the program's process to end
 ` + flagNoLog + flagFormatData + flagHelp
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
 		return err
@@ -2892,7 +2894,7 @@ Options:
 			Candidates []start.Candidate `json:"candidates" yaml:"candidates" toml:"candidates"`
 		}{m.Model().String(), cs})
 	}
-	res, err := start.Set(source, fs.Arg(1), start.Options{Force: *force, DryRun: *dryRun, Display: *display})
+	res, err := start.Set(source, fs.Arg(1), start.Options{Force: *force, DryRun: *dryRun, Display: *display, Wait: *wait})
 	if err != nil {
 		return err
 	}

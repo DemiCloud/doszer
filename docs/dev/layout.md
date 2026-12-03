@@ -21,7 +21,7 @@ internal/info/       doszer info: an archive's hashes, boot, parents, programs b
 internal/runtime/    runtime manifests (spec §13): RUNTIME.TOML in a shell, <name>.runtime.toml beside an image; what it provides, tags to platform targets, Meets
 internal/imports/    doszer imports: the DLLs and functions an archive's PE programs import (PE import and delay-import tables, read directly), totalled by DLL
 internal/repack/     doszer repack: rebuild an archive from its own embedded manifest; doszer set: change boot settings in place (build.Refresh)
-internal/prepare/    doszer prepare: game-ready copy of a Windows 3.x shell (RunExit) or Windows 9x image (STARTRUN.VBS, PRESSKEY, Program Manager .GRP writer, line-preserving INI editor; registry presets imported in one hidden boot, registry.go)
+internal/prepare/    doszer prepare: game-ready copy of a Windows 3.x shell (RunExit) or Windows 9x image (STARTRUN.VBS, PRESSKEY, WAITEXE, Program Manager .GRP writer, line-preserving INI editor; registry presets imported in one hidden boot, registry.go)
 internal/vhd/        VHD reader (fixed, dynamic), for install
 internal/w9xreg/     Windows 9x registry (SYSTEM.DAT/USER.DAT) reader, diff, REGEDIT4 writer and reader, for install and prepare os
 internal/fat/        FAT12/16/32 reader with long names, as an io/fs.FS, for install; Tree/Write rebuild a volume in its own geometry, for prepare os
@@ -35,7 +35,7 @@ internal/libretro/   built-in frontend: hosts a libretro core in-process (enviro
 internal/sdl/        the few SDL2 functions internal/libretro uses, loaded at run time through purego
 internal/gamepad/    game controllers through SDL's GameController API, positional (A = RetroPad B = [[input.pad]] b): the player's RetroPad per port, the gamepad editor's press-to-pick and live view
 internal/dl/         dlopen/LoadLibrary without cgo
-internal/builtin/    programs embedded at build time, extracted to the user cache: the DOSBox Pure core (and SDL DLLs on Windows, `make core`), redumper (`make redumper`); guest programs, the same on every platform: RunExit, PRESSKEY (`make guest`)
+internal/builtin/    programs embedded at build time, extracted to the user cache: the DOSBox Pure core (and SDL DLLs on Windows, `make core`), redumper (`make redumper`); guest programs, the same on every platform: RunExit, PRESSKEY, WAITEXE (`make guest`)
 internal/flow/       the commands that make an archive (dump/import, init, install, extract, start, build, repack), planned once for doszer make and the window's Import a disc / Build a folder
 internal/dump/       doszer dump: a CD to BIN/CUE with redumper (Windows redumper through interop under WSL), resumable; a floppy drive to an image (--floppy, floppy.go: the raw device, bad sectors retried then zeroed); or --from an existing image (Import; .cue, .iso, a zip of one), a floppy image (an ImageDisk .imd converted to .img, imd.go), or a game's archive (ImportArchive: a zip of its files, a .dosz without a valid manifest)
 internal/redump/     Redump datfile: load (Logiqx XML/zip, compact), embedded snapshot (`make dat`), cached run-time copy, track matching; any CUE image (or zip of one) read in Redump's track layout, read-offset correction; Mode 1 and Mode 2 Form 1 sector rebuild (EDC/ECC, sector.go; XA subheaders predicted from the ISO 9660 file system, xa.go) so an archive's ISO tracks hash as Redump's raw ones, both ways in one read (ArchiveImages, for redump and verify)

@@ -69,7 +69,8 @@ checked, edited and rebuilt byte for byte.
 - **Past launchers and setup screens**: keystrokes typed at startup
   (`[boot] input`), or on Windows 9x a helper that waits for the
   launcher's window and presses its button; a
-  256-colour display switch for games that want it.
+  256-colour display switch for games that want it; `start --wait` keeps
+  Windows up for launchers that return while the game runs on.
 
 ### What goes in the archive
 
@@ -204,7 +205,8 @@ its source is at that link.
 `prepare shell` adds [RunExit](https://github.com/andshrew/RunExit) by
 Steven Don and andshrew (MIT license), embedded from its official release
 binary, with its licence. `prepare os` adds
-[PRESSKEY](https://github.com/DemiCloud/presskey) (MIT license), embedded
+[PRESSKEY](https://github.com/DemiCloud/presskey) and
+[WAITEXE](https://github.com/DemiCloud/waitexe) (MIT license), embedded
 the same way.
 
 The built-in frontend also uses [SDL](https://www.libsdl.org/) (zlib

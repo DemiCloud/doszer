@@ -120,6 +120,17 @@ func TestCandidatesAndSet(t *testing.T) {
 		if !strings.Contains(res.Batch, "INSTALL.REG\r\nSTART /W RUNDLL DESKCP16.DLL,QUICKRES_RUNDLLENTRY 640x480x8\r\nD:\r\n") {
 			t.Errorf("WINDOWS.BAT =\n%q", res.Batch)
 		}
+		// --wait: after the program returns, WAITEXE holds until it ends.
+		res, err = Set(dir, cs[0].Path, Options{Force: true, Wait: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasSuffix(res.Batch, "START /W ANTARAR.EXE\r\nIF EXIST C:\\WINDOWS\\WAITEXE.EXE START /W C:\\WINDOWS\\WAITEXE.EXE /W 5 ANTARAR.EXE\r\n") {
+			t.Errorf("WINDOWS.BAT =\n%q", res.Batch)
+		}
+		if p, _ := ParseBatch(res.Batch); p != "SIERRA/ANTARA/ANTARAR.EXE" {
+			t.Errorf("ParseBatch with a wait line = %q", p)
+		}
 		if _, err := Set(dir, cs[0].Path, Options{Force: true, Display: "256"}); err == nil {
 			t.Error("a bad display mode was accepted")
 		}
@@ -136,6 +147,9 @@ func TestCandidatesAndSet(t *testing.T) {
 		}
 		if _, err := Set(dir, "SKI/SKI.EXE", Options{Force: true, Display: "640x480x8"}); err == nil {
 			t.Error("--display accepted under the shell model")
+		}
+		if _, err := Set(dir, "SKI/SKI.EXE", Options{Force: true, Wait: true}); err == nil {
+			t.Error("--wait accepted under the shell model")
 		}
 		if _, err := Set(dir, "Long Name/x.exe", Options{Force: true}); err == nil {
 			t.Error("a missing program was accepted")

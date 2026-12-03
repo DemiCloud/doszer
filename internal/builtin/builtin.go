@@ -4,7 +4,7 @@
 // dump` (`make redumper`). They're extracted to a cache directory named
 // after their content on first use. Guest programs, run inside DOSBox Pure
 // rather than on the host, are the same on every platform: RunExit for
-// `doszer prepare shell` and PRESSKEY for `doszer prepare os` (`make
+// `doszer prepare shell` and PRESSKEY and WAITEXE for `doszer prepare os` (`make
 // guest`), copied into what they write.
 package builtin
 
@@ -141,6 +141,22 @@ func Presskey() (exe, license []byte, err error) {
 	return exe, license, nil
 }
 
+// WaitexeVersion is the WAITEXE release `make waitexe` embeds.
+const WaitexeVersion = "v1.0.0"
+
+// Waitexe returns the embedded WAITEXE.EXE (a Windows 95+ program) and
+// its licence text.
+func Waitexe() (exe, license []byte, err error) {
+	exe, err = guest.ReadFile("data/guest/WAITEXE.EXE")
+	if err == nil {
+		license, err = guest.ReadFile("data/guest/WAITEXE-LICENSE")
+	}
+	if err != nil {
+		return nil, nil, errors.New("this doszer was built without WAITEXE (make waitexe)")
+	}
+	return exe, license, nil
+}
+
 // extract writes the named embedded files to a cache directory named after
 // prefix and their content, unless already there, and returns it.
 func extract(prefix string, names []string) (string, error) {
@@ -226,6 +242,8 @@ func Programs() []Program {
 	progs = append(progs, Program{"RunExit", RunExitVersion, "https://github.com/andshrew/RunExit", rerr == nil})
 	_, _, perr := Presskey()
 	progs = append(progs, Program{"PRESSKEY", PresskeyVersion, "https://github.com/DemiCloud/presskey", perr == nil})
+	_, _, werr := Waitexe()
+	progs = append(progs, Program{"WAITEXE", WaitexeVersion, "https://github.com/DemiCloud/waitexe", werr == nil})
 	if runtime.GOOS == "windows" {
 		for _, s := range []struct{ name, file, url string }{
 			{"SDL", "SDL3.dll", "https://github.com/libsdl-org/SDL"},

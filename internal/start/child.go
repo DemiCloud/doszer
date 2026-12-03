@@ -127,7 +127,7 @@ func Child(parent, program string, o ChildOptions) (*ChildResult, error) {
 			m.Boot.Shell = c.Boot
 		}
 		reg := FindRegistry(program, func(p string) bool { return exists[strings.ToUpper(p)] })
-		if bat, err = Batch(model, program, reg, ""); err != nil {
+		if bat, err = Batch(model, program, reg, "", false); err != nil {
 			return nil, err
 		}
 		m.File = []manifest.FileSpec{{Path: "WINDOWS.BAT", Text: &bat}}

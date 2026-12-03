@@ -70,6 +70,14 @@ PRESSKEY_SHA256_EXE     := 1f29ff623cee0bf0d60aa039b7dc2bc13a2fd829577b8521ee2c7
 PRESSKEY_SHA256_LICENSE := 560f988f525fb3908750f9bf1839fdaf7961d02a0e6e134c2b69988181dbf826
 PRESSKEY                := $(BUILTIN)/guest/PRESSKEY.EXE $(BUILTIN)/guest/PRESSKEY-LICENSE
 
+# WAITEXE (github.com/DemiCloud/waitexe, MIT), embedded for `doszer
+# prepare os`: a 32-bit Windows 95+ program, the same for every platform.
+WAITEXE_REF            := v1.0.0
+WAITEXE_URL            := https://github.com/DemiCloud/waitexe
+WAITEXE_SHA256_EXE     := b9137e4cebe1be3e246bbabdcf447dbc387bfd2bba9ef9f9d783e5b63f0b38be
+WAITEXE_SHA256_LICENSE := 560f988f525fb3908750f9bf1839fdaf7961d02a0e6e134c2b69988181dbf826
+WAITEXE                := $(BUILTIN)/guest/WAITEXE.EXE $(BUILTIN)/guest/WAITEXE-LICENSE
+
 # Redump's IBM PC datfile, snapshotted at build time for `doszer dump`'s
 # verification (internal/redump; doszer fetches newer ones at run time).
 # Not pinned: it's a snapshot of a database that grows. `make dat` again
@@ -83,7 +91,7 @@ WIKIDATA       := internal/wikidata/data/games.tsv.gz
 # Every core build writes the same output file in $(DBP_SRC).
 .NOTPARALLEL:
 
-.PHONY: build test vet install release clean help core core-all redumper redumper-all runexit presskey guest dat wikidata icon
+.PHONY: build test vet install release clean help core core-all redumper redumper-all runexit presskey waitexe guest dat wikidata icon
 
 build: core redumper guest $(REDUMP_DAT) $(WIKIDATA) ## Development build → build/doszer (debug symbols; version = "dev" if no tags)
 	mkdir -p build
@@ -178,11 +186,25 @@ $(BUILTIN)/%/redumper.exe:
 	unzip -p $< '*/bin/redumper.exe' > $@.tmp
 	mv $@.tmp $@
 
-guest: runexit presskey ## Fetch and stage the guest programs (for prepare)
+guest: runexit presskey waitexe ## Fetch and stage the guest programs (for prepare)
 
 runexit: $(RUNEXIT) ## Fetch and stage RunExit (for prepare shell)
 
 presskey: $(PRESSKEY) ## Fetch and stage PRESSKEY (for prepare os)
+
+waitexe: $(WAITEXE) ## Fetch and stage WAITEXE (for prepare os)
+
+$(BUILTIN)/guest/WAITEXE.EXE:
+	mkdir -p $(@D)
+	curl -fsSL -o $@.tmp $(WAITEXE_URL)/releases/download/$(WAITEXE_REF)/WAITEXE.EXE
+	echo "$(WAITEXE_SHA256_EXE)  $@.tmp" | sha256sum -c --quiet
+	mv $@.tmp $@
+
+$(BUILTIN)/guest/WAITEXE-LICENSE:
+	mkdir -p $(@D)
+	curl -fsSL -o $@.tmp https://raw.githubusercontent.com/DemiCloud/waitexe/$(WAITEXE_REF)/LICENSE
+	echo "$(WAITEXE_SHA256_LICENSE)  $@.tmp" | sha256sum -c --quiet
+	mv $@.tmp $@
 
 $(BUILTIN)/guest/PRESSKEY.EXE:
 	mkdir -p $(@D)

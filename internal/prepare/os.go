@@ -65,6 +65,7 @@ var (
 	// epoch for generated files).
 	generatedDate = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
 	presskeyDate  = time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC) // its release
+	waitexeDate   = time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)  // its release
 )
 
 // image is an open OS image.
@@ -121,6 +122,10 @@ func OS(opts OSOptions) (*Report, error) {
 
 func osImage(opts OSOptions) (*Report, error) {
 	pk, pkLicense, err := builtin.Presskey()
+	if err != nil {
+		return nil, err
+	}
+	we, weLicense, err := builtin.Waitexe()
 	if err != nil {
 		return nil, err
 	}
@@ -219,6 +224,8 @@ func osImage(opts OSOptions) (*Report, error) {
 		{"TOOLS.GRP", buildGRP("Tools", toolsGroup), generatedDate, "Program Manager group"},
 		{"PRESSKEY.EXE", pk, presskeyDate, "PRESSKEY " + builtin.PresskeyVersion},
 		{"PRESSKEY.TXT", crlf(pkLicense), presskeyDate, "PRESSKEY's licence"},
+		{"WAITEXE.EXE", we, waitexeDate, "WAITEXE " + builtin.WaitexeVersion},
+		{"WAITEXE.TXT", crlf(weLicense), waitexeDate, "WAITEXE's licence"},
 	} {
 		action := "added"
 		if win.Child(f.name) != nil {

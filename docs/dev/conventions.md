@@ -62,10 +62,10 @@ The full conventions with their reasons. AGENTS.md lists the rules; this file ex
   paths, so nothing needs translating for the Windows build under WSL.
 - Embedded guest programs (`internal/builtin/data/guest`, run inside
   DOSBox Pure, not on the host; `make guest`): RunExit for `prepare
-  shell` (16-bit, Windows 3.x) and PRESSKEY for `prepare os` (32-bit,
-  Windows 95+; no place in a 3.x shell), each official release binary
-  and licence pinned by tag and SHA-256 (`RUNEXIT_REF`/`PRESSKEY_REF`;
-  `RunExitVersion`/`PresskeyVersion` must match).
+  shell` (16-bit, Windows 3.x) and PRESSKEY and WAITEXE for `prepare os`
+  (32-bit, Windows 95+; no place in a 3.x shell), each official release binary
+  and licence pinned by tag and SHA-256 (`RUNEXIT_REF`/`PRESSKEY_REF`/`WAITEXE_REF`;
+  the `*Version` constants must match).
 - Redump's PC datfile is embedded as a snapshot (`make dat`, gitignored,
   converted to a compact gzipped size/SHA-1 list: 5 MB against Redump's
   14 MB zip) and refreshed at run time (weekly, cached). It isn't

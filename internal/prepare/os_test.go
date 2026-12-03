@@ -182,6 +182,10 @@ func TestOS(t *testing.T) {
 	if read("WINDOWS/PRESSKEY.EXE") != string(pk) {
 		t.Error("PRESSKEY.EXE missing")
 	}
+	we, _, _ := builtin.Waitexe()
+	if read("WINDOWS/WAITEXE.EXE") != string(we) {
+		t.Error("WAITEXE.EXE missing")
+	}
 	if read("Program Files/Long Name.txt") != "kept" || read("My Tools/Helper Program.exe") != "helper" {
 		t.Error("kept or --add file wrong")
 	}
