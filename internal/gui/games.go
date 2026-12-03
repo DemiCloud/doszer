@@ -641,6 +641,37 @@ func (a *app) playFile(path string, fresh bool) {
 		args = append(args, "--save-dir", a.o.SaveDir)
 	}
 	args = append(args, "--", path)
+	a.startRun(exe, path, args)
+}
+
+// runSystem boots a shell or OS image with no game (doszer run --shell or
+// --os), to look at it and drop files on it.
+func (a *app) runSystem(f systemFile) {
+	if a.running != "" {
+		a.say("A game is already running", true)
+		return
+	}
+	exe, err := a.exe()
+	if err != nil {
+		a.say(err.Error(), true)
+		return
+	}
+	args := []string{"run"}
+	if a.o.SystemDir != "" {
+		args = append(args, "--system-dir", a.o.SystemDir)
+	}
+	flag := "--os"
+	if f.Shell {
+		flag = "--shell"
+	}
+	a.startRun(exe, systemRun+f.File, append(args, flag, f.Name))
+}
+
+// systemRun prefixes the path of a run that isn't an archive: no play time.
+const systemRun = "system:"
+
+// startRun runs doszer with args and reports back through runCh.
+func (a *app) startRun(exe, path string, args []string) {
 	cmd := exec.Command(exe, args...)
 	hideConsole(cmd)
 	tail := &tailBuffer{}
@@ -675,13 +706,16 @@ func (a *app) finished(r runResult) {
 		g.LastPlayed = r.start
 		g.PlayTime += r.took.Round(time.Second)
 	}
-	if a.stats != nil {
+	if a.stats != nil && !strings.HasPrefix(r.path, systemRun) {
 		if err := a.stats.Add(r.path, r.start, r.took); err != nil {
 			a.say("play time: "+err.Error(), true)
 		}
 	}
 	if r.err != nil {
-		a.say(name+": "+r.err.Error(), true)
+		if name != "" {
+			name += ": "
+		}
+		a.say(name+r.err.Error(), true)
 	}
 	if a.sort != sortName {
 		a.refilter(r.path)

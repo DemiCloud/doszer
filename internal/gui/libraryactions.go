@@ -167,6 +167,7 @@ func (a *app) systemMenu(ks []string) {
 	}
 	if len(fs) == 1 && !fs[0].missing {
 		f := fs[0]
+		items = append([]menuItem{{label: "Run", fn: func() { a.runSystem(f) }}}, items...)
 		items = append(items, menuItem{label: "Prepare…", fn: func() { a.prepare(f) }})
 	}
 	if canOpen() && len(fs) == 1 && !fs[0].missing {
