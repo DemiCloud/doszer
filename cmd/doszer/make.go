@@ -99,7 +99,7 @@ Options:
 		if len(o.Files) == 1 && dump.IsArchive(o.Files[0]) {
 			if k, err := dump.ArchiveKind(o.Files[0]); err == nil && k == dump.ArchiveDoszer {
 				// Already a doszer archive: rebuilt as it is.
-				out, err := makeOutput(fs, cfg, *romDir, name, func() (string, error) { return flow.ArchiveSystem(o.Files[0]) })
+				out, err := makeOutput(fs, cfg, *romDir, name, func() (string, error) { return flow.ArchiveSystem(o.Files[0], o.SystemDir) })
 				if err != nil {
 					return err
 				}
@@ -145,7 +145,7 @@ Options:
 	// The archive's folder: under a subfolder per system, its system's,
 	// known once init has chosen the boot model.
 	output := func() (string, error) {
-		return makeOutput(fs, cfg, *romDir, manifest.SafeName(o.Name), func() (string, error) { return flow.SourceSystem(o.Source) })
+		return makeOutput(fs, cfg, *romDir, manifest.SafeName(o.Name), func() (string, error) { return flow.SourceSystem(o.Source, o.SystemDir) })
 	}
 	later := cfg.Layout.Systems && fs.NArg() < 2 && o.Init // the manifest isn't written yet
 	if later {

@@ -47,6 +47,7 @@ case-insensitive, because the guest file systems are.
 | OS image | A bootable hard disk image (`.vhd`, `.img`) with an installed operating system. |
 | System shell | An archive containing an operating system that runs on DOSBox's built-in DOS. |
 | Parent | An archive layered beneath another archive. |
+| Runtime | A system shell or OS image, with what it provides (§13). |
 | Implementation | Software that processes manifests according to this specification. |
 
 ## 4. Boot models
@@ -772,3 +773,58 @@ A frontend that shows archives in a list MAY show an archive's root
 
 > DOSBox Pure does not hide `DOSZ.ICO`: like `DOSZ.TOML`, it is an ordinary
 > file in the archive's root directory.
+
+## 13. Runtime manifest
+
+A runtime (a system shell or an OS image) MAY declare what it provides in a
+runtime manifest, a TOML document under the same encoding rules as §5.1.
+Without one, an implementation can only guess from the runtime's name, which
+is wrong for a runtime that is not what its name says.
+
+The runtime manifest of a system shell is the file `RUNTIME.TOML` in the
+root of its archive. An OS image is not an archive, so its runtime manifest
+is a file in the same directory named like the image without its extension,
+followed by `.runtime.toml` (`Windows 98.vhd`: `Windows 98.runtime.toml`).
+The names are matched case-insensitively. A runtime manifest is never named
+`DOSZ.TOML`: that file is a build recipe (§5), this one describes a result.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | string | REQUIRED. What the runtime is, for display, e.g. `Windows 98 SE`. |
+| `provides` | array of strings | REQUIRED, at least one. Tags for what runs on it. |
+| `license` | string | OPTIONAL. Under what terms the runtime is distributed. |
+
+A tag is lower case, begins with a letter or digit, and holds only letters,
+digits, `.`, `_` and `-`; the same tag MUST NOT appear twice. A key not
+defined here MUST be ignored, so that later versions can add keys.
+
+These tags are defined:
+
+| Tag | Provides |
+|---|---|
+| `dos` | DOS programs |
+| `win31` | Windows 3.1 programs (16-bit, NE) |
+| `win95` | Windows 95 programs (32-bit, PE, subsystem version 4.0) |
+| `win98` | Windows 98 programs (32-bit, PE, subsystem version 4.10) |
+| `winme` | Windows Me programs (32-bit, PE, subsystem version 4.90) |
+
+`win98` implies `win95`, and `winme` implies both: a later Windows runs what
+an earlier one does. No other implication is made, because a runtime that
+implements less than the system it is named after cannot be assumed to cover
+the rest: `win95` does not imply `win31`. A runtime
+provides exactly what its tags and these implications give. Any other tag
+is allowed and is carried unchanged; it provides nothing an implementation
+can check, and runtimes with different custom tags MUST NOT be treated as
+interchangeable.
+
+An implementation that checks whether a runtime runs an archive's programs
+MUST use the runtime manifest when there is one, and MAY guess from the
+runtime's name only when there is none. A program needs the oldest of the
+tags above that runs it, from its header: a runtime runs it if it provides
+that tag or one that implies it. A DOS program needs no tag.
+
+```toml
+name = "Example Shell"
+provides = ["win98", "win95"]
+license = "MIT"
+```

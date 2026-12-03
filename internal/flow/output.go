@@ -18,18 +18,19 @@ func Output(root string, l config.Layout, system, file string) string {
 }
 
 // SourceSystem is the system (install.Systems) the game in source runs
-// on, from its manifest's boot.shell and boot.os.
-func SourceSystem(source string) (string, error) {
+// on, from its manifest's boot.shell and boot.os (and what they declare
+// they provide, when found in systemDir).
+func SourceSystem(source, systemDir string) (string, error) {
 	m, err := manifest.Load(source)
 	if err != nil {
 		return "", fmt.Errorf("%s: its system decides its folder: %w", source, err)
 	}
-	return install.SystemOf(m.Boot.Shell, m.Boot.OS), nil
+	return install.SystemOfIn(systemDir, m.Boot.Shell, m.Boot.OS), nil
 }
 
 // ArchiveSystem is SourceSystem for an archive, from its embedded
 // manifest.
-func ArchiveSystem(path string) (string, error) {
+func ArchiveSystem(path, systemDir string) (string, error) {
 	data, _, err := repack.EmbeddedManifest(path)
 	if err != nil {
 		return "", fmt.Errorf("%s: its system decides its folder: %w", path, err)
@@ -38,5 +39,5 @@ func ArchiveSystem(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", path, err)
 	}
-	return install.SystemOf(m.Boot.Shell, m.Boot.OS), nil
+	return install.SystemOfIn(systemDir, m.Boot.Shell, m.Boot.OS), nil
 }

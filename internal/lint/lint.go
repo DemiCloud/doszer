@@ -15,6 +15,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/padmap"
 	"github.com/DemiCloud/doszer/internal/platform"
+	"github.com/DemiCloud/doszer/internal/runtime"
 	"github.com/DemiCloud/doszer/internal/wikidata"
 )
 
@@ -82,9 +83,12 @@ func check(r *info.Report, c *chain.Chain, users int, located bool) []Finding {
 				add("os", "its programs need %s; it boots DOS", need)
 			}
 		case chain.KindShell, chain.KindOS:
-			have := install.GuessOS(install.SystemFile{Name: c.Boot, Shell: c.Kind == chain.KindShell})
-			if have.Platform != platform.NotProgram && !install.Satisfies(have, need) {
-				add("os", "its programs need %s; it boots %s (%s)", need, c.Boot, have)
+			f := install.SystemFile{Name: c.Boot, Shell: c.Kind == chain.KindShell}
+			if c.System != "" {
+				f.Runtime, _ = runtime.Read(c.System, f.Shell) // what it declares it provides
+			}
+			if !f.Runs(need) {
+				add("os", "its programs need %s; it boots %s (%s)", need, c.Boot, f.Provided())
 			}
 		}
 	}

@@ -373,7 +373,7 @@ func (a *app) runPlan(p *addPlan, steps []step, after func(err error)) {
 // written the manifest, so worked out when the step starts.
 func (a *app) buildStep(p *addPlan) step {
 	return step{late: func() ([]string, error) {
-		out, err := a.output(p.root, p.file, func() (string, error) { return flow.SourceSystem(p.src) })
+		out, err := a.output(p.root, p.file, func() (string, error) { return flow.SourceSystem(p.src, a.o.SystemDir) })
 		if err != nil {
 			return nil, err
 		}

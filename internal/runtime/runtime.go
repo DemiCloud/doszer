@@ -1,0 +1,163 @@
+// Package runtime reads runtime manifests (specification §13): what a
+// system shell or OS image provides.
+package runtime
+
+import (
+	"archive/zip"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+
+	"github.com/DemiCloud/doszer/internal/platform"
+)
+
+// maxManifest caps what is read of a runtime manifest.
+const maxManifest = 64 << 10
+
+// Runtime is a parsed runtime manifest.
+type Runtime struct {
+	Name     string   `json:"name" yaml:"name" toml:"name"`
+	Provides []string `json:"provides" yaml:"provides" toml:"provides"`
+	License  string   `json:"license,omitempty" yaml:"license,omitempty" toml:"license,omitempty"`
+}
+
+var tagRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+
+// standard maps the defined tags (§13) to what a program needs. Win32
+// versions are PE subsystem versions.
+var standard = map[string]platform.Target{
+	"win31": {Platform: platform.Win16, Major: 3, Minor: 10},
+	"win95": {Platform: platform.Win32, Major: 4, Minor: 0},
+	"win98": {Platform: platform.Win32, Major: 4, Minor: 10},
+	"winme": {Platform: platform.Win32, Major: 4, Minor: 90},
+}
+
+// Parse reads a runtime manifest, reporting every error together.
+func Parse(data []byte) (*Runtime, error) {
+	var r Runtime
+	if err := toml.Unmarshal(data, &r); err != nil {
+		return nil, fmt.Errorf("runtime manifest: %w", err)
+	}
+	var errs []error
+	if strings.TrimSpace(r.Name) == "" {
+		errs = append(errs, errors.New("name is required"))
+	}
+	if len(r.Provides) == 0 {
+		errs = append(errs, errors.New("provides needs at least one tag"))
+	}
+	seen := map[string]bool{}
+	for _, t := range r.Provides {
+		switch {
+		case !tagRE.MatchString(t):
+			errs = append(errs, fmt.Errorf("provides: %q is not a tag (lower case letters, digits, . _ -)", t))
+		case seen[t]:
+			errs = append(errs, fmt.Errorf("provides: %q twice", t))
+		}
+		seen[t] = true
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, fmt.Errorf("runtime manifest: %w", err)
+	}
+	return &r, nil
+}
+
+// Meets reports whether the runtime runs a program that needs need: DOS
+// and non-programs need nothing; a Windows program needs the oldest
+// defined tag that runs it, which the runtime provides or a later tag of
+// the same platform implies (§13).
+func (r *Runtime) Meets(need platform.Target) bool {
+	if need.Platform == platform.DOS || need.Platform == platform.NotProgram {
+		return true
+	}
+	for _, t := range r.Provides {
+		if s, ok := standard[t]; ok && s.Platform == need.Platform && !s.Less(need) {
+			return true
+		}
+	}
+	return false
+}
+
+// Highest is the newest Windows target the runtime provides, for showing
+// and for sorting into a system folder; a zero Target if it provides none.
+func (r *Runtime) Highest() platform.Target {
+	var best platform.Target
+	for _, t := range r.Provides {
+		if s, ok := standard[t]; ok && (best.Platform == platform.NotProgram || best.Less(s)) {
+			best = s
+		}
+	}
+	return best
+}
+
+// ReadShell reads RUNTIME.TOML from the root of the shell archive at
+// path. nil, nil when there is none.
+func ReadShell(path string) (*Runtime, error) {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if !strings.EqualFold(f.Name, "RUNTIME.TOML") {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		defer rc.Close()
+		data, err := io.ReadAll(io.LimitReader(rc, maxManifest+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(data) > maxManifest {
+			return nil, errors.New("runtime manifest: too large")
+		}
+		return Parse(data)
+	}
+	return nil, nil
+}
+
+// ReadImage reads the runtime manifest beside the OS image at path
+// ("Windows 98.vhd": "Windows 98.runtime.toml", any case). nil, nil when
+// there is none.
+func ReadImage(path string) (*Runtime, error) {
+	dir := filepath.Dir(path)
+	want := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) + ".runtime.toml"
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range ents {
+		if !e.IsDir() && strings.EqualFold(e.Name(), want) {
+			f, err := os.Open(filepath.Join(dir, e.Name()))
+			if err != nil {
+				return nil, err
+			}
+			defer f.Close()
+			data, err := io.ReadAll(io.LimitReader(f, maxManifest+1))
+			if err != nil {
+				return nil, err
+			}
+			if len(data) > maxManifest {
+				return nil, errors.New("runtime manifest: too large")
+			}
+			return Parse(data)
+		}
+	}
+	return nil, nil
+}
+
+// Read reads the runtime manifest of the shell or OS image at path.
+func Read(path string, shell bool) (*Runtime, error) {
+	if shell {
+		return ReadShell(path)
+	}
+	return ReadImage(path)
+}

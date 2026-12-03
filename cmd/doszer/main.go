@@ -2984,7 +2984,7 @@ Options:
 			return fmt.Errorf("--systems: %s: want %s", s, strings.Join(install.Systems, ", "))
 		}
 	}
-	if paths = export.Filter(paths, *systems); len(paths) == 0 {
+	if paths = export.Filter(paths, *systems, sys); len(paths) == 0 {
 		return fmt.Errorf("no games for %s", strings.Join(*systems, ", "))
 	}
 	if *toZip {
@@ -3008,7 +3008,7 @@ Options:
 		if t.Saves == "" {
 			return errors.New("--saves: no saves folder found")
 		}
-		steps = append(steps, export.PlanSaves(paths, t, saveDirOf)...)
+		steps = append(steps, export.PlanSaves(paths, sys, t, saveDirOf)...)
 	}
 	if *prune {
 		steps = append(steps, export.Prune(steps, t, *systems)...)
@@ -3078,7 +3078,7 @@ func exportZip(paths []string, sys, dir string, layout export.Layout, dryRun boo
 	if err != nil {
 		return err
 	}
-	steps = append(steps, export.PlanSaves(paths, layout.Zip(), saveDirOf)...)
+	steps = append(steps, export.PlanSaves(paths, sys, layout.Zip(), saveDirOf)...)
 	path := export.ZipName(dir, time.Now())
 	if !dryRun {
 		err = export.WriteZip(path, steps, func(s export.Step) { status.Step("Adding %s", filepath.Base(s.To)) })

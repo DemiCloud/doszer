@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/chain"
-	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/library"
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
@@ -141,8 +140,7 @@ func (a *app) bootItems(g *library.Game) []menuItem {
 		if need.Platform == platform.NotProgram || g.Need.DOS {
 			return false
 		}
-		have := install.GuessOS(f.SystemFile)
-		return have.Platform != platform.NotProgram && !install.Satisfies(have, need)
+		return !f.Runs(need)
 	}
 	editAs := func(model int, system string) func() {
 		return func() {

@@ -115,11 +115,11 @@ func (t Target) saveDir(system string) string {
 func isDir(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
 
 // Filter keeps the archives whose System is one of systems.
-func Filter(archives, systems []string) []string {
+func Filter(archives, systems []string, systemDir string) []string {
 	var out []string
 	for _, a := range archives {
 		for _, s := range systems {
-			if System(chain.Resolve(a)) == s {
+			if System(chain.Resolve(a), systemDir) == s {
 				out = append(out, a)
 				break
 			}
@@ -143,13 +143,14 @@ func findRetroDECK() (Target, bool) {
 }
 
 // System is the system an archive runs on (install.Systems), from how it
-// boots: DOS, a shell or an OS image, by its name (install.SystemOf).
-func System(c *chain.Chain) string {
+// boots: DOS, a shell or an OS image, by what it declares it provides in
+// systemDir, else by its name (install.SystemOfIn).
+func System(c *chain.Chain, systemDir string) string {
 	switch c.Kind {
 	case chain.KindShell:
-		return install.SystemOf(c.Boot, "")
+		return install.SystemOfIn(systemDir, c.Boot, "")
 	case chain.KindOS:
-		return install.SystemOf("", c.Boot)
+		return install.SystemOfIn(systemDir, "", c.Boot)
 	}
 	return install.SystemDOS
 }
@@ -212,7 +213,7 @@ func Plan(archives []string, systemDir string, t Target, overwrite bool) ([]Step
 	}
 	for _, a := range archives {
 		c := chain.Resolve(a)
-		dir := t.romDir(System(c))
+		dir := t.romDir(System(c, systemDir))
 		for i, l := range c.Links {
 			what := "game"
 			if i > 0 || strings.EqualFold(filepath.Ext(l.Path), ".dosp") {
@@ -275,14 +276,14 @@ func Apply(steps []Step, progress func(Step)) error {
 // A save played there since may be newer: by modification time, a save
 // missing there is copied, one older there replaced, one newer there kept
 // (Newer). Parents have no saves of their own.
-func PlanSaves(archives []string, t Target, saveDirOf func(archive string) string) []Step {
+func PlanSaves(archives []string, systemDir string, t Target, saveDirOf func(archive string) string) []Step {
 	var steps []Step
 	for _, a := range archives {
 		dir := saveDirOf(a)
 		if dir == "" {
 			continue
 		}
-		dst := t.saveDir(System(chain.Resolve(a)))
+		dst := t.saveDir(System(chain.Resolve(a), systemDir))
 		for _, name := range library.GameSaves(a, dir) {
 			s := Step{What: "save", From: filepath.Join(dir, name), To: filepath.Join(dst, name), Action: Copy}
 			if t.zip {

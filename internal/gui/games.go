@@ -14,7 +14,6 @@ import (
 
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/icon"
-	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/library"
 	"github.com/DemiCloud/doszer/internal/platform"
 	"github.com/DemiCloud/doszer/internal/puredos"
@@ -825,8 +824,8 @@ func needLabel(g *library.Game) string {
 }
 
 // needBadge is a game's need, and whether it can't be met here: no shell
-// or image in the system directory new enough (judged by their names,
-// install.GuessOS; an image whose name doesn't tell may be one), or the
+// or image in the system directory new enough (judged by what they declare,
+// else by their names, install.SystemFile.Runs; an image whose name doesn't tell may be one), or the
 // one it boots is too old.
 func (a *app) needBadge(g *library.Game) (string, bool) {
 	label := needLabel(g)
@@ -837,8 +836,8 @@ func (a *app) needBadge(g *library.Game) (string, bool) {
 	if g.Boot != "" {
 		for _, f := range a.files {
 			if !f.missing && f.Name == g.Boot && f.Shell == (g.Kind == library.KindShell) {
-				if have := install.GuessOS(f.SystemFile); have.Platform != platform.NotProgram && !install.Satisfies(have, need) {
-					return label + ", boots " + have.String(), true
+				if !f.Runs(need) {
+					return label + ", boots " + f.Provided().String(), true
 				}
 			}
 		}
@@ -847,8 +846,7 @@ func (a *app) needBadge(g *library.Game) (string, bool) {
 		if f.missing {
 			continue
 		}
-		have := install.GuessOS(f.SystemFile)
-		if have.Platform == platform.NotProgram || install.Satisfies(have, need) {
+		if f.Runs(need) {
 			return label, false
 		}
 	}

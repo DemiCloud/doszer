@@ -127,7 +127,7 @@ func TestZip(t *testing.T) {
 		{nil, nil},
 	} {
 		var got []string
-		for _, a := range Filter(all, tt.systems) {
+		for _, a := range Filter(all, tt.systems, "") {
 			got = append(got, filepath.Base(a))
 		}
 		if !reflect.DeepEqual(got, tt.want) {
@@ -317,7 +317,7 @@ func TestPlanSaves(t *testing.T) {
 	put(dos, "Game-CDRIVE.sav", "remote cdrive", newer)
 
 	tg := Target{Layout: retroDECK, ROMs: t.TempDir(), BIOS: t.TempDir(), Saves: saves}
-	steps := PlanSaves([]string{game}, tg, func(string) string { return local })
+	steps := PlanSaves([]string{game}, "", tg, func(string) string { return local })
 	got := map[string]string{}
 	for _, s := range steps {
 		if filepath.Dir(s.To) != dos {

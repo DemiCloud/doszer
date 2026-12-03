@@ -18,6 +18,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/libretro"
 	"github.com/DemiCloud/doszer/internal/platform"
+	"github.com/DemiCloud/doszer/internal/runtime"
 )
 
 // Env is where DOSBox Pure finds OS images and shells, and keeps saves.
@@ -163,6 +164,10 @@ type SystemFile struct {
 	File  string // the same with its extension
 	Shell bool   // a .dosz shell, else an OS image
 	Size  int64
+
+	// Runtime is what the file declares it provides (specification §13);
+	// nil when it has no runtime manifest, or an invalid one.
+	Runtime *runtime.Runtime
 }
 
 // SystemFiles lists the shells and OS images in systemDir as DOSBox Pure
@@ -195,7 +200,9 @@ func SystemFiles(systemDir string) []SystemFile {
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
-		out = append(out, SystemFile{Name: strings.TrimSuffix(rel, path.Ext(rel)), File: rel, Shell: shell, Size: info.Size()})
+		f := SystemFile{Name: strings.TrimSuffix(rel, path.Ext(rel)), File: rel, Shell: shell, Size: info.Size()}
+		f.Runtime, _ = runtime.Read(p, shell)
+		out = append(out, f)
 		return nil
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -254,6 +261,29 @@ func GuessOS(f SystemFile) platform.Target {
 	default: // 31, 311
 		return platform.Target{Platform: platform.Win16, Major: 3, Minor: 10}
 	}
+}
+
+// Provided is the Windows the file provides: what its runtime manifest
+// declares (the newest), else what its name says (GuessOS).
+func (f SystemFile) Provided() platform.Target {
+	if f.Runtime != nil {
+		if h := f.Runtime.Highest(); h.Platform != platform.NotProgram {
+			return h
+		}
+	}
+	return GuessOS(f)
+}
+
+// Runs reports whether the file runs programs that need need: by its
+// runtime manifest when it has one (a declared list is the whole truth),
+// else by its name (GuessOS, Satisfies), where a name that doesn't tell
+// runs anything.
+func (f SystemFile) Runs(need platform.Target) bool {
+	if f.Runtime != nil {
+		return f.Runtime.Meets(need)
+	}
+	have := GuessOS(f)
+	return have.Platform == platform.NotProgram || Satisfies(have, need)
 }
 
 // Satisfies reports whether a system that is have runs programs that need

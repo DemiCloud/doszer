@@ -253,7 +253,7 @@ func (a *app) repackInto(p string) {
 		return
 	}
 	name := strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
-	out, err := a.output(a.romDirs[0].Path, name+".dosz", func() (string, error) { return flow.ArchiveSystem(p) })
+	out, err := a.output(a.romDirs[0].Path, name+".dosz", func() (string, error) { return flow.ArchiveSystem(p, a.o.SystemDir) })
 	if err != nil {
 		a.say(err.Error(), true)
 		return
