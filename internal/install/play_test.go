@@ -310,18 +310,17 @@ func TestPlayRuntime(t *testing.T) {
 
 	tests := []struct {
 		kind, name string
-		drops      []string
+		with       string   // the file loaded; the session reports it dropped back
 		wantFiles  []string // of the last session's content
 		autoboot   string
 		wantErr    string
 	}{
-		{"os", "Win98", nil, nil, "O*Win98", ""},
-		{"os", "Win98", []string{drop}, []string{"GAME/GAME.EXE", "WINDOWS.BAK"}, "O*Win98", ""},
-		{"shell", "Win31", []string{drop}, []string{"GAME/GAME.EXE", "WINDOWS.BAT"}, "S*Win31", ""},
-		{"os", "Win98", []string{iso}, []string{"Disc.iso"}, "O*Win98\r\n\r\nDisc.iso", ""},
-		{"os", "Win98", []string{drop, iso}, []string{"Disc.iso"}, "O*Win98\r\n\r\nDisc.iso", ""},
-		{"os", "Nope", nil, nil, "", "not found"},
-		{"shell", "Nope", nil, nil, "", "not found"},
+		{"os", "Win98", "", nil, "O*Win98", ""},
+		{"os", "Win98", drop, []string{"GAME/GAME.EXE", "WINDOWS.BAK"}, "O*Win98", ""},
+		{"shell", "Win31", drop, []string{"GAME/GAME.EXE", "WINDOWS.BAT"}, "S*Win31", ""},
+		{"os", "Win98", iso, []string{"Disc.iso"}, "O*Win98\r\n\r\nDisc.iso", ""},
+		{"os", "Nope", "", nil, "", "not found"},
+		{"shell", "Nope", "", nil, "", "not found"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.kind+"/"+tt.name, func(t *testing.T) {
@@ -350,13 +349,11 @@ func TestPlayRuntime(t *testing.T) {
 					}
 					files = append(files, f.Name)
 				}
-				if calls < len(tt.drops) {
-					s.Dropped = tt.drops[calls]
-				}
+				s.Dropped = "next"
 				calls++
 				return nil
 			}
-			_, err := PlayRuntime(tt.kind, tt.name, systemDir, nil)
+			_, dropped, err := PlayRuntime(tt.kind, tt.name, systemDir, nil, tt.with)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tt.wantErr)
@@ -366,8 +363,8 @@ func TestPlayRuntime(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if calls != len(tt.drops)+1 {
-				t.Errorf("%d sessions, want %d", calls, len(tt.drops)+1)
+			if calls != 1 || dropped != "next" {
+				t.Errorf("%d sessions, dropped %q; want one, \"next\"", calls, dropped)
 			}
 			if autoboot != tt.autoboot {
 				t.Errorf("AUTOBOOT.DBP = %q, want %q", autoboot, tt.autoboot)

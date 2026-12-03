@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -1573,6 +1574,10 @@ func runRun(args []string) error {
 	systemDir := fs.String("system-dir", "", "")
 	shell := fs.String("shell", "", "")
 	osName := fs.String("os", "", "")
+	with := fs.String("with", "", "")
+	dropOut := fs.String("drop-out", "", "")
+	fs.MarkHidden("with")
+	fs.MarkHidden("drop-out")
 	const help = `doszer run - play an archive in DOSBox Pure
 
 Usage: doszer run [options] ARCHIVE.dosz
@@ -1615,7 +1620,7 @@ Options:
 		}
 		fmt.Fprintln(stderr, "Drop an archive or disc image on the window to look at it in the guest: its own startup is skipped.")
 		status.Step("Booting %s %s", kind, name)
-		_, err := install.PlayRuntime(kind, name, stringOr(*systemDir, cfg.Paths.System), opts)
+		err := runRuntime(kind, name, stringOr(*systemDir, cfg.Paths.System), opts, *with, *dropOut)
 		endSteps(err)
 		return err
 	}
@@ -1635,6 +1640,48 @@ Options:
 		}
 	}
 	return err
+}
+
+// runRuntime boots a shell or OS image. A file dropped on its window ends
+// the session; the next one runs in a new doszer process, since DOSBox
+// Pure can't be loaded twice in one. A child (--drop-out FILE) runs one
+// session and leaves the dropped path in FILE.
+func runRuntime(kind, name, systemDir string, opts map[string]string, with, dropOut string) error {
+	_, dropped, err := install.PlayRuntime(kind, name, systemDir, opts, with)
+	if err != nil || dropped == "" {
+		return err
+	}
+	if dropOut != "" {
+		return os.WriteFile(dropOut, []byte(dropped), 0o600)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	for dropped != "" {
+		tmp, err := os.CreateTemp("", "doszer-drop-")
+		if err != nil {
+			return err
+		}
+		tmp.Close()
+		args := []string{"run", "--" + kind, name, "--with", dropped, "--drop-out", tmp.Name()}
+		if systemDir != "" {
+			args = append(args, "--system-dir", systemDir)
+		}
+		for k, v := range opts {
+			args = append(args, "--option", k+"="+v)
+		}
+		cmd := exec.Command(exe, args...)
+		cmd.Stdout, cmd.Stderr = runlog.Stdout, runlog.Stderr
+		err = cmd.Run()
+		out, _ := os.ReadFile(tmp.Name())
+		os.Remove(tmp.Name())
+		if err != nil {
+			return err
+		}
+		dropped = string(out)
+	}
+	return nil
 }
 
 func stringOr(flagValue, configured string) string {

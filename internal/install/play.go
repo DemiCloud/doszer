@@ -99,9 +99,13 @@ func Play(archive, systemDir, saveDir string, fresh bool, options map[string]str
 // no game on it, as DOSBox Pure would, for debugging it. kind is "shell"
 // or "os"; name is the system-directory path without extension, as in
 // boot.shell and boot.os. The content is an archive holding only the
-// AUTOBOOT.DBP that starts it; saves are temporary (a fresh session), and
-// an OS image runs under Discard like Play's.
-func PlayRuntime(kind, name, systemDir string, options map[string]string) (Env, error) {
+// AUTOBOOT.DBP that starts it, plus with, a file to look at in the guest
+// (writeRuntimeContent); saves are temporary (a fresh session), and an OS
+// image runs under Discard like Play's. It returns the file dropped on the
+// window, if any: the core can't be loaded twice in a process (a second
+// libretro.Run segfaults), so the caller runs the next session in a new
+// one.
+func PlayRuntime(kind, name, systemDir string, options map[string]string, with string) (Env, string, error) {
 	var boot manifest.Boot
 	switch kind {
 	case "shell":
@@ -109,7 +113,7 @@ func PlayRuntime(kind, name, systemDir string, options map[string]string) (Env, 
 	case "os":
 		boot.OS = name
 	default:
-		return Env{}, fmt.Errorf("runtime kind %q: want shell or os", kind)
+		return Env{}, "", fmt.Errorf("runtime kind %q: want shell or os", kind)
 	}
 	if systemDir == "" {
 		if env, err := Discover("", ""); err == nil {
@@ -117,7 +121,7 @@ func PlayRuntime(kind, name, systemDir string, options map[string]string) (Env, 
 		}
 	}
 	if systemDir == "" {
-		return Env{}, fmt.Errorf("a %s boots from the system directory, and none is configured or found (set paths.system or pass --system-dir)", kind)
+		return Env{}, "", fmt.Errorf("a %s boots from the system directory, and none is configured or found (set paths.system or pass --system-dir)", kind)
 	}
 	var err error
 	if kind == "os" {
@@ -126,20 +130,20 @@ func PlayRuntime(kind, name, systemDir string, options map[string]string) (Env, 
 		_, err = shellPath(systemDir, name)
 	}
 	if err != nil {
-		return Env{}, err
+		return Env{}, "", err
 	}
 	coreOpts, err := sessionOptions(options)
 	if err != nil {
-		return Env{}, err
+		return Env{}, "", err
 	}
 	saveDir, err := os.MkdirTemp("", "doszer-saves-")
 	if err != nil {
-		return Env{}, err
+		return Env{}, "", err
 	}
 	dir, err := os.MkdirTemp("", "doszer-run-")
 	if err != nil {
 		os.RemoveAll(saveDir)
-		return Env{}, err
+		return Env{}, "", err
 	}
 	done1, done2 := interrupt.Remove(dir), interrupt.Remove(saveDir)
 	defer func() {
@@ -151,40 +155,28 @@ func PlayRuntime(kind, name, systemDir string, options map[string]string) (Env, 
 	env, err := Discover(systemDir, saveDir)
 	env.Temporary = true
 	if err != nil {
-		return Env{}, err
+		return Env{}, "", err
 	}
 	base := filepath.Base(filepath.FromSlash(name))
-	dropped := ""
-	for {
-		// Each round is a fresh session: nothing of the last one stays.
-		content := filepath.Join(dir, base+".dosz")
-		title := base
-		if dropped != "" {
-			title += " + " + filepath.Base(dropped)
-		}
-		if err := writeRuntimeContent(content, &boot, dropped, kind == "os"); err != nil {
-			return env, err
-		}
-		s := &Session{
-			unregister:  func() {},
-			Name:        base,
-			Content:     content,
-			Dir:         dir,
-			Title:       "Doszer (" + title + ")",
-			CoreOptions: coreOpts,
-			AllowDrop:   true,
-		}
-		if err := launch(env, s); err != nil {
-			return env, err
-		}
-		if s.Dropped == "" {
-			return env, nil
-		}
-		dropped = s.Dropped
-		// A new session starts from the runtime as it is.
-		os.RemoveAll(saveDir)
-		os.MkdirAll(saveDir, 0o755)
+	content := filepath.Join(dir, base+".dosz")
+	title := base
+	if with != "" {
+		title += " + " + filepath.Base(with)
 	}
+	if err := writeRuntimeContent(content, &boot, with, kind == "os"); err != nil {
+		return env, "", err
+	}
+	s := &Session{
+		unregister:  func() {},
+		Name:        base,
+		Content:     content,
+		Dir:         dir,
+		Title:       "Doszer (" + title + ")",
+		CoreOptions: coreOpts,
+		AllowDrop:   true,
+	}
+	err = launch(env, s)
+	return env, s.Dropped, err
 }
 
 // writeRuntimeContent writes the content of a runtime session to path: an
