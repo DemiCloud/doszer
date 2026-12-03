@@ -237,6 +237,13 @@ func Shell(opts ShellOptions) (*Report, error) {
 		changed(action, t.get(f.name).name, "RunExit "+builtin.RunExitVersion)
 	}
 
+	// What it provides (specification §13); one the input declares stays.
+	if t.get("RUNTIME.TOML") == nil {
+		name := strings.TrimSuffix(filepath.Base(opts.Output), filepath.Ext(opts.Output))
+		t.put("RUNTIME.TOML", crlf([]byte(fmt.Sprintf("name = %q\nprovides = [\"win31\"]\n", name))), runExitDate)
+		changed("added", "RUNTIME.TOML", "provides win31")
+	}
+
 	for _, dir := range opts.Add {
 		if err := overlay(t, dir, changed); err != nil {
 			return nil, err

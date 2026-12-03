@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DemiCloud/doszer/internal/builtin"
+	"github.com/DemiCloud/doszer/internal/runtime"
 )
 
 // madeAt is when writeZip's entries were made, in a time zone other than
@@ -107,6 +108,9 @@ func TestShell(t *testing.T) {
 	if s := got["runexit/LICENSE.TXT"]; !strings.Contains(s, "\r\n") || len(s) < len(license) {
 		t.Errorf("LICENSE.TXT = %q", s)
 	}
+	if r, err := runtime.Parse([]byte(got["RUNTIME.TOML"])); err != nil || r.Name != "Win31 (games)" || len(r.Provides) != 1 || r.Provides[0] != "win31" {
+		t.Errorf("RUNTIME.TOML = %q: %v", got["RUNTIME.TOML"], err)
+	}
 	if got["Windows/PROGMAN.INI"] != "[Groups]\r\nGroup1=C:\\WINDOWS\\TOOLS.GRP\r\n" || got["EXTRA.TXT"] != "x" {
 		t.Error("--add files not laid over the shell")
 	}
@@ -133,7 +137,8 @@ func TestShell(t *testing.T) {
 	}
 
 	// Deterministic: a second run writes the same bytes.
-	out2 := filepath.Join(dir, "again.dosz")
+	os.Mkdir(filepath.Join(dir, "again"), 0o755)
+	out2 := filepath.Join(dir, "again", filepath.Base(out)) // the name is in RUNTIME.TOML
 	if _, err := Shell(ShellOptions{Input: in, Output: out2, Add: []string{add}}); err != nil {
 		t.Fatal(err)
 	}
@@ -178,5 +183,25 @@ func TestShellRejects(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
 		}
+	}
+}
+
+func TestShellKeepsDeclaredRuntime(t *testing.T) {
+	if _, _, err := builtin.RunExit(); err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	in := filepath.Join(dir, "Win31.dosz")
+	decl := "name = \"Mine\"\nprovides = [\"win98\"]\n"
+	writeZip(t, in, map[string]string{
+		"WINDOWS/WIN.COM": "win", "WINDOWS/WIN.INI": "[windows]\r\n", "WINDOWS/SYSTEM.INI": "[boot]\r\n",
+		"runtime.toml": decl,
+	})
+	out := filepath.Join(dir, "out.dosz")
+	if _, err := Shell(ShellOptions{Input: in, Output: out}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readZip(t, out); got["runtime.toml"] != decl || got["RUNTIME.TOML"] != "" {
+		t.Errorf("declared manifest not kept: %v", got)
 	}
 }
