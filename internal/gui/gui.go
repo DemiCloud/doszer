@@ -861,7 +861,11 @@ func (a *app) drawStatus() {
 		if g := a.find(a.running); g != nil {
 			name = g.Name
 		}
-		right, rc = "Playing "+name+spinner(a.frame), colAccent
+		osName := "DOS"
+		if g := a.find(a.running); g != nil && g.System != "" {
+			osName = g.System
+		}
+		right, rc = "OS: "+osName+"  Playing "+name+spinner(a.frame), colAccent
 	case a.backgroundStatus() != "":
 		right, rc = a.backgroundStatus()+spinner(a.frame), colAccent
 	case a.message != "":
