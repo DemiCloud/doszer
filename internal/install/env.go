@@ -138,6 +138,10 @@ func runBuiltin(e Env, s *Session) error {
 	if systemDir == "" {
 		systemDir = s.Dir // nothing to boot from: any directory will do
 	}
+	var dropped *string
+	if s.AllowDrop {
+		dropped = &s.Dropped
+	}
 	return libretro.Run(libretro.Config{
 		Core:      core,
 		SDL:       sdlLibs,
@@ -146,6 +150,7 @@ func runBuiltin(e Env, s *Session) error {
 		SaveDir:   e.SaveDir,
 		Options:   s.CoreOptions,
 		Title:     s.Title,
+		Dropped:   dropped,
 	})
 }
 

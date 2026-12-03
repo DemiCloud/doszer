@@ -49,6 +49,9 @@ type Config struct {
 	// host is: DOSBox Pure emulates on its own thread, so a frame waiting
 	// on a slow disk passes with little emulated.
 	Timeout time.Duration
+	// Dropped, if set, makes the window take a file dropped on it: the
+	// session stops and *Dropped is its path, for the caller to run it.
+	Dropped *string
 	// Closed, if set, is set to whether the core asked to close
 	// (RETRO_ENVIRONMENT_SHUTDOWN): the session ended by itself, not at
 	// Frames or by the window being closed.
@@ -161,6 +164,7 @@ type host struct {
 
 	keyboard func(down bool, keycode, character uint32, mods uint16)
 	quit     bool
+	dropped  *string      // Config.Dropped
 	shutdown bool         // the core asked to close
 	pads     *gamepad.Set // controllers: port 1 the first connected
 
@@ -239,6 +243,7 @@ func Run(cfg Config) error {
 		saveDir: cString(cfg.SaveDir),
 		options: map[string][]byte{},
 		onFrame: cfg.OnFrame,
+		dropped: cfg.Dropped,
 		shotDir: cfg.ScreenshotDir,
 		name:    strings.TrimSuffix(filepath.Base(cfg.Content), filepath.Ext(cfg.Content)),
 	}
@@ -769,6 +774,11 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 	switch e.Type() {
 	case sdl.EventQuit:
 		h.quit = true
+	case sdl.EventDropFile:
+		if p := e.DropFile(); h.dropped != nil && p != "" {
+			*h.dropped = p
+			h.quit = true
+		}
 	case sdl.EventWindow:
 		if e.WindowEvent() == sdl.WindowEventFocusLost {
 			h.capture(false)

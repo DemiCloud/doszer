@@ -1571,17 +1571,26 @@ func runRun(args []string) error {
 	saveDir := fs.String("save-dir", "", "")
 	fresh := fs.Bool("no-saves", false, "")
 	systemDir := fs.String("system-dir", "", "")
+	shell := fs.String("shell", "", "")
+	osName := fs.String("os", "", "")
 	const help = `doszer run - play an archive in DOSBox Pure
 
 Usage: doszer run [options] ARCHIVE.dosz
+       doszer run [options] --shell NAME | --os NAME
 
 Options:
       --no-saves          play without saves: none read, none kept
       --option KEY=VALUE  DOSBox Pure core option for this session (repeatable)
+      --os NAME           boot the OS image NAME from the system directory, with no game
       --save-dir DIR      DOSBox Pure save directory (default: paths.saves, else ./saves, else RetroDECK's)
+      --shell NAME        boot the shell NAME from the system directory, with no game
 ` + flagSystemDir + flagFormatText + flagHelp
-	if ok, err := parse(fs, args, help, 1, 1); !ok {
+	if ok, err := parse(fs, args, help, 0, 1); !ok {
 		return err
+	}
+	if (*shell != "" || *osName != "") == (fs.NArg() == 1) || (*shell != "" && *osName != "") {
+		fmt.Fprint(stderr, help)
+		return errUsage
 	}
 	opts := map[string]string{}
 	for _, o := range *options {
@@ -1596,6 +1605,20 @@ Options:
 		return err
 	}
 	fmt.Fprintln(stderr, windowHelp)
+	if *shell != "" || *osName != "" {
+		kind, name := "shell", *shell
+		if *osName != "" {
+			kind, name = "os", *osName
+		}
+		if *fresh || *saveDir != "" {
+			return errors.New("--shell and --os: saves are always temporary")
+		}
+		fmt.Fprintln(stderr, "Drop an archive or disc image on the window to look at it in the guest: its own startup is skipped.")
+		status.Step("Booting %s %s", kind, name)
+		_, err := install.PlayRuntime(kind, name, stringOr(*systemDir, cfg.Paths.System), opts)
+		endSteps(err)
+		return err
+	}
 	status.Step("Playing %s", filepath.Base(fs.Arg(0)))
 	if *fresh && *saveDir != "" {
 		return errors.New("--no-saves and --save-dir: choose one")

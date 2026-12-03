@@ -1,8 +1,11 @@
 package install
 
 import (
+	"archive/zip"
+	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -290,5 +293,90 @@ func TestGuessOS(t *testing.T) {
 		if s != tt.want {
 			t.Errorf("GuessOS(%q) = %q, want %q", tt.name, s, tt.want)
 		}
+	}
+}
+
+func TestPlayRuntime(t *testing.T) {
+	systemDir, _ := fakeDOSBoxPure(t)
+	t.Setenv("HOME", t.TempDir())
+	os.WriteFile(filepath.Join(systemDir, "Win98.img"), make([]byte, 64<<10), 0o644)
+	os.WriteFile(filepath.Join(systemDir, "Win31.dosz"), zipBytes(t, map[string]string{"X": "x"}), 0o644)
+	drop := filepath.Join(t.TempDir(), "Game.dosz")
+	os.WriteFile(drop, zipBytes(t, map[string]string{
+		"AUTOBOOT.DBP": "GAME.EXE", "DOSBOX.BAT": "x", "WINDOWS.BAT": "y", "GAME/GAME.EXE": "MZ",
+	}), 0o644)
+	iso := filepath.Join(t.TempDir(), "Disc.iso")
+	os.WriteFile(iso, []byte("not a zip"), 0o644)
+
+	tests := []struct {
+		kind, name string
+		drops      []string
+		wantFiles  []string // of the last session's content
+		autoboot   string
+		wantErr    string
+	}{
+		{"os", "Win98", nil, nil, "O*Win98", ""},
+		{"os", "Win98", []string{drop}, []string{"GAME/GAME.EXE", "WINDOWS.BAK"}, "O*Win98", ""},
+		{"shell", "Win31", []string{drop}, []string{"GAME/GAME.EXE", "WINDOWS.BAT"}, "S*Win31", ""},
+		{"os", "Win98", []string{iso}, []string{"Disc.iso"}, "O*Win98\r\n\r\nDisc.iso", ""},
+		{"os", "Win98", []string{drop, iso}, []string{"Disc.iso"}, "O*Win98\r\n\r\nDisc.iso", ""},
+		{"os", "Nope", nil, nil, "", "not found"},
+		{"shell", "Nope", nil, nil, "", "not found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.kind+"/"+tt.name, func(t *testing.T) {
+			old := launch
+			t.Cleanup(func() { launch = old })
+			var files []string
+			var autoboot string
+			calls := 0
+			launch = func(e Env, s *Session) error {
+				if !s.AllowDrop {
+					t.Error("AllowDrop not set")
+				}
+				files = nil
+				zr, err := zip.OpenReader(s.Content)
+				if err != nil {
+					return err
+				}
+				defer zr.Close()
+				for _, f := range zr.File {
+					if f.Name == "AUTOBOOT.DBP" {
+						rc, _ := f.Open()
+						b, _ := io.ReadAll(rc)
+						rc.Close()
+						autoboot = string(b)
+						continue
+					}
+					files = append(files, f.Name)
+				}
+				if calls < len(tt.drops) {
+					s.Dropped = tt.drops[calls]
+				}
+				calls++
+				return nil
+			}
+			_, err := PlayRuntime(tt.kind, tt.name, systemDir, nil)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if calls != len(tt.drops)+1 {
+				t.Errorf("%d sessions, want %d", calls, len(tt.drops)+1)
+			}
+			if autoboot != tt.autoboot {
+				t.Errorf("AUTOBOOT.DBP = %q, want %q", autoboot, tt.autoboot)
+			}
+			sort.Strings(files)
+			sort.Strings(tt.wantFiles)
+			if strings.Join(files, ",") != strings.Join(tt.wantFiles, ",") {
+				t.Errorf("files = %v, want %v", files, tt.wantFiles)
+			}
+		})
 	}
 }

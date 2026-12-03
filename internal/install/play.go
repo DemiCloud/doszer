@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/DemiCloud/doszer/internal/build"
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/interrupt"
 	"github.com/DemiCloud/doszer/internal/manifest"
+	"github.com/DemiCloud/doszer/internal/zipw"
 )
 
 // Play runs archive in DOSBox Pure and returns when its window closes.
@@ -91,6 +93,175 @@ func Play(archive, systemDir, saveDir string, fresh bool, options map[string]str
 	}
 	defer s.Close()
 	return env, launch(env, s)
+}
+
+// PlayRuntime boots a shell or an OS image from the system directory with
+// no game on it, as DOSBox Pure would, for debugging it. kind is "shell"
+// or "os"; name is the system-directory path without extension, as in
+// boot.shell and boot.os. The content is an archive holding only the
+// AUTOBOOT.DBP that starts it; saves are temporary (a fresh session), and
+// an OS image runs under Discard like Play's.
+func PlayRuntime(kind, name, systemDir string, options map[string]string) (Env, error) {
+	var boot manifest.Boot
+	switch kind {
+	case "shell":
+		boot.Shell = name
+	case "os":
+		boot.OS = name
+	default:
+		return Env{}, fmt.Errorf("runtime kind %q: want shell or os", kind)
+	}
+	if systemDir == "" {
+		if env, err := Discover("", ""); err == nil {
+			systemDir = env.SystemDir
+		}
+	}
+	if systemDir == "" {
+		return Env{}, fmt.Errorf("a %s boots from the system directory, and none is configured or found (set paths.system or pass --system-dir)", kind)
+	}
+	var err error
+	if kind == "os" {
+		_, err = osImagePath(systemDir, name)
+	} else {
+		_, err = shellPath(systemDir, name)
+	}
+	if err != nil {
+		return Env{}, err
+	}
+	coreOpts, err := sessionOptions(options)
+	if err != nil {
+		return Env{}, err
+	}
+	saveDir, err := os.MkdirTemp("", "doszer-saves-")
+	if err != nil {
+		return Env{}, err
+	}
+	dir, err := os.MkdirTemp("", "doszer-run-")
+	if err != nil {
+		os.RemoveAll(saveDir)
+		return Env{}, err
+	}
+	done1, done2 := interrupt.Remove(dir), interrupt.Remove(saveDir)
+	defer func() {
+		os.RemoveAll(dir)
+		os.RemoveAll(saveDir)
+		done1()
+		done2()
+	}()
+	env, err := Discover(systemDir, saveDir)
+	env.Temporary = true
+	if err != nil {
+		return Env{}, err
+	}
+	base := filepath.Base(filepath.FromSlash(name))
+	dropped := ""
+	for {
+		// Each round is a fresh session: nothing of the last one stays.
+		content := filepath.Join(dir, base+".dosz")
+		title := base
+		if dropped != "" {
+			title += " + " + filepath.Base(dropped)
+		}
+		if err := writeRuntimeContent(content, &boot, dropped, kind == "os"); err != nil {
+			return env, err
+		}
+		s := &Session{
+			unregister:  func() {},
+			Name:        base,
+			Content:     content,
+			Dir:         dir,
+			Title:       "Doszer (" + title + ")",
+			CoreOptions: coreOpts,
+			AllowDrop:   true,
+		}
+		if err := launch(env, s); err != nil {
+			return env, err
+		}
+		if s.Dropped == "" {
+			return env, nil
+		}
+		dropped = s.Dropped
+		// A new session starts from the runtime as it is.
+		os.RemoveAll(saveDir)
+		os.MkdirAll(saveDir, 0o755)
+	}
+}
+
+// writeRuntimeContent writes the content of a runtime session to path: an
+// AUTOBOOT.DBP that boots boot, and the file dropped on the window if any,
+// to look at in the guest. An archive's files go in as they are, except
+// what would start something by itself: its own AUTOBOOT.DBP and
+// DOSBOX.BAT are left out and, for an OS image, its WINDOWS.BAT (which
+// the image runs at startup, then shuts down; spec §12) is renamed
+// WINDOWS.BAK. Any other file goes in whole, a disc image mounted at
+// startup.
+func writeRuntimeContent(path string, boot *manifest.Boot, dropped string, osImage bool) (err error) {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(path)
+		}
+	}()
+	zw := zipw.New(f)
+	b := *boot
+	if dropped != "" {
+		zr, zerr := zip.OpenReader(dropped)
+		if zerr == nil {
+			defer zr.Close()
+			for _, e := range zr.File {
+				if strings.HasSuffix(e.Name, "/") || strings.EqualFold(e.Name, "AUTOBOOT.DBP") || strings.EqualFold(e.Name, "DOSBOX.BAT") {
+					continue
+				}
+				name := e.Name
+				if osImage && strings.EqualFold(name, "WINDOWS.BAT") {
+					name = "WINDOWS.BAK"
+				}
+				rc, err := e.Open()
+				if err != nil {
+					return fmt.Errorf("%s: %s: %w", dropped, e.Name, err)
+				}
+				err = zw.Add(name, rc, true, e.Modified)
+				rc.Close()
+				if err != nil {
+					return fmt.Errorf("%s: %s: %w", dropped, e.Name, err)
+				}
+			}
+		} else {
+			in, err := os.Open(dropped)
+			if err != nil {
+				return err
+			}
+			defer in.Close()
+			if fi, err := in.Stat(); err != nil || fi.IsDir() {
+				return fmt.Errorf("%s: not a file", dropped)
+			}
+			b.Disc = filepath.Base(dropped)
+			if err := zw.Add(b.Disc, in, true, build.Epoch); err != nil {
+				return err
+			}
+		}
+	}
+	if err := addData(zw, "AUTOBOOT.DBP", build.BuildAutoboot(&b)); err != nil {
+		return err
+	}
+	return zw.Close()
+}
+
+// shellPath finds the shell archive name is in systemDir.
+func shellPath(systemDir, name string) (string, error) {
+	for _, ext := range []string{".dosz", ".DOSZ"} {
+		p := filepath.Join(systemDir, filepath.FromSlash(name)+ext)
+		if _, err := os.Stat(p); err == nil {
+			return p, nil
+		}
+	}
+	return "", fmt.Errorf("shell %s not found in %s", name, systemDir)
 }
 
 // sessionOptions is playOptions plus extra, whose keys may omit the

@@ -30,6 +30,11 @@ type Session struct {
 	Skipped []string
 	Title   string // window title
 
+	// AllowDrop lets a file dropped on the window end the session, its
+	// path left in Dropped (PlayRuntime runs it).
+	AllowDrop bool
+	Dropped   string
+
 	// CoreOptions are the DOSBox Pure core options the session sets over
 	// the core's defaults (coreOptions).
 	CoreOptions map[string]string
