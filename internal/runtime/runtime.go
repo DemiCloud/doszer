@@ -161,3 +161,22 @@ func Read(path string, shell bool) (*Runtime, error) {
 	}
 	return ReadImage(path)
 }
+
+// Sidecar is the path of the runtime manifest beside the OS image at path.
+func Sidecar(image string) string {
+	return strings.TrimSuffix(image, filepath.Ext(image)) + ".runtime.toml"
+}
+
+// Text is the manifest for a runtime called name providing tags, as
+// RUNTIME.TOML or a sidecar holds it; the tags are checked as Parse does.
+func Text(name string, tags []string) ([]byte, error) {
+	quoted := make([]string, len(tags))
+	for i, t := range tags {
+		quoted[i] = fmt.Sprintf("%q", t)
+	}
+	data := []byte(fmt.Sprintf("name = %q\nprovides = [%s]\n", name, strings.Join(quoted, ", ")))
+	if _, err := Parse(data); err != nil {
+		return nil, err
+	}
+	return data, nil
+}

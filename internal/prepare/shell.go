@@ -20,6 +20,7 @@ import (
 
 	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/interrupt"
+	"github.com/DemiCloud/doszer/internal/runtime"
 	"github.com/DemiCloud/doszer/internal/status"
 	"github.com/DemiCloud/doszer/internal/zipw"
 )
@@ -240,7 +241,8 @@ func Shell(opts ShellOptions) (*Report, error) {
 	// What it provides (specification §13); one the input declares stays.
 	if t.get("RUNTIME.TOML") == nil {
 		name := strings.TrimSuffix(filepath.Base(opts.Output), filepath.Ext(opts.Output))
-		t.put("RUNTIME.TOML", crlf([]byte(fmt.Sprintf("name = %q\nprovides = [\"win31\"]\n", name))), runExitDate)
+		decl, _ := runtime.Text(name, []string{"win31"})
+		t.put("RUNTIME.TOML", crlf(decl), runExitDate)
 		changed("added", "RUNTIME.TOML", "provides win31")
 	}
 

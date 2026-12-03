@@ -13,6 +13,7 @@ import (
 
 	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/fat"
+	"github.com/DemiCloud/doszer/internal/runtime"
 )
 
 // fileDisk is a fat.Disk over a byte slice.
@@ -203,6 +204,33 @@ func TestOS(t *testing.T) {
 	b, _ := os.ReadFile(out2)
 	if !bytes.Equal(a, b) {
 		t.Error("two runs differ")
+	}
+}
+
+func TestOSProvides(t *testing.T) {
+	if _, _, err := builtin.Presskey(); err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	in := filepath.Join(dir, "win98.img")
+	os.WriteFile(in, win9xImage(t, win9xFiles()), 0o644)
+	out := filepath.Join(dir, "win98-games.img")
+	if _, err := OS(OSOptions{Input: in, Output: out, Provides: []string{"Bad Tag"}}); err == nil {
+		t.Error("a bad tag was accepted")
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("image written despite a bad tag")
+	}
+	rep, err := OS(OSOptions{Input: in, Output: out, Provides: []string{"win98", "win95"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := runtime.ReadImage(out)
+	if err != nil || r == nil || r.Name != "win98-games" || len(r.Provides) != 2 {
+		t.Errorf("sidecar = %+v: %v", r, err)
+	}
+	if last := rep.Changes[len(rep.Changes)-1]; last.Path != "win98-games.runtime.toml" {
+		t.Errorf("changes end with %+v", last)
 	}
 }
 

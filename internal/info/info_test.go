@@ -256,3 +256,23 @@ func TestReadSource(t *testing.T) {
 		}
 	}
 }
+
+func TestReadRuntime(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "shell.dosz")
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("runtime.toml")
+	w.Write([]byte("name = \"Example Shell\"\nprovides = [\"win98\", \"win95\"]\n"))
+	zw.Close()
+	os.WriteFile(p, buf.Bytes(), 0o644)
+	r, err := Read(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Runtime == nil || r.Runtime.Name != "Example Shell" {
+		t.Fatalf("runtime = %+v", r.Runtime)
+	}
+	if d := r.Data(); len(d.Provides) != 2 || d.Provides[0] != "win98" {
+		t.Errorf("Data.Provides = %v", d.Provides)
+	}
+}

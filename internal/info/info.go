@@ -24,6 +24,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
 	"github.com/DemiCloud/doszer/internal/puredos"
+	rtm "github.com/DemiCloud/doszer/internal/runtime"
 )
 
 // Report is what Read found.
@@ -42,8 +43,9 @@ type Report struct {
 	Programs                 int
 	Need                     platform.Need // what the programs need (platform.Needs)
 	Discs                    []Disc
-	Padmap, DOSYML, Frontend bool   // PADMAP.DBP, DOS.YML, FRONTEND.DBP present
-	Icon                     string // DOSZ.ICO's image sizes
+	Padmap, DOSYML, Frontend bool         // PADMAP.DBP, DOS.YML, FRONTEND.DBP present
+	Icon                     string       // DOSZ.ICO's image sizes
+	Runtime                  *rtm.Runtime // RUNTIME.TOML (a shell's declaration), nil: none or invalid
 
 	Source bool // a source directory (ReadSource): no hashes, compression or parents
 
@@ -151,6 +153,12 @@ func ReadWith(p string, dat *puredos.DB) (*Report, error) {
 	if e := byName["DOSZ.ICO"]; e != nil && e.UncompressedSize64 <= maxRead {
 		if data, err := readAll(e); err == nil && len(data) <= maxRead {
 			r.Icon = iconSizes(data)
+		}
+	}
+
+	if e := byName["RUNTIME.TOML"]; e != nil && e.UncompressedSize64 <= maxRead {
+		if data, err := readAll(e); err == nil {
+			r.Runtime, _ = rtm.Parse(data)
 		}
 	}
 
@@ -579,6 +587,9 @@ func Print(w io.Writer, r *Report) {
 	if r.Icon != "" {
 		line("Icon", "%s", r.Icon)
 	}
+	if r.Runtime != nil {
+		line("Provides", "%s (%s)", strings.Join(r.Runtime.Provides, ", "), r.Runtime.Name)
+	}
 
 	if m != nil && strings.TrimSpace(m.Notes) != "" {
 		fmt.Fprintln(w, "Notes:")
@@ -670,6 +681,7 @@ type Data struct {
 	Discs         []DiscData   `json:"discs,omitempty" yaml:"discs,omitempty" toml:"discs,omitempty"`
 	Gamepad       []string     `json:"gamepad,omitempty" yaml:"gamepad,omitempty" toml:"gamepad,omitempty"`
 	Icon          string       `json:"icon,omitempty" yaml:"icon,omitempty" toml:"icon,omitempty"`
+	Provides      []string     `json:"provides,omitempty" yaml:"provides,omitempty" toml:"provides,omitempty"` // what a shell declares (RUNTIME.TOML)
 	Notes         string       `json:"notes,omitempty" yaml:"notes,omitempty" toml:"notes,omitempty"`
 	Comment       string       `json:"comment,omitempty" yaml:"comment,omitempty" toml:"comment,omitempty"`
 	PureDOS       string       `json:"puredos,omitempty" yaml:"puredos,omitempty" toml:"puredos,omitempty"` // the Pure DOS DAT set it matches
@@ -765,6 +777,9 @@ func (r *Report) Data() Data {
 		d.Gamepad = append(d.Gamepad, "DOS.YML")
 	}
 	d.Icon = r.Icon
+	if r.Runtime != nil {
+		d.Provides = r.Runtime.Provides
+	}
 	return d
 }
 

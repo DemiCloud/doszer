@@ -15,18 +15,20 @@ import (
 	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/fat"
 	"github.com/DemiCloud/doszer/internal/interrupt"
+	"github.com/DemiCloud/doszer/internal/runtime"
 	"github.com/DemiCloud/doszer/internal/status"
 	"github.com/DemiCloud/doszer/internal/vhd"
 )
 
 // OSOptions configures OS.
 type OSOptions struct {
-	Input  string    // a Windows 9x OS image: VHD (fixed or dynamic) or raw .img
-	Output string    // the image to write: a fixed VHD, or raw for raw input
-	Add    []string  // directories whose files are laid over C:, in order
-	Reg    []RegFile // REGEDIT4 files imported in one boot of the result (BlackDesktop by default)
-	DryRun bool
-	Force  bool // overwrite Output if it exists
+	Input    string    // a Windows 9x OS image: VHD (fixed or dynamic) or raw .img
+	Output   string    // the image to write: a fixed VHD, or raw for raw input
+	Add      []string  // directories whose files are laid over C:, in order
+	Provides []string  // tags written to a runtime manifest beside Output (specification §13); none: no manifest
+	Reg      []RegFile // REGEDIT4 files imported in one boot of the result (BlackDesktop by default)
+	DryRun   bool
+	Force    bool // overwrite Output if it exists
 }
 
 // startRun is C:\WINDOWS\STARTRUN.VBS, the shell a prepared image starts
@@ -94,8 +96,30 @@ func openImage(p string) (*image, error) {
 }
 
 // OS writes a prepared copy of a Windows 9x OS image (wiki "Windows
-// 9x OS image"). Nothing is written when opts.DryRun is set.
+// 9x OS image"), and with opts.Provides its runtime manifest beside it.
+// Nothing is written when opts.DryRun is set.
 func OS(opts OSOptions) (*Report, error) {
+	var decl []byte
+	if len(opts.Provides) > 0 {
+		var err error
+		name := strings.TrimSuffix(filepath.Base(opts.Output), filepath.Ext(opts.Output))
+		if decl, err = runtime.Text(name, opts.Provides); err != nil {
+			return nil, err
+		}
+	}
+	rep, err := osImage(opts)
+	if err != nil || decl == nil {
+		return rep, err
+	}
+	side := runtime.Sidecar(opts.Output)
+	rep.Changes = append(rep.Changes, Change{"added", filepath.Base(side), "provides " + strings.Join(opts.Provides, ", ")})
+	if opts.DryRun {
+		return rep, nil
+	}
+	return rep, os.WriteFile(side, decl, 0o644)
+}
+
+func osImage(opts OSOptions) (*Report, error) {
 	pk, pkLicense, err := builtin.Presskey()
 	if err != nil {
 		return nil, err
