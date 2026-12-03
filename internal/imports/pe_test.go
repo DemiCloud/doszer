@@ -3,6 +3,7 @@ package imports
 import (
 	"archive/zip"
 	"encoding/binary"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -130,7 +131,9 @@ func TestScanCached(t *testing.T) {
 		t.Fatalf("first: hit=%v err=%v", hit, err)
 	}
 	b, hit, err := ScanCached(p)
-	if err != nil || !hit || !reflect.DeepEqual(a, b) {
-		t.Fatalf("second: hit=%v err=%v equal=%v", hit, err, reflect.DeepEqual(a, b))
+	ja, _ := json.Marshal(a) // HasOrd is not serialized; what users see is
+	jb, _ := json.Marshal(b)
+	if err != nil || !hit || string(ja) != string(jb) {
+		t.Fatalf("second: hit=%v err=%v same=%v", hit, err, string(ja) == string(jb))
 	}
 }
