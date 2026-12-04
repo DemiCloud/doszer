@@ -617,6 +617,7 @@ func environment(cmd uint32, data unsafe.Pointer) uintptr {
 		fn := *(*uintptr)(data) // struct retro_keyboard_callback { callback }
 		purego.RegisterFunc(&h.keyboard, fn)
 	case envShutdown:
+		runlog.CoreLog("[doszer] the core asked to shut down (RETRO_ENVIRONMENT_SHUTDOWN)")
 		h.quit, h.shutdown = true, true
 	case envGetLogInterface:
 		*(*uintptr)(data) = callbacks.log
@@ -784,6 +785,7 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 	}
 	switch e.Type() {
 	case sdl.EventQuit:
+		runlog.CoreLog("[doszer] the window was closed")
 		h.quit = true
 	case sdl.EventDropFile:
 		if p := e.DropFile(); h.dropped != nil && p != "" {
