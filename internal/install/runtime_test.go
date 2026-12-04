@@ -31,7 +31,7 @@ func writeShell(t *testing.T, dir, name, manifest string) {
 func TestRuntimeDeclared(t *testing.T) {
 	dir := t.TempDir()
 	// A shell named like Windows 3.1 that provides Windows 98.
-	writeShell(t, dir, "dospe", "name = \"Example Shell\"\nprovides = [\"win98\", \"win95\"]\n")
+	writeShell(t, dir, "cork", "name = \"Example Shell\"\nprovides = [\"win98\", \"win95\"]\n")
 	writeShell(t, dir, "plain", "")
 	writeShell(t, dir, "Win98 shell", "name = \"X\"\nprovides = [\"win31\"]\n") // declared beats its name
 	writeShell(t, dir, "broken", "provides = []")                               // invalid: ignored, guessed
@@ -45,8 +45,8 @@ func TestRuntimeDeclared(t *testing.T) {
 		runs bool
 		sys  string
 	}{
-		{"dospe", win95, true, SystemWin9x},
-		{"dospe", win98, true, SystemWin9x},
+		{"cork", win95, true, SystemWin9x},
+		{"cork", win98, true, SystemWin9x},
 		{"plain", win95, false, SystemWin3x}, // guessed: a shell is Windows 3.x
 		{"plain", win16, true, SystemWin3x},
 		{"Win98 shell", win95, false, SystemWin3x},
@@ -64,10 +64,10 @@ func TestRuntimeDeclared(t *testing.T) {
 			t.Errorf("SystemOfIn(%s) = %s, want %s", tc.name, got, tc.sys)
 		}
 	}
-	if got := SystemOf("dospe", ""); got != SystemWin3x { // no system dir: the name is all there is
+	if got := SystemOf("cork", ""); got != SystemWin3x { // no system dir: the name is all there is
 		t.Errorf("SystemOf without a directory = %s", got)
 	}
-	if got := files["dospe"].Provided(); got != win98 {
+	if got := files["cork"].Provided(); got != win98 {
 		t.Errorf("Provided = %v", got)
 	}
 }

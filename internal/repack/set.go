@@ -2,7 +2,9 @@ package repack
 
 import (
 	"archive/zip"
+	"bytes"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -50,10 +52,14 @@ type SetOptions struct {
 type SetResult struct {
 	Before, After manifest.Boot
 	Skipped       []string // why a requested change didn't apply
+	// Resynced: the archive's AUTOBOOT.DBP disagreed with its manifest
+	// (an earlier edit wrote one without the other), so it is rewritten
+	// though the setting is already what was asked.
+	Resynced bool
 }
 
 // Changed reports whether the archive was (or would be) rewritten.
-func (r *SetResult) Changed() bool { return r.Before != r.After }
+func (r *SetResult) Changed() bool { return r.Before != r.After || r.Resynced }
 
 // Set changes an archive's boot settings in place: the embedded manifest,
 // and the runtime files that follow from it (build.Refresh). Every other
@@ -121,6 +127,9 @@ func Set(opts SetOptions) (*SetResult, error) {
 	apply(opts.Shell, &m.Boot.Shell, "shell", m.Boot.Shell != "", "doesn't boot a shell")
 	apply(opts.Parent, &m.Boot.Parent, "parent", true, "")
 	res.After = m.Boot
+	if res.Before == res.After && (opts.OS != nil || opts.Shell != nil) && len(res.Skipped) == 0 {
+		res.Resynced = autobootStale(r, m)
+	}
 	if !res.Changed() {
 		return res, nil
 	}
@@ -162,4 +171,26 @@ func Retrofit(path, name string) *manifest.Manifest {
 		}
 	}
 	return m
+}
+
+// autobootStale reports whether the archive's AUTOBOOT.DBP differs from
+// the one m generates (or is missing though m needs one).
+func autobootStale(r *zip.ReadCloser, m *manifest.Manifest) bool {
+	want := build.NeedsAutoboot(&m.Boot)
+	for _, f := range r.File {
+		if !strings.EqualFold(f.Name, "AUTOBOOT.DBP") {
+			continue
+		}
+		if !want {
+			return true
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return false
+		}
+		defer rc.Close()
+		got, err := io.ReadAll(io.LimitReader(rc, 1<<16))
+		return err == nil && !bytes.Equal(got, build.BuildAutoboot(&m.Boot))
+	}
+	return want
 }

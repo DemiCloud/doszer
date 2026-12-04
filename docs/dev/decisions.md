@@ -103,7 +103,7 @@ Raised by a real retrofit attempt (repacking a legacy archive):
   responsibly.
 
 - **The `.dosz` extension stays (2026-12-03).** Asked whether shells,
-  OS images and the dospe runtime should get a different extension.
+  OS images and the cork runtime should get a different extension.
   Everything DOSBox Pure loads stays `.dosz`: it lists and routes
   content by extension, pairs a `.dosc` overlay by swapping the last
   letter (`drive_zip.cpp`, `zipDrive::MountWithDependencies`), and
@@ -114,15 +114,15 @@ Raised by a real retrofit attempt (repacking a legacy archive):
   run. Not yet checked in DOSBox Pure's source: whether the system-
   directory lookup itself requires `.dosz`. A shell or OS image is an
   ordinary `.dosz` whose manifest says `[boot] shell` or `os`;
-  `system/dospe/dospe.dosz` is the same (a `DOSZ.TOML` and a `DOSPE/`
+  `system/cork/cork.dosz` is the same (a `DOSZ.TOML` and a `CORK/`
   folder), a ZIP with nothing marking it as a runtime.
 
 - **Runtimes are identified by `RUNTIME.TOML`, not an extension
   (2026-12-03).** The name is the contract (see the runtimes design of
   2026-11-30): `RUNTIME.TOML`, never `DOSZ.TOML`, records its name and
   the platform tags it provides, as `prepare shell|os --provides`
-  already writes for shells and OS images. dospe gets the same file.
+  already writes for shells and OS images. cork gets the same file.
   A new extension is for files DOSBox Pure never loads, as `.dosp`
-  already is (spec §8). Revisit only if dospe gets a loader that
+  already is (spec §8). Revisit only if cork gets a loader that
   can't run as a plain archive; then the spec needs a second archive
   type first.

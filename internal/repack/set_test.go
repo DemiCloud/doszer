@@ -1,6 +1,7 @@
 package repack_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"os"
 	"path/filepath"
@@ -161,5 +162,46 @@ func TestSet(t *testing.T) {
 	path := buildArchive(t, plainManifest, map[string]string{"GAME.EXE": "x"})
 	if _, err := repack.Set(repack.SetOptions{Path: path, Parent: change("dir/Base.dosz")}); err == nil || !strings.Contains(err.Error(), "bare file name") {
 		t.Errorf("parent with a directory: err = %v", err)
+	}
+}
+
+// TestSetResyncs: an archive whose AUTOBOOT.DBP disagrees with its manifest
+// (one written without the other) is fixed by asking for the setting the
+// manifest already has, not left as "already set".
+func TestSetResyncs(t *testing.T) {
+	path := buildArchive(t, osManifest, map[string]string{"GAME.EXE": "x"})
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for _, f := range zr.File {
+		if f.Name != "AUTOBOOT.DBP" {
+			if err := zw.Copy(f); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		w, _ := zw.Create(f.Name)
+		w.Write([]byte("O*Stale"))
+	}
+	zw.Close()
+	zr.Close()
+	if err := os.WriteFile(path, out.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := repack.Set(repack.SetOptions{Path: path, OS: change("dosbox_pure/Win98")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Resynced {
+		t.Fatal("stale AUTOBOOT.DBP not resynced")
+	}
+	if got := readZipFile(t, readZip(t, path)["AUTOBOOT.DBP"]); got != "O*dosbox_pure/Win98" {
+		t.Errorf("AUTOBOOT.DBP = %q", got)
+	}
+	if res, err = repack.Set(repack.SetOptions{Path: path, OS: change("dosbox_pure/Win98")}); err != nil || res.Changed() {
+		t.Errorf("second Set: changed=%v err=%v", res != nil && res.Changed(), err)
 	}
 }
