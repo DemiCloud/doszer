@@ -39,6 +39,9 @@ type Session struct {
 	// CoreOptions are the DOSBox Pure core options the session sets over
 	// the core's defaults (coreOptions).
 	CoreOptions map[string]string
+
+	// State is a save state to resume from (libretro.Config.State).
+	State string
 }
 
 // coreOptions are the core options an install session runs with:

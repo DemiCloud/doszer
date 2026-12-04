@@ -28,7 +28,7 @@ import (
 // fresh plays it from a clean slate: the saves go in a temporary folder
 // whatever the configuration, so the session starts as a new player's
 // would (a test of the archive as built) and leaves the kept saves alone.
-func Play(archive, systemDir, saveDir string, fresh bool, options map[string]string) (Env, error) {
+func Play(archive, systemDir, saveDir string, fresh bool, options map[string]string, state string) (Env, error) {
 	coreOpts, err := sessionOptions(options)
 	if err != nil {
 		return Env{}, err
@@ -91,6 +91,7 @@ func Play(archive, systemDir, saveDir string, fresh bool, options map[string]str
 		Title:       "Doszer (" + title + ")",
 		System:      bootSystem(boot),
 		CoreOptions: coreOpts,
+		State:       state,
 	}
 	defer s.Close()
 	return env, launch(env, s)

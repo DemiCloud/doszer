@@ -1578,6 +1578,7 @@ func runRun(args []string) error {
 	osName := fs.String("os", "", "")
 	with := fs.String("with", "", "")
 	dropOut := fs.String("drop-out", "", "")
+	state := fs.String("state", "", "")
 	fs.MarkHidden("with")
 	fs.MarkHidden("drop-out")
 	const help = `doszer run - play an archive in DOSBox Pure
@@ -1591,6 +1592,7 @@ Options:
       --os NAME           boot the OS image NAME from the system directory, with no game
       --save-dir DIR      DOSBox Pure save directory (default: paths.saves, else ./saves, else RetroDECK's)
       --shell NAME        boot the shell NAME from the system directory, with no game
+      --state FILE        resume a save state kept in a run's folder
 ` + flagSystemDir + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 0, 1); !ok {
 		return err
@@ -1620,6 +1622,9 @@ Options:
 		if *fresh || *saveDir != "" {
 			return errors.New("--shell and --os: saves are always temporary")
 		}
+		if *state != "" {
+			return errors.New("--state: an archive's states only")
+		}
 		fmt.Fprintln(stderr, "Drop an archive or disc image on the window to look at it in the guest: its own startup is skipped.")
 		status.Step("Booting %s %s", kind, name)
 		err := runRuntime(kind, name, stringOr(*systemDir, cfg.Paths.System), opts, *with, *dropOut)
@@ -1630,7 +1635,7 @@ Options:
 	if *fresh && *saveDir != "" {
 		return errors.New("--no-saves and --save-dir: choose one")
 	}
-	env, err := install.Play(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), stringOr(*saveDir, cfg.Paths.Saves), *fresh, opts)
+	env, err := install.Play(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), stringOr(*saveDir, cfg.Paths.Saves), *fresh, opts, *state)
 	endSteps(err)
 	if err == nil {
 		if *fresh {

@@ -54,7 +54,7 @@ func TestPlay(t *testing.T) {
 			archive := filepath.Join(t.TempDir(), "Example Game.dosz")
 			os.WriteFile(archive, zipBytes(t, tt.files), 0o644)
 			os.Remove(filepath.Join(saveDir, "Example Game.pure.zip"))
-			_, err := Play(archive, tt.system, saveDir, false, nil)
+			_, err := Play(archive, tt.system, saveDir, false, nil, "")
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tt.wantErr)
@@ -74,7 +74,7 @@ func TestPlay(t *testing.T) {
 		})
 	}
 
-	if _, err := Play(save+".missing", "", saveDir, false, nil); err == nil {
+	if _, err := Play(save+".missing", "", saveDir, false, nil, ""); err == nil {
 		t.Fatal("missing archive accepted")
 	}
 }
@@ -187,7 +187,7 @@ func TestPlayUsesRetroDECKSaves(t *testing.T) {
 	var got string
 	launch = func(e Env, s *Session) error { got = e.SaveDir; return nil }
 	t.Cleanup(func() { launch = old })
-	if _, err := Play(archive, "", "", false, nil); err != nil {
+	if _, err := Play(archive, "", "", false, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if want := filepath.Join(saves, "dos"); got != want {
@@ -195,7 +195,7 @@ func TestPlayUsesRetroDECKSaves(t *testing.T) {
 	}
 	// A save directory given still wins.
 	given := t.TempDir()
-	if _, err := Play(archive, "", given, false, nil); err != nil || got != given {
+	if _, err := Play(archive, "", given, false, nil, ""); err != nil || got != given {
 		t.Fatalf("save dir %q, err %v, want %q", got, err, given)
 	}
 }
@@ -216,7 +216,7 @@ func TestPlayKeepsNothingUnconfigured(t *testing.T) {
 	}
 	t.Cleanup(func() { launch = old })
 
-	env, err := Play(archive, "", "", false, nil)
+	env, err := Play(archive, "", "", false, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestPlayKeepsNothingUnconfigured(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", cache)
 	os.MkdirAll(filepath.Join(xdg, "doszer"), 0o755)
 	os.WriteFile(filepath.Join(xdg, "doszer", "config.toml"), nil, 0o644)
-	if env, err = Play(archive, "", "", false, nil); err != nil {
+	if env, err = Play(archive, "", "", false, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if env.Temporary || !strings.HasPrefix(got, cache) {
@@ -252,7 +252,7 @@ func TestPlayKeepsNothingUnconfigured(t *testing.T) {
 		}
 		return os.WriteFile(filepath.Join(e.SaveDir, "Example Game.pure.zip"), []byte("fresh"), 0o644)
 	}
-	if env, err = Play(archive, "", "", true, nil); err != nil {
+	if env, err = Play(archive, "", "", true, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !env.Temporary || got == kept {

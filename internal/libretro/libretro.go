@@ -63,6 +63,10 @@ type Config struct {
 	// OnFrame, if set, is called with each frame the core draws: XRGB8888
 	// pixels, valid only during the call (tests: screenshots).
 	OnFrame func(frame int, pix []byte, width, height, pitch int)
+	// State, if set, is a save state (as a run keeps, plain or gzip) to
+	// resume from after the first frame: the same content and options
+	// are expected.
+	State string
 }
 
 // libretro.h constants used.
@@ -152,6 +156,7 @@ var core struct {
 	getSystemInfo       func(*systemInfo)
 	serializeSize       func() uintptr                     // optional: nil if the core lacks it
 	serialize           func(unsafe.Pointer, uintptr) bool // optional
+	unserialize         func(unsafe.Pointer, uintptr) bool // optional
 }
 
 // systemInfo is struct retro_system_info.
@@ -356,6 +361,11 @@ func Run(cfg Config) error {
 			continue
 		}
 		core.run()
+		if frame == 1 && cfg.State != "" {
+			if err := resume(cfg.State); err != nil {
+				return err
+			}
+		}
 		h.ev.snapshot(frame)
 		h.status.counted(time.Now())
 		if frame == probeSwapAt {
@@ -456,6 +466,7 @@ func loadCore(path string) error {
 	}{
 		{&core.serializeSize, "retro_serialize_size"},
 		{&core.serialize, "retro_serialize"},
+		{&core.unserialize, "retro_unserialize"},
 	} {
 		if p, err := dl.Sym(handle, f.name); err == nil {
 			purego.RegisterFunc(f.ptr, p)

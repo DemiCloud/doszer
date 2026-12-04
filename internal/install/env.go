@@ -152,6 +152,7 @@ func runBuiltin(e Env, s *Session) error {
 		Title:     s.Title,
 		System:    s.System,
 		Dropped:   dropped,
+		State:     s.State,
 	})
 }
 
