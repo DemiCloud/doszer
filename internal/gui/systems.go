@@ -264,11 +264,17 @@ func (a *app) drawSystemRow(f *systemFile, i int, x, y, w, h int32) {
 	case n > 1:
 		used = "Used by " + plural(n, "game")
 	}
+	// The names go on a second line, which the selected row's buttons
+	// would cover; there they replace the count.
+	buttons := sel && !f.missing
+	if buttons && len(f.users) > 1 {
+		used = "Used by " + strings.Join(f.users, ", ")
+	}
 	a.textRight(a.ellipsize(used, right-a.px(20), 13, false), rx, y+a.px(14), 13, false, colMuted)
-	if len(f.users) > 1 {
+	if len(f.users) > 1 && !buttons {
 		a.textRight(a.ellipsize(strings.Join(f.users, ", "), right-a.px(20), 12, false), rx, y+a.px(34), 12, false, colFaint)
 	}
-	if !sel || f.missing {
+	if !buttons {
 		return
 	}
 	by := y + h - a.px(40)
