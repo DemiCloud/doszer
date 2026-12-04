@@ -664,11 +664,12 @@ func environment(cmd uint32, data unsafe.Pointer) uintptr {
 	return 1
 }
 
-// logMessage is retro_log_printf_t. It is variadic in C, but the level and
-// format arrive like any first two arguments; the format's own arguments
-// are not read. Only warnings and errors are shown.
-func logMessage(level uint32, format unsafe.Pointer) uintptr {
-	msg := goString((*byte)(format))
+// logMessage is retro_log_printf_t. It is variadic in C: the level and
+// format arrive like any first two arguments, and the words after them
+// are the format's arguments as far as the format asks (cFormat). Only
+// warnings and errors are shown.
+func logMessage(level uint32, format unsafe.Pointer, a1, a2, a3, a4, a5, a6 uintptr) uintptr {
+	msg := cFormat(goString((*byte)(format)), []uintptr{a1, a2, a3, a4, a5, a6})
 	runlog.CoreLog(fmt.Sprintf("[%d] %s", level, msg)) // kept for a crash, whatever the level
 	if level >= logWarn {
 		fmt.Fprintf(runlog.Stderr, "[DOSBox Pure] %s", msg)
