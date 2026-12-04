@@ -234,6 +234,7 @@ func Run(cfg Config) error {
 	if err := loadCore(cfg.Core); err != nil {
 		return err
 	}
+	runlog.Attach("core.txt", []byte(coreInfo(cfg)))
 	if v := core.apiVersion(); v != apiVersion {
 		return fmt.Errorf("%s: libretro API version %d, want %d", cfg.Core, v, apiVersion)
 	}
@@ -407,11 +408,16 @@ func loadSDL(libs []string) error {
 	return sdl.Load(handle, dl.Sym)
 }
 
+// coreHandle is the loaded core's handle: on Windows its base address,
+// what a crash's addresses are made relative to.
+var coreHandle uintptr
+
 func loadCore(path string) error {
 	handle, err := dl.Open(path)
 	if err != nil {
 		return fmt.Errorf("DOSBox Pure core: %w", err)
 	}
+	coreHandle = handle
 	for _, f := range []struct {
 		ptr  any
 		name string
@@ -660,8 +666,10 @@ func environment(cmd uint32, data unsafe.Pointer) uintptr {
 // format arrive like any first two arguments; the format's own arguments
 // are not read. Only warnings and errors are shown.
 func logMessage(level uint32, format unsafe.Pointer) uintptr {
+	msg := goString((*byte)(format))
+	runlog.CoreLog(fmt.Sprintf("[%d] %s", level, msg)) // kept for a crash, whatever the level
 	if level >= logWarn {
-		fmt.Fprintf(runlog.Stderr, "[DOSBox Pure] %s", goString((*byte)(format)))
+		fmt.Fprintf(runlog.Stderr, "[DOSBox Pure] %s", msg)
 	}
 	return 0
 }

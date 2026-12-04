@@ -360,7 +360,7 @@ func (a *app) logsToolbar(x, y int32) {
 func (a *app) logsStatus() string {
 	failed := 0
 	for _, g := range a.groups {
-		if g.result().Result == runlog.ResultFailed {
+		if r := g.result().Result; r == runlog.ResultFailed || r == runlog.ResultCrashed {
 			failed++
 		}
 	}
@@ -386,7 +386,7 @@ func resultColourOf(result string, warnings int) rgba {
 			return colShell
 		}
 		return colDOS
-	case runlog.ResultFailed:
+	case runlog.ResultFailed, runlog.ResultCrashed:
 		return colError
 	}
 	return colMuted
@@ -407,6 +407,8 @@ func resultLabelOf(result string, warnings int, d time.Duration) string {
 		return ds
 	case runlog.ResultFailed:
 		return "failed after " + ds
+	case runlog.ResultCrashed:
+		return "crashed after " + ds
 	case runlog.ResultInterrupted:
 		return "stopped after " + ds
 	}

@@ -128,6 +128,7 @@ func Start(logsDir, command string, args []string, versions map[string]string) e
 		rec = nil
 		return err
 	}
+	armCrash(dir)
 	status.SetHook(stepDone)
 	interrupt.OnExit(func() { Finish(errInterrupted) })
 	return nil
@@ -307,6 +308,7 @@ func Finish(err error) {
 	rec.transcript.Close()
 	rec.save()
 	rec.done = true
+	disarmCrash()
 }
 
 // stepDone is status's hook: a step's timing, in the report and the
@@ -396,6 +398,7 @@ func Discard() {
 		return
 	}
 	rec.transcript.Close()
+	disarmCrash()
 	os.RemoveAll(rec.r.dir)
 	removeOrIndex(filepath.Dir(rec.r.dir))
 	rec.done = true

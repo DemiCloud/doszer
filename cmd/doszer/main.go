@@ -115,6 +115,7 @@ func init() {
 }
 
 func main() {
+	defer runlog.Recover()
 	redump.UserAgent = "doszer/" + version
 	interrupt.Handle()
 	status.Enable(os.Stderr)

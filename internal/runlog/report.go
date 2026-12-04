@@ -37,6 +37,7 @@ const (
 	ResultOK          = "ok"
 	ResultFailed      = "failed"
 	ResultInterrupted = "interrupted"
+	ResultCrashed     = "crashed" // died of a fatal error: crash.log says which
 )
 
 // Report is one run.
@@ -285,6 +286,11 @@ func Load(dir string) (*Report, error) {
 		return nil, err
 	}
 	r.dir = dir
+	if r.Result == ResultRunning {
+		if first, ok := crashed(dir); ok {
+			r.Result, r.Error = ResultCrashed, first
+		}
+	}
 	return &r, nil
 }
 
