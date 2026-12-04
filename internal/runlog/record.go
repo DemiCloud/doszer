@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -262,6 +263,36 @@ func Attach(name string, data []byte) {
 		}
 	}
 	rec.r.Files = append(rec.r.Files, name)
+	rec.save()
+}
+
+// AttachAt is Attach for a file in a folder below the run's: rel is
+// slash-separated and already safe (no "..", no empty part), as a name
+// from outside must be made first.
+func AttachAt(rel string, data []byte) {
+	mu.Lock()
+	defer mu.Unlock()
+	if rel == "" || rel != path.Clean(rel) || path.IsAbs(rel) || strings.HasPrefix(rel, "../") || strings.Contains(rel, "\\") {
+		return
+	}
+	if rec == nil || rec.done {
+		return
+	}
+	dst := filepath.Join(rec.r.dir, filepath.FromSlash(rel))
+	err := os.MkdirAll(filepath.Dir(dst), 0o755)
+	if err == nil {
+		err = os.WriteFile(dst, data, 0o644)
+	}
+	if err != nil {
+		rec.write("log", "attach "+rel+": "+err.Error())
+		return
+	}
+	for _, f := range rec.r.Files {
+		if f == rel {
+			return
+		}
+	}
+	rec.r.Files = append(rec.r.Files, rel)
 	rec.save()
 }
 

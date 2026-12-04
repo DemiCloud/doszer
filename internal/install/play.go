@@ -94,7 +94,11 @@ func Play(archive, systemDir, saveDir string, fresh bool, options map[string]str
 		State:       state,
 	}
 	defer s.Close()
-	return env, launch(env, s)
+	pure := s.SaveFiles(saveDir, nil).PureZip
+	before := zipEntries(pure)
+	err = launch(env, s)
+	keepGuestChanges(pure, before) // before a temporary save folder is removed
+	return env, err
 }
 
 // PlayRuntime boots a shell or an OS image from the system directory with
