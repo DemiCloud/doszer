@@ -377,3 +377,15 @@ func TestPlayRuntime(t *testing.T) {
 		})
 	}
 }
+
+func TestBootSystem(t *testing.T) {
+	for boot, want := range map[string]string{
+		"":                       "DOS",
+		"O*Windows 98 (games)":   "Windows 98 (games)",
+		"S*sub/Windows 3.1.dosz": "Windows 3.1",
+	} {
+		if got := bootSystem(boot); got != want {
+			t.Errorf("bootSystem(%q) = %q, want %q", boot, got, want)
+		}
+	}
+}

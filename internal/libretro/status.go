@@ -53,7 +53,8 @@ type barTexture struct {
 
 // statusBar is the bar's state: what it shows, and its rendered text.
 type statusBar struct {
-	core string // DOSBox Pure's name and version
+	core   string // DOSBox Pure's name and version
+	system string // what boots, from Config.System
 
 	runs      int       // frames run since since
 	since     time.Time // start of the current measurement
@@ -106,6 +107,9 @@ func (h *host) fields() (left, right []barField) {
 		left = append(left, barField{fmt.Sprintf("Disc %d of %d", h.disk.getIndex()+1, h.disk.getNum()), "Disc 99 of 99", barMuted})
 	}
 	left = append(left, mouse)
+	if h.status.system != "" {
+		right = append(right, barField{"OS: " + h.status.system, "", barMuted})
+	}
 	if h.texW > 0 {
 		right = append(right, barField{fmt.Sprintf("%d×%d", h.texW, h.texH), "", barMuted})
 	}

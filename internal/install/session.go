@@ -29,6 +29,7 @@ type Session struct {
 	OS      string // OS image path for the OS image model (boot.os)
 	Skipped []string
 	Title   string // window title
+	System  string // what boots, for the window's status bar: a shell or OS image name, else "DOS"
 
 	// AllowDrop lets a file dropped on the window end the session, its
 	// path left in Dropped (PlayRuntime runs it).

@@ -89,6 +89,7 @@ func Play(archive, systemDir, saveDir string, fresh bool, options map[string]str
 		Content:     abs,
 		Dir:         dir,
 		Title:       "Doszer (" + title + ")",
+		System:      bootSystem(boot),
 		CoreOptions: coreOpts,
 	}
 	defer s.Close()
@@ -172,6 +173,7 @@ func PlayRuntime(kind, name, systemDir string, options map[string]string, with s
 		Content:     content,
 		Dir:         dir,
 		Title:       "Doszer (" + title + ")",
+		System:      base,
 		CoreOptions: coreOpts,
 		AllowDrop:   true,
 	}
@@ -316,4 +318,13 @@ func readSmall(f *zip.File) ([]byte, error) {
 	}
 	defer rc.Close()
 	return io.ReadAll(io.LimitReader(rc, 1<<20))
+}
+
+// bootSystem is what boot ("O*name", "S*name") starts, as the status bar
+// names it: the shell or image's name, "DOS" for neither.
+func bootSystem(boot string) string {
+	if kind, p, ok := strings.Cut(boot, "*"); ok && (kind == "O" || kind == "S") {
+		return strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
+	}
+	return "DOS"
 }

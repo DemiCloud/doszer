@@ -39,6 +39,7 @@ type Config struct {
 	SaveDir   string            // RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY
 	Options   map[string]string // core option values; any other option takes the core's default
 	Title     string            // window title
+	System    string            // what boots, shown in the status bar; empty shows none
 	Frames    int               // stop after this many frames, unpaced unless Paced (tests); 0 runs until closed
 	Paced     bool              // with Frames: run in real time, as a window does
 	// Hidden runs without showing the window or opening audio: a session
@@ -255,6 +256,7 @@ func Run(cfg Config) error {
 	var info systemInfo
 	core.getSystemInfo(&info)
 	h.status.core = "DOSBox Pure " + goString(info.LibraryVersion)
+	h.status.system = cfg.System
 	registerCallbacks()
 
 	core.init()

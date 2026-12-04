@@ -150,6 +150,7 @@ func runBuiltin(e Env, s *Session) error {
 		SaveDir:   e.SaveDir,
 		Options:   s.CoreOptions,
 		Title:     s.Title,
+		System:    s.System,
 		Dropped:   dropped,
 	})
 }
