@@ -32,28 +32,41 @@ var cacheDir = func() (string, error) {
 // reports whether the result came from the cache. A cache that can't be
 // read or written is no error.
 func ScanCached(zipPath string) (*Report, bool, error) {
+	return cached(zipPath, "", Scan)
+}
+
+// ProvidedCached is Provided with the result kept for the archive's state,
+// as ScanCached keeps a Report.
+func ProvidedCached(zipPath string) (map[string]*Exports, bool, error) {
+	return cached(zipPath, "x", Provided)
+}
+
+// cached returns build(zipPath), kept under key kind and the archive's
+// state.
+func cached[T any](zipPath, kind string, build func(string) (T, error)) (T, bool, error) {
+	var zero T
 	fi, err := os.Stat(zipPath)
 	if err != nil {
-		return nil, false, err
+		return zero, false, err
 	}
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
-		return nil, false, err
+		return zero, false, err
 	}
-	key := cacheVersion + "-" + info.Fingerprint(fi, &zr.Reader)
+	key := kind + cacheVersion + "-" + info.Fingerprint(fi, &zr.Reader)
 	zr.Close()
 	dir, derr := cacheDir()
 	if derr == nil {
 		if data, err := os.ReadFile(filepath.Join(dir, key+".json")); err == nil {
-			var r Report
+			var r T
 			if json.Unmarshal(data, &r) == nil {
-				return &r, true, nil
+				return r, true, nil
 			}
 		}
 	}
-	r, err := Scan(zipPath)
+	r, err := build(zipPath)
 	if err != nil {
-		return nil, false, err
+		return zero, false, err
 	}
 	if derr == nil && os.MkdirAll(dir, 0o755) == nil {
 		data, _ := json.Marshal(r)

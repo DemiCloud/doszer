@@ -94,7 +94,7 @@ checked, edited and rebuilt byte for byte.
 - **Verify** an archive against its manifest and the specification;
   **lint** for what makes it worse (no icon, unidentified discs, a
   Windows too old for its programs, by what a shell declares in
-  `RUNTIME.TOML`); **info** for hashes, programs and
+  `RUNTIME.TOML`, or functions a shell's DLLs don't export); **info** for hashes, programs and
   what they need; **deps** for its parent chain and system files;
   **imports** for the Windows functions its programs call (cached).
 - **Edit in place**: change the name, boot system, start program, CPU

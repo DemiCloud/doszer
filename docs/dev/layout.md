@@ -19,7 +19,7 @@ internal/platform/   AUTORUN.INF/program icon suggestion for init; what a progra
 internal/env/        doszer env: this machine's config files, system/save directories and where they came from, shells and images (fixed/dynamic), configured names, Redump datfiles, ffmpeg
 internal/info/       doszer info: an archive's hashes, boot, parents, programs by platform (MZ/NE/PE headers), compression, discs; the hashes cached in the user cache, keyed by size, mtime and central directory (cache.go)
 internal/runtime/    runtime manifests (spec §13): RUNTIME.TOML in a shell, <name>.runtime.toml beside an image; what it provides, tags to platform targets, Meets
-internal/imports/    doszer imports: the DLLs and functions an archive's PE programs import (PE import and delay-import tables, read directly), totalled by DLL
+internal/imports/    doszer imports: the DLLs and functions an archive's PE programs import (PE import and delay-import tables, read directly), totalled by DLL; a shell's exports and `MissingFrom` (lint's imports check)
 internal/repack/     doszer repack: rebuild an archive from its own embedded manifest; doszer set: change boot settings in place (build.Refresh)
 internal/prepare/    doszer prepare: game-ready copy of a Windows 3.x shell (RunExit) or Windows 9x image (STARTRUN.VBS, PRESSKEY, WAITEXE, Program Manager .GRP writer, line-preserving INI editor; registry presets imported in one hidden boot, registry.go)
 internal/vhd/        VHD reader (fixed, dynamic), for install

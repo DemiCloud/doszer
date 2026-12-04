@@ -137,3 +137,102 @@ func TestScanCached(t *testing.T) {
 		t.Fatalf("second: hit=%v err=%v same=%v", hit, err, string(ja) == string(jb))
 	}
 }
+
+// testDLL builds a PE32 library exporting names (ordinals from 1; "" is a
+// gap in the ordinals).
+func testDLL(names ...string) []byte {
+	le := binary.LittleEndian
+	b := testPE("x.dll")
+	for i := 0x200; i < len(b); i++ {
+		b[i] = 0
+	}
+	o := 0x44 + 20
+	le.PutUint32(b[o+96:], 0x1000) // export directory RVA
+	le.PutUint32(b[o+96+4:], 40)
+	le.PutUint32(b[o+96+8:], 0) // no imports
+	d := 0x200
+	named := 0
+	for _, n := range names {
+		if n != "" {
+			named++
+		}
+	}
+	le.PutUint32(b[d+16:], 1)
+	le.PutUint32(b[d+20:], uint32(len(names)))
+	le.PutUint32(b[d+24:], uint32(named))
+	le.PutUint32(b[d+28:], 0x1100)
+	le.PutUint32(b[d+32:], 0x1120)
+	le.PutUint32(b[d+36:], 0x1140)
+	str, k := 0x160, 0
+	for i, n := range names {
+		if n == "" {
+			continue
+		}
+		le.PutUint32(b[0x200+0x100+4*i:], 0x1200) // any non-zero function RVA
+		le.PutUint32(b[0x200+0x120+4*k:], uint32(0x1000+str))
+		le.PutUint16(b[0x200+0x140+2*k:], uint16(i))
+		copy(b[0x200+str:], n)
+		str += len(n) + 1
+		k++
+	}
+	return b
+}
+
+func TestParseExports(t *testing.T) {
+	ex, err := ParseExports(testDLL("Beta", "", "Alpha"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(ex.Names, []string{"Alpha", "Beta"}) || !reflect.DeepEqual(ex.Ordinals, []int{1, 3}) {
+		t.Errorf("exports = %+v", ex)
+	}
+	if ex, err := ParseExports(testPE("x.dll")); err != nil || len(ex.Names) != 0 {
+		t.Errorf("no export table: %+v, %v", ex, err)
+	}
+	if _, err := ParseExports([]byte("text")); err != ErrNotPE {
+		t.Errorf("err = %v", err)
+	}
+	d := testDLL("A")
+	for n := range d {
+		ParseExports(d[:n]) // must not panic
+	}
+}
+
+func TestMissingFrom(t *testing.T) {
+	rep := &Report{DLLs: []DLL{
+		{Name: "KERNEL32.DLL", Funcs: []Func{{Name: "Alpha"}, {Name: "Gone"}, {Ordinal: 3}, {Ordinal: 2}, {Name: "Late", Delay: true}}},
+		{Name: "OWN.DLL", Bundled: true, Funcs: []Func{{Name: "Gone"}}},
+		{Name: "OTHER.DLL", Funcs: []Func{{Name: "Gone"}}},
+	}}
+	prov := map[string]*Exports{"kernel32.dll": {Names: []string{"Alpha"}, Ordinals: []int{1, 3}}}
+	got := MissingFrom(rep, prov)
+	want := []Missing{{DLL: "KERNEL32.DLL", Funcs: []string{"Gone", "#2"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestProvided(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.dosz")
+	out, _ := os.Create(p)
+	zw := zip.NewWriter(out)
+	for name, data := range map[string][]byte{
+		"SYSTEM/KERNEL32.DLL": testDLL("Alpha"),
+		"OTHER/kernel32.dll":  testDLL("Beta"),
+		"SHELL.EXE":           testDLL("Skip"),
+		"NOTES.DLL":           []byte("text"),
+	} {
+		w, _ := zw.Create(name)
+		w.Write(data)
+	}
+	zw.Close()
+	out.Close()
+	got, err := Provided(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := got["kernel32.dll"]
+	if len(got) != 1 || k == nil || len(k.Names) != 2 {
+		t.Errorf("got %+v", got)
+	}
+}

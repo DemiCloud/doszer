@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/chain"
+	"github.com/DemiCloud/doszer/internal/imports"
 	"github.com/DemiCloud/doszer/internal/info"
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/padmap"
@@ -21,12 +22,12 @@ import (
 
 // Finding is one thing lint found.
 type Finding struct {
-	Check   string `json:"check" yaml:"check" toml:"check"` // the check's name: manifest, icon, media, audio, chain, os, type, start, pad, ids
+	Check   string `json:"check" yaml:"check" toml:"check"` // the check's name: manifest, icon, media, audio, chain, os, imports, type, start, pad, ids
 	Message string `json:"message" yaml:"message" toml:"message"`
 }
 
 // Checks are the checks' names, in the order they run.
-var Checks = []string{"manifest", "icon", "media", "audio", "chain", "os", "type", "start", "pad", "ids"}
+var Checks = []string{"manifest", "icon", "media", "audio", "chain", "os", "imports", "type", "start", "pad", "ids"}
 
 // Check lints the archive at path; systemDir is where shells and OS
 // images are (empty: the chain's system isn't looked for).
@@ -43,7 +44,35 @@ func Check(path, systemDir string) ([]Finding, error) {
 			users++
 		}
 	}
-	return check(r, c, users, systemDir != ""), nil
+	out := check(r, c, users, systemDir != "")
+	return append(out, missing(r, c)...), nil
+}
+
+// missing is the "imports" check: functions the archive's programs import
+// from a library the booted shell carries, that the shell's copy lacks.
+// Only shells are judged: an OS image's files are inside a disk image.
+func missing(r *info.Report, c *chain.Chain) []Finding {
+	if c.Kind != chain.KindShell || c.System == "" || r.Programs == 0 {
+		return nil
+	}
+	rep, _, err := imports.ScanCached(r.Path)
+	if err != nil {
+		return nil
+	}
+	prov, _, err := imports.ProvidedCached(c.System)
+	if err != nil {
+		return nil
+	}
+	var out []Finding
+	for _, m := range imports.MissingFrom(rep, prov) {
+		list := m.Funcs
+		more := ""
+		if len(list) > 5 {
+			list, more = list[:5], fmt.Sprintf(" and %d more", len(list)-5)
+		}
+		out = append(out, Finding{"imports", fmt.Sprintf("%s lacks %s from %s: %s%s", c.Boot, plural(len(m.Funcs), "function"), m.DLL, strings.Join(list, ", "), more)})
+	}
+	return out
 }
 
 // check is Check over what it read: r the archive's report, c its chain,

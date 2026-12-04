@@ -59,7 +59,15 @@ func isNE(data []byte) bool {
 }
 
 // censusPE parses one PE32 file from data and returns its report.
-func parsePE(data []byte) (*File, error) {
+// header is what parsePE and parseExports need of a PE32 file's headers.
+type header struct {
+	machine, majorSub, minorSub, subsystem uint16
+	numRva, ddOff                          int // data directory count and offset
+	secs                                   []section
+}
+
+// readHeader reads a PE32 file's headers; ErrNotPE if it isn't a PE file.
+func readHeader(data []byte) (*header, error) {
 	le := binary.LittleEndian
 	if len(data) < 0x40 || string(data[0:2]) != "MZ" {
 		return nil, ErrNotPE
@@ -69,7 +77,6 @@ func parsePE(data []byte) (*File, error) {
 		return nil, ErrNotPE
 	}
 	coff := peOff + 4
-	machine := le.Uint16(data[coff : coff+2])
 	nsec := int(le.Uint16(data[coff+2 : coff+4]))
 	optSize := int(le.Uint16(data[coff+16 : coff+18]))
 	optOff := coff + 20
@@ -79,27 +86,36 @@ func parsePE(data []byte) (*File, error) {
 	if le.Uint16(data[optOff:optOff+2]) != 0x10b {
 		return nil, fmt.Errorf("not a PE32 file (magic %#x)", le.Uint16(data[optOff:optOff+2]))
 	}
-	majorSub := le.Uint16(data[optOff+48 : optOff+50])
-	minorSub := le.Uint16(data[optOff+50 : optOff+52])
-	subsystem := le.Uint16(data[optOff+68 : optOff+70])
-	numRva := int(le.Uint32(data[optOff+92 : optOff+96]))
-	ddOff := optOff + 96
-
+	h := &header{
+		machine:   le.Uint16(data[coff : coff+2]),
+		majorSub:  le.Uint16(data[optOff+48 : optOff+50]),
+		minorSub:  le.Uint16(data[optOff+50 : optOff+52]),
+		subsystem: le.Uint16(data[optOff+68 : optOff+70]),
+		numRva:    int(le.Uint32(data[optOff+92 : optOff+96])),
+		ddOff:     optOff + 96,
+	}
 	secOff := optOff + optSize
-	var secs []section
 	for i := 0; i < nsec; i++ {
 		o := secOff + i*40
 		if o+40 > len(data) {
 			return nil, errors.New("truncated section headers")
 		}
-		secs = append(secs, section{
+		h.secs = append(h.secs, section{
 			va:     le.Uint32(data[o+12 : o+16]),
 			vsize:  le.Uint32(data[o+8 : o+12]),
 			raw:    le.Uint32(data[o+16 : o+20]),
 			rawPtr: le.Uint32(data[o+20 : o+24]),
 		})
 	}
+	return h, nil
+}
 
+func parsePE(data []byte) (*File, error) {
+	h, err := readHeader(data)
+	if err != nil {
+		return nil, err
+	}
+	secs, numRva, ddOff := h.secs, h.numRva, h.ddOff
 	var imports []Import
 	if numRva > 1 {
 		impVA, impSize := dataDir(data, ddOff, 1)
@@ -132,9 +148,9 @@ func parsePE(data []byte) (*File, error) {
 
 	return &File{
 		Format:           "pe",
-		Machine:          machineName(machine),
-		Subsystem:        subsystemName(subsystem),
-		SubsystemVersion: fmt.Sprintf("%d.%d", majorSub, minorSub),
+		Machine:          machineName(h.machine),
+		Subsystem:        subsystemName(h.subsystem),
+		SubsystemVersion: fmt.Sprintf("%d.%d", h.majorSub, h.minorSub),
 		Imports:          imports,
 	}, nil
 }
