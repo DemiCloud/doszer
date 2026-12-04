@@ -2,10 +2,12 @@ package libretro
 
 import (
 	"bytes"
+	"compress/gzip"
 	"fmt"
 	"image/png"
 	"strings"
 	"time"
+	"unsafe"
 
 	"github.com/DemiCloud/doszer/internal/runlog"
 )
@@ -18,6 +20,11 @@ const (
 	evidenceInterval = 2 * time.Second   // between kept screens
 	evidenceInput    = 4000              // input lines kept
 	evidenceName     = "frame-%02ds.png" // seconds before the end
+)
+
+const (
+	stateInterval = 15 * time.Second
+	stateMax      = 256 << 20 // bytes of one save state kept
 )
 
 type shot struct {
@@ -33,6 +40,10 @@ type evidence struct {
 	taken time.Time
 	input []string
 	begun time.Time
+
+	states    [2][]byte // the last two save states, older first
+	stateAt   time.Time
+	stateGave bool // the core refused once; not asked again
 }
 
 func (e *evidence) copyOf(pix []byte, w, h, pitch, frame int) shot {
@@ -72,6 +83,39 @@ func (e *evidence) note(frame int, format string, args ...any) {
 	}
 }
 
+// snapshot keeps a save state of the core every stateInterval, the last
+// two, so a session that dies can be resumed a few seconds before. The
+// core can refuse (some moments aren't serializable) and a state past
+// stateMax isn't kept; either is noted in core.log once.
+func (e *evidence) snapshot(frame int) {
+	if !runlog.Active() || core.serializeSize == nil || core.serialize == nil || e.stateGave {
+		return
+	}
+	if e.stateAt.IsZero() {
+		e.stateAt = time.Now()
+	}
+	if time.Since(e.stateAt) < stateInterval {
+		return
+	}
+	e.stateAt = time.Now()
+	n := core.serializeSize()
+	if n == 0 || n > stateMax {
+		runlog.CoreLog(fmt.Sprintf("[doszer] no save state kept: the core needs %d bytes", n))
+		e.stateGave = true
+		return
+	}
+	buf := make([]byte, n)
+	t := time.Now()
+	if !core.serialize(unsafe.Pointer(&buf[0]), n) {
+		runlog.CoreLog(fmt.Sprintf("[doszer] frame %d: the core refused a save state", frame))
+		return
+	}
+	if e.states[0] == nil && e.states[1] == nil {
+		runlog.CoreLog(fmt.Sprintf("[doszer] save states: %d bytes, %s each", n, time.Since(t).Round(time.Millisecond)))
+	}
+	e.states[0], e.states[1] = e.states[1], buf
+}
+
 // save writes the kept screens and input into the run's folder.
 func (e *evidence) save() {
 	if !runlog.Active() {
@@ -88,6 +132,16 @@ func (e *evidence) save() {
 		for _, s := range e.ring {
 			if d := int(e.last.at.Sub(s.at).Seconds() + 0.5); d > 0 {
 				put(fmt.Sprintf(evidenceName, d), s)
+			}
+		}
+	}
+	for i, name := range []string{"state-before.state.gz", "state-last.state.gz"} {
+		if st := e.states[i]; st != nil {
+			var b bytes.Buffer
+			z, _ := gzip.NewWriterLevel(&b, gzip.BestSpeed)
+			z.Write(st)
+			if z.Close() == nil {
+				runlog.Attach(name, b.Bytes())
 			}
 		}
 	}

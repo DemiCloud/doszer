@@ -150,6 +150,8 @@ var core struct {
 	unloadGame          func()
 	run                 func()
 	getSystemInfo       func(*systemInfo)
+	serializeSize       func() uintptr                     // optional: nil if the core lacks it
+	serialize           func(unsafe.Pointer, uintptr) bool // optional
 }
 
 // systemInfo is struct retro_system_info.
@@ -354,6 +356,7 @@ func Run(cfg Config) error {
 			continue
 		}
 		core.run()
+		h.ev.snapshot(frame)
 		h.status.counted(time.Now())
 		if frame == probeSwapAt {
 			h.nextDisc()
@@ -446,6 +449,17 @@ func loadCore(path string) error {
 			return fmt.Errorf("%s: %s: %w", path, f.name, err)
 		}
 		purego.RegisterFunc(f.ptr, p)
+	}
+	for _, f := range []struct {
+		ptr  any
+		name string
+	}{
+		{&core.serializeSize, "retro_serialize_size"},
+		{&core.serialize, "retro_serialize"},
+	} {
+		if p, err := dl.Sym(handle, f.name); err == nil {
+			purego.RegisterFunc(f.ptr, p)
+		}
 	}
 	return nil
 }
