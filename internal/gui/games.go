@@ -561,13 +561,10 @@ func (a *app) chip(g *library.Game, x, y int32) {
 }
 
 func kindLabel(g *library.Game) (string, rgba) {
-	switch g.Kind {
-	case library.KindShell:
-		return g.System + " (shell)", colShell
-	case library.KindOS:
-		return g.System, colOS
+	if g.Kind == library.KindDOS {
+		return "DOS", colDOS
 	}
-	return "DOS", colDOS
+	return g.System, colOS
 }
 
 // drawIcon draws the game's DOSZ.ICO, or a tile with its initial.

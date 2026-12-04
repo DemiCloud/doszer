@@ -2,6 +2,8 @@ package libretro
 
 import (
 	"fmt"
+	"path/filepath"
+	"strings"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -62,6 +64,31 @@ func (d *diskControl) label(i uint32) string {
 	return goString(&buf[0])
 }
 
+// discs are the images the player counts: one per disc, an image whose
+// name is an earlier image's minus the extension (the .iso the core also
+// lists, and mounts, beside its .cue) folded into it. slot is the
+// position of the image in the drive.
+func (d *diskControl) discs() (list []uint32, slot int) {
+	n, cur := d.getNum(), d.getIndex()
+	seen := map[string]int{}
+	for i := uint32(0); i < n; i++ {
+		base := d.label(i)
+		base = strings.ToLower(strings.TrimSuffix(base, filepath.Ext(base)))
+		pos, dup := seen[base]
+		if !dup || base == "" {
+			pos = len(list)
+			list = append(list, i)
+			if base != "" {
+				seen[base] = pos
+			}
+		}
+		if i == cur {
+			slot = pos
+		}
+	}
+	return list, slot
+}
+
 // nextDisc puts the next image in the drive (Ctrl+F4, DOSBox's swap
 // key): eject, select, insert, as a frontend's disc menu does; the core
 // tells the game the media changed (DBP_SetMountSwappingRequested). The
@@ -71,15 +98,16 @@ func (h *host) nextDisc() {
 	if !d.registered {
 		return
 	}
-	n := d.getNum()
-	if n < 2 {
+	list, slot := d.discs()
+	if len(list) < 2 {
 		return
 	}
-	i := (d.getIndex() + 1) % n
+	next := (slot + 1) % len(list)
+	i := list[next]
 	d.setEject(true)
 	d.setIndex(i)
 	d.setEject(false)
-	h.disc = fmt.Sprintf("Disc %d of %d", i+1, n)
+	h.disc = fmt.Sprintf("Disc %d of %d", next+1, len(list))
 	if l := d.label(i); l != "" {
 		h.disc += ": " + l
 	}

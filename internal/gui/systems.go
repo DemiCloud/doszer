@@ -220,9 +220,6 @@ func (a *app) drawSystemRow(f *systemFile, i int, x, y, w, h int32) {
 	})
 
 	c := colOS
-	if f.Shell {
-		c = colShell
-	}
 	if f.missing {
 		c = colError
 	}

@@ -103,8 +103,10 @@ func (h *host) fields() (left, right []barField) {
 		mouse.text = "Mouse captured (Ctrl+F10)"
 	}
 	left = []barField{state, speed}
-	if h.disk.registered && h.disk.getNum() > 1 {
-		left = append(left, barField{fmt.Sprintf("Disc %d of %d", h.disk.getIndex()+1, h.disk.getNum()), "Disc 99 of 99", barMuted})
+	if h.disk.registered {
+		if list, slot := h.disk.discs(); len(list) > 1 {
+			left = append(left, barField{fmt.Sprintf("Disc %d of %d", slot+1, len(list)), "Disc 99 of 99", barMuted})
+		}
 	}
 	left = append(left, mouse)
 	if h.status.system != "" {
