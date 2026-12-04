@@ -206,6 +206,7 @@ type host struct {
 	disc string      // the disc swapped in, for the title
 
 	onFrame func(frame int, pix []byte, width, height, pitch int)
+	ev      evidence // the last screens and the input, kept for the run's folder
 	frame   int
 
 	status statusBar
@@ -331,6 +332,7 @@ func Run(cfg Config) error {
 		}
 	}()
 
+	defer h.ev.save()
 	next := time.Now()
 	start := next
 	for frame := 1; !h.quit; frame++ {
@@ -669,8 +671,8 @@ func environment(cmd uint32, data unsafe.Pointer) uintptr {
 // format arrive like any first two arguments, and the words after them
 // are the format's arguments as far as the format asks (cFormat). Only
 // warnings and errors are shown.
-func logMessage(level uint32, format unsafe.Pointer, a1, a2, a3, a4, a5, a6 uintptr) uintptr {
-	msg := cFormat(goString((*byte)(format)), []uintptr{a1, a2, a3, a4, a5, a6})
+func logMessage(level uint32, format unsafe.Pointer, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12 uintptr) uintptr {
+	msg := cFormat(goString((*byte)(format)), []uintptr{a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12})
 	runlog.CoreLog(fmt.Sprintf("[%d] %s", level, msg)) // kept for a crash, whatever the level
 	if level >= logWarn {
 		fmt.Fprintf(runlog.Stderr, "[DOSBox Pure] %s", msg)
@@ -696,6 +698,7 @@ func videoRefresh(data unsafe.Pointer, width, height uint32, pitch uintptr) uint
 	if h.texture != 0 {
 		sdl.UpdateTexture(h.texture, nil, data, int32(pitch))
 	}
+	h.ev.frame(unsafe.Slice((*byte)(data), int(pitch)*int(height)), int(width), int(height), int(pitch), h.frame)
 	if h.onFrame != nil {
 		h.onFrame(h.frame, unsafe.Slice((*byte)(data), int(pitch)*int(height)), int(width), int(height), int(pitch))
 	}
@@ -804,6 +807,7 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 			return
 		}
 		key := retrokFromScancode(scancode)
+		h.ev.note(h.frame, "key %d %s", scancode, map[bool]string{true: "down", false: "up"}[down])
 		if key == retrokReturn && mod&sdl.KmodAlt != 0 {
 			if down {
 				h.toggleFullscreen()
@@ -868,6 +872,7 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 			return
 		}
 		if b := e.Button(); int(b) < len(h.buttons) {
+			h.ev.note(h.frame, "mouse button %d %s", b, map[bool]string{true: "down", false: "up"}[down])
 			h.buttons[b] = down
 		}
 	case sdl.EventMouseWheel:
