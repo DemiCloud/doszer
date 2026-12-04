@@ -7,6 +7,7 @@ const (
 	retrokReturn = 13
 	retrokF4     = 285
 	retrokF5     = 286
+	retrokF7     = 288
 	retrokF10    = 291
 	retrokF12    = 293
 	retrokPause  = 19

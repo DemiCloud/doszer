@@ -863,6 +863,14 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 			}
 			return
 		}
+		// Ctrl+F7 keeps a save state in the run's folder, for a bug that
+		// is a few steps from here.
+		if key == retrokF7 && mod&sdl.KmodCtrl != 0 {
+			if down {
+				h.ev.keep(h.frame)
+			}
+			return
+		}
 		if key == retrokF4 && mod&sdl.KmodCtrl != 0 {
 			if down {
 				h.nextDisc()
