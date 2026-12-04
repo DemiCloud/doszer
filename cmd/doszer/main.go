@@ -315,6 +315,7 @@ func parse(fs *pflag.FlagSet, args []string, help string, min, max int) (ok bool
 var recorded = map[string]int{
 	"dump": 1, "init": 1, "build": 1, "install": 1, "start": 2, "repack": 1,
 	"convert": 1, "child": 2, "set": 1, "prepare": 1, "export": 1, "pad": 1,
+	"run": 0, // a session can die in the core: its crash report needs a run folder
 }
 
 // startRun starts recording fs's command, once doszer is set up (until
