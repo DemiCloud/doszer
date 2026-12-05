@@ -281,7 +281,7 @@ func TestGuessOS(t *testing.T) {
 		{"dosbox_pure/Win31", true, "Windows 3.1"},
 		{"WFW311", true, "Windows 3.1"},
 		{"Windows 3.0", true, "Windows 3.0"},
-		{"My Shell", true, "Windows 3.1"},
+		{"My Shell", true, ""}, // a shell is not assumed to be Windows
 		{"Custom", false, ""},
 	}
 	for _, tt := range tests {
@@ -380,7 +380,7 @@ func TestPlayRuntime(t *testing.T) {
 
 func TestBootSystem(t *testing.T) {
 	for boot, want := range map[string]string{
-		"":                       "DOS",
+		"":                       "No runtime",
 		"O*Windows 98 (games)":   "Windows 98 (games)",
 		"S*sub/Windows 3.1.dosz": "Windows 3.1",
 	} {

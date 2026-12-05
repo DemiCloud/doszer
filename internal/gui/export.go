@@ -16,7 +16,7 @@ import (
 var exportOutputs = []string{"Folder", "ZIP"}
 
 // exportSystems label install.Systems.
-var exportSystems = []string{"DOS", "Windows 3.x", "Windows 9x"}
+var exportSystems = []string{"No Windows", "Windows 3.x", "Windows 9x"}
 
 // exportDialog is Export's form: the layout, folder or ZIP, its folder,
 // the games.

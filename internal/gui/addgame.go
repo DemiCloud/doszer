@@ -75,9 +75,9 @@ type addPlan struct {
 
 var bootChoices = []struct{ label, flag string }{
 	{"Auto", ""},
-	{"DOS", "dos"},
-	{"Windows 3.x", "shell"},
-	{"Windows 9x", "os"},
+	{"No runtime", "dos"},
+	{"Shell", "shell"},
+	{"OS image", "os"},
 }
 
 // openAddGame starts the flow.

@@ -47,10 +47,10 @@ func TestRuntimeDeclared(t *testing.T) {
 	}{
 		{"cork", win95, true, SystemWin9x},
 		{"cork", win98, true, SystemWin9x},
-		{"plain", win95, false, SystemWin3x}, // guessed: a shell is Windows 3.x
-		{"plain", win16, true, SystemWin3x},
+		{"plain", win95, true, SystemDOS}, // undeclared: not known to be any Windows
+		{"plain", win16, true, SystemDOS},
 		{"Win98 shell", win95, false, SystemWin3x},
-		{"broken", win95, false, SystemWin3x},
+		{"broken", win95, true, SystemDOS},
 	}
 	files := map[string]SystemFile{}
 	for _, f := range SystemFiles(dir) {
@@ -64,7 +64,7 @@ func TestRuntimeDeclared(t *testing.T) {
 			t.Errorf("SystemOfIn(%s) = %s, want %s", tc.name, got, tc.sys)
 		}
 	}
-	if got := SystemOf("cork", ""); got != SystemWin3x { // no system dir: the name is all there is
+	if got := SystemOf("cork", ""); got != SystemDOS { // no system dir: the name is all there is
 		t.Errorf("SystemOf without a directory = %s", got)
 	}
 	if got := files["cork"].Provided(); got != win98 {

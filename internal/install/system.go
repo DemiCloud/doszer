@@ -2,8 +2,9 @@ package install
 
 import "github.com/DemiCloud/doszer/internal/platform"
 
-// What a game runs on, as ROM folders sort games: DOS, Windows 3.x or
-// Windows 9x (config's layout, export's targets).
+// What a game's runtime provides, as ROM folders sort games: Windows 3.x
+// or Windows 9x when the runtime says so, else neither (SystemDOS: no
+// runtime, or one that provides no Windows, e.g. a custom shell).
 const (
 	SystemDOS   = "dos"
 	SystemWin3x = "windows3x"
@@ -13,33 +14,34 @@ const (
 // Systems are every system, in order.
 var Systems = []string{SystemDOS, SystemWin3x, SystemWin9x}
 
-// SystemOf is the system a game runs on from how it boots: shell or os
-// naming the shell or OS image from the system directory (boot.shell,
-// boot.os), neither for DOS. A shell is Windows 3.x unless its name says
-// 9x; an OS image Windows 9x unless its name says 3.x (GuessOS).
+// SystemOf is the system a game's runtime provides from how it boots:
+// shell or os naming the shell or OS image from the system directory
+// (boot.shell, boot.os), neither for no runtime. A runtime is Windows only
+// when its runtime manifest or its name says so (GuessOS).
 func SystemOf(shell, os string) string { return SystemOfIn("", shell, os) }
 
 // SystemOfIn is SystemOf that reads what the shell or image declares it
 // provides (its runtime manifest) from systemDir, when it is there.
 func SystemOfIn(systemDir, shell, os string) string {
-	switch {
-	case shell != "":
-		if provided(systemDir, shell, true).Platform == platform.Win32 {
-			return SystemWin9x
-		}
-		return SystemWin3x
-	case os != "":
-		if provided(systemDir, os, false).Platform == platform.Win16 {
-			return SystemWin3x
-		}
+	name, isShell := shell, true
+	if shell == "" {
+		name, isShell = os, false
+	}
+	if name == "" {
+		return SystemDOS
+	}
+	switch provided(systemDir, name, isShell).Platform {
+	case platform.Win32:
 		return SystemWin9x
+	case platform.Win16:
+		return SystemWin3x
 	}
 	return SystemDOS
 }
 
 // provided is what the named shell or image provides: declared if it is
-// in systemDir with a runtime manifest, else guessed from its name. A
-// shell not known to be anything is Windows 3.x (GuessOS).
+// in systemDir with a runtime manifest, else guessed from its name
+// (GuessOS).
 func provided(systemDir, name string, shell bool) platform.Target {
 	for _, f := range SystemFiles(systemDir) {
 		if f.Name == name && f.Shell == shell {

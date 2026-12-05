@@ -250,10 +250,7 @@ var osName = regexp.MustCompile(`(?i)(?:^|[^0-9])(3\.?11|3\.?1|3\.?0|95|98|me)(?
 func GuessOS(f SystemFile) platform.Target {
 	base := path.Base(f.Name)
 	m := osName.FindStringSubmatch(base)
-	switch {
-	case m == nil && f.Shell:
-		return platform.Target{Platform: platform.Win16, Major: 3, Minor: 10}
-	case m == nil:
+	if m == nil {
 		return platform.Target{}
 	}
 	switch v := strings.ToLower(strings.ReplaceAll(m[1], ".", "")); v {

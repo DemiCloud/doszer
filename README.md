@@ -61,8 +61,8 @@ checked, edited and rebuilt byte for byte.
 
 ### Windows games that just run
 
-- **Three boot models**: DOS, a Windows 3.x shell, or a Windows 95/98
-  hard disk image - shared by all games, never shipped in an archive.
+- **Three boot models**: no runtime (plain DOS), a shell (any environment on DOS), or an OS
+  image (Windows 95/98) - shared by all games, never shipped in an archive.
 - **Embedded runtimes**: `--embed` bundles a redistributable shell (such as
   Cork) into the game's archive; opt-in, on build and repack.
 - **Game-ready Windows**: `prepare` turns your Windows 3.1 install or
@@ -152,7 +152,7 @@ Everything is in the [wiki](https://github.com/DemiCloud/doszer/wiki).
 |---|---|
 | [Getting started](https://github.com/DemiCloud/doszer/wiki/Getting-Started) | From a CD, image or folder to a `.dosz` |
 | [Window](https://github.com/DemiCloud/doszer/wiki/Window) | The library, Info, Edit, building games |
-| [Boot models](https://github.com/DemiCloud/doszer/wiki/Boot-Models) | Plain DOS, Windows 3.x shell, Windows 9x image |
+| [Boot models](https://github.com/DemiCloud/doszer/wiki/Boot-Models) | No runtime, shell, OS image |
 | [Dumping discs](https://github.com/DemiCloud/doszer/wiki/Dumping-Discs) | CDs, images, floppies, Redump |
 | [Install](https://github.com/DemiCloud/doszer/wiki/Install) | Running installers, extracting the result |
 | [Commands](https://github.com/DemiCloud/doszer/wiki/Commands) | Every command and option |

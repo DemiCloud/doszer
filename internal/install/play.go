@@ -326,10 +326,10 @@ func readSmall(f *zip.File) ([]byte, error) {
 }
 
 // bootSystem is what boot ("O*name", "S*name") starts, as the status bar
-// names it: the shell or image's name, "DOS" for neither.
+// names it: the shell or image's name, "No runtime" for neither.
 func bootSystem(boot string) string {
 	if kind, p, ok := strings.Cut(boot, "*"); ok && (kind == "O" || kind == "S") {
 		return strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
 	}
-	return "DOS"
+	return "No runtime"
 }
