@@ -204,7 +204,8 @@ type host struct {
 	blankCursor           uintptr // shown while captured
 	defaultCursor         uintptr // the system's arrow, shown while not
 	accX, accY, accWheel  int32
-	posX, posY            int32 // the status bar's mouse position: the cursor, or while captured the motion since capture
+	posX, posY            float64  // the status bar's mouse position in game pixels
+	view                  sdl.Rect // where the game image is drawn, in output pixels
 	mouseX, mouseY, wheel int32
 	buttons               [8]bool
 
@@ -545,6 +546,7 @@ func (h *host) draw() {
 	}
 	if h.texture != 0 {
 		dst := fit(ow, oh-bar, aspect(h.av.geometry, h.texH))
+		h.view = dst
 		kx, ky := max(1, dst.W/int32(h.texW)), max(1, dst.H/int32(h.texH))
 		pw, ph := int32(h.texW)*kx, int32(h.texH)*ky
 		if h.prescale == 0 || pw != h.preW || ph != h.preH {
@@ -896,10 +898,12 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 			x, y := e.Motion()
 			h.accX += x
 			h.accY += y
-			h.posX += x
-			h.posY += y
+			if k := h.guestPerWindow(); k > 0 {
+				h.posX = min(max(h.posX+float64(x)*k, 0), float64(h.texW)-1)
+				h.posY = min(max(h.posY+float64(y)*k, 0), float64(h.texH)-1)
+			}
 		} else {
-			h.posX, h.posY = e.MouseXY()
+			h.posX, h.posY = h.guestAt(e.MouseXY())
 		}
 	case sdl.EventMouseButtonDown, sdl.EventMouseButtonUp:
 		down := e.Type() == sdl.EventMouseButtonDown
@@ -950,7 +954,6 @@ func (h *host) capture(on bool) {
 		return
 	}
 	h.captured = on
-	h.posX, h.posY = 0, 0
 	sdl.SetRelativeMouseMode(on)
 	h.showCursor(!on)
 	if !on {
@@ -1039,4 +1042,30 @@ func (h *host) message(data unsafe.Pointer) {
 		return
 	}
 	fmt.Fprintf(os.Stderr, "DOSBox Pure: %s\n", goString(m.msg))
+}
+
+// guestPerWindow is game pixels per window unit, 0 before the first frame.
+func (h *host) guestPerWindow() float64 {
+	var ww, wh, ow, oh int32
+	sdl.GetWindowSize(h.window, &ww, &wh)
+	sdl.GetRendererOutputSize(h.renderer, &ow, &oh)
+	if ww <= 0 || h.view.W <= 0 || h.texW == 0 {
+		return 0
+	}
+	return float64(ow) / float64(ww) * float64(h.texW) / float64(h.view.W)
+}
+
+// guestAt maps a window position to game pixels (negative or past the
+// size outside the image).
+func (h *host) guestAt(x, y int32) (float64, float64) {
+	k := h.guestPerWindow()
+	if k == 0 {
+		return 0, 0
+	}
+	var ww, wh, ow, oh int32
+	sdl.GetWindowSize(h.window, &ww, &wh)
+	sdl.GetRendererOutputSize(h.renderer, &ow, &oh)
+	r := float64(ow) / float64(ww)
+	return (float64(x)*r - float64(h.view.X)) * float64(h.texW) / float64(h.view.W),
+		(float64(y)*r - float64(h.view.Y)) * float64(h.texH) / float64(h.view.H)
 }
