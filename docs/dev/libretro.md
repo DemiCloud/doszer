@@ -28,7 +28,16 @@ screenshot every few seconds (`DOSZER_PROBE_CONTENT`, `_SYSTEM`, `_OUT`,
 `_FRAMES`, `_EVERY`; `_RAMDISK` for `bootos_ramdisk`, default `diff`;
 `_PACED` to run in real time; `_SWAP` a frame after which to swap discs; `_KEYS` keys to press, `FRAME:KEY,...` with names such as `down*5`, `enter`, `text=c:\game`, which drives the start menu and an installer under `_PACED`): how to see what a game does in an OS image
 session without a window, e.g. a startup script that leaves the screen
-black. It logs the frame at which the core closed the session, if it did.
+black. It logs the frame at which the core closed the session, if it did, and
+keeps the core's log in `<out>/core.log`. A DOSBox abort (an `E_Exit`)
+stops the run: DOSBox Pure reports it only as the log line `[DOSBOX] Crash:
+<msg>` and the notification `DOS crashed: <msg>` (`DBP_Crash`,
+`DBP_Shutdown` in `dosbox_pure_libretro.cpp`), then reboots the guest, so
+`Run` returns an `*Abort` and the probe writes `<out>/crash.txt` (message,
+frame, last 50 log lines) and fails. A window stays on the last screen
+("Aborted") and restarts nothing. `DOSZER_PROBE_INPUT_RECORD=<file>` in a
+window session records the mouse as `MS X Y B` lines (ms, guest pixels,
+button mask 1 left, 2 right, 4 middle); keys have no place in that format.
 Use a system directory of symlinks to the images, and `diff` or `true`,
 so nothing is written to them. Saves are kept in `<out>/saves`: a startup
 batch file can log to C:, read back through `vdisk.NewOverlay` over the

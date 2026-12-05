@@ -86,6 +86,8 @@ func (s *statusBar) reset() { s.runs, s.since, s.measured = 0, time.Time{}, fals
 func (h *host) fields() (left, right []barField) {
 	state := barField{"Running", "Fast-forward", barMuted}
 	switch {
+	case h.abort != nil:
+		state.text, state.c = "Aborted", barAccent
 	case h.paused:
 		state.text, state.c = "Paused", barAccent
 	case h.fast:

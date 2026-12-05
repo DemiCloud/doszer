@@ -12,6 +12,7 @@
 package libretro
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -67,6 +68,14 @@ type Config struct {
 	// resume from after the first frame: the same content and options
 	// are expected.
 	State string
+	// OnLog, if set, is called with each line of the core's log, every
+	// level (tests: core.log).
+	OnLog func(line string)
+	// InputRecord, if set (or DOSZER_PROBE_INPUT_RECORD), is a file the
+	// mouse is recorded to as lines "MS X Y B": decimal milliseconds
+	// since the session began, the pointer in guest pixels, and the
+	// button mask (1 left, 2 right, 4 middle).
+	InputRecord string
 }
 
 // libretro.h constants used.
@@ -219,6 +228,11 @@ type host struct {
 	frame   int
 
 	status statusBar
+
+	abort *Abort // the core aborted; the window stays, the core isn't run again
+	rec   *os.File
+	recAt [3]int
+	recMs time.Time
 }
 
 var h *host
@@ -268,6 +282,15 @@ func Run(cfg Config) error {
 	h.status.core = "DOSBox Pure " + goString(info.LibraryVersion)
 	h.status.system = cfg.System
 	registerCallbacks()
+	watchReset(cfg.OnLog)
+	if path := cmp.Or(cfg.InputRecord, os.Getenv("DOSZER_PROBE_INPUT_RECORD")); path != "" {
+		f, err := os.Create(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		h.rec, h.recAt = f, [3]int{-1, -1, -1}
+	}
 
 	core.init()
 	defer core.deinit()
@@ -356,13 +379,26 @@ func Run(cfg Config) error {
 		if h.quit {
 			break
 		}
-		if h.paused {
+		h.record(start)
+		if h.paused || h.abort != nil {
 			h.draw()
 			time.Sleep(time.Second / 60)
 			next = time.Now()
 			continue
 		}
 		core.run()
+		if a := watchAbort(frame); a != nil {
+			h.abort = a
+			runlog.CoreLog("[doszer] " + a.Error())
+			runlog.Attach("crash.txt", []byte(a.Report()))
+			if cfg.Frames > 0 || cfg.Hidden || cfg.Timeout > 0 {
+				break
+			}
+			// A window stays on the last screen, so it can be looked at;
+			// closing it ends the session. Nothing restarts.
+			fmt.Fprintf(runlog.Stderr, "[ERROR] %s\n", a.Error())
+			continue
+		}
 		if frame == 1 && cfg.State != "" {
 			if err := resume(cfg.State); err != nil {
 				return err
@@ -406,7 +442,29 @@ func Run(cfg Config) error {
 	if cfg.Closed != nil {
 		*cfg.Closed = h.shutdown
 	}
+	if h.abort != nil {
+		return h.abort
+	}
 	return nil
+}
+
+// record appends the mouse, if it changed, to the input record file.
+func (h *host) record(start time.Time) {
+	if h.rec == nil || h.texW == 0 {
+		return
+	}
+	mask := 0
+	for i, bit := range [...]int{1: 1, 3: 2, 2: 4} {
+		if bit != 0 && h.buttons[i] {
+			mask |= bit
+		}
+	}
+	cur := [3]int{int(math.Floor(h.posX)), int(math.Floor(h.posY)), mask}
+	if cur == h.recAt {
+		return
+	}
+	h.recAt = cur
+	fmt.Fprintf(h.rec, "%d %d %d %d\n", time.Since(start).Milliseconds(), cur[0], cur[1], cur[2])
 }
 
 // LoadSDL loads SDL2 from libs (the system's libSDL2 when empty), for
@@ -702,6 +760,7 @@ func environment(cmd uint32, data unsafe.Pointer) uintptr {
 func logMessage(level uint32, format unsafe.Pointer, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12 uintptr) uintptr {
 	msg := cFormat(goString((*byte)(format)), []uintptr{a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12})
 	runlog.CoreLog(fmt.Sprintf("[%d] %s", level, msg)) // kept for a crash, whatever the level
+	watchLine(fmt.Sprintf("[%d] %s", level, msg))
 	if level >= logWarn {
 		fmt.Fprintf(runlog.Stderr, "[DOSBox Pure] %s", msg)
 	}
@@ -722,6 +781,9 @@ func videoRefresh(data unsafe.Pointer, width, height uint32, pitch uintptr) uint
 			sdl.SetTextureScaleMode(h.texture, sdl.ScaleModeNearest)
 		}
 		h.texW, h.texH = width, height
+	}
+	if watchCrashed() {
+		return 0 // the core's shut-down screen: keep the last real one
 	}
 	if h.texture != 0 {
 		sdl.UpdateTexture(h.texture, nil, data, int32(pitch))
@@ -1041,6 +1103,7 @@ func (h *host) message(data unsafe.Pointer) {
 	if m.msg == nil || m.level < logWarn {
 		return
 	}
+	watchNotify(goString(m.msg))
 	fmt.Fprintf(os.Stderr, "DOSBox Pure: %s\n", goString(m.msg))
 }
 

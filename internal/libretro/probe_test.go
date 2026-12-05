@@ -1,6 +1,7 @@
 package libretro
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,9 @@ import (
 // directory, DOSZER_PROBE_FRAMES how long to run (default 7200). Saves
 // are kept in DOSZER_PROBE_OUT/saves. DOSZER_PROBE_SWAP is a frame
 // after which to swap discs (Ctrl+F4), logging the disc then in the drive.
+// Every line the core logs goes to DOSZER_PROBE_OUT/core.log; if DOSBox
+// itself aborts (an E_Exit) the run stops, the message, the frame and the
+// last log lines go to crash.txt, and the test fails.
 func TestProbe(t *testing.T) {
 	content := os.Getenv("DOSZER_PROBE_CONTENT")
 	if content == "" {
@@ -55,8 +59,14 @@ func TestProbe(t *testing.T) {
 		probeSwapAt, probeDisc = 0, ""
 	}()
 	closed := false
+	coreLog, err := os.Create(filepath.Join(out, "core.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer coreLog.Close()
 	err = Run(Config{Core: corePath, SDL: sdlLibs, Content: content, SystemDir: os.Getenv("DOSZER_PROBE_SYSTEM"),
 		SaveDir: saves, Title: "probe", Frames: frames, Paced: os.Getenv("DOSZER_PROBE_PACED") != "", Closed: &closed,
+		OnLog:   func(line string) { fmt.Fprintln(coreLog, line) },
 		Options: map[string]string{"dosbox_pure_menu_time": "0", "dosbox_pure_bootos_ramdisk": ramdisk},
 		OnFrame: func(frame int, pix []byte, w, h, pitch int) {
 			last = frame
@@ -68,6 +78,11 @@ func TestProbe(t *testing.T) {
 				t.Error(err)
 			}
 		}})
+	if a := (*Abort)(nil); errors.As(err, &a) {
+		// DOSBox died (an E_Exit), not the guest: keep what it said.
+		os.WriteFile(filepath.Join(out, "crash.txt"), []byte(a.Report()), 0o644)
+		t.Fatal(a)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
