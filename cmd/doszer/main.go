@@ -1893,6 +1893,7 @@ func runPrepare(args []string) error {
 	regs := fs.StringArray("reg", nil, "")
 	noReg := fs.Bool("no-reg", false, "")
 	provides := fs.StringSlice("provides", nil, "")
+	rtVersion := fs.String("runtime-version", "", "")
 	const help = `doszer prepare - make a game-ready copy of a Windows shell or OS image
 
 Usage: doszer prepare shell [options] SHELL OUTPUT
@@ -1903,6 +1904,7 @@ Options:
       --reg FILE          os: import FILE, a REGEDIT4 file (repeatable)
       --no-reg            os: no black desktop, and no boot to import settings
       --provides TAGS     os: write a runtime manifest listing TAGS (win95,win98)
+      --runtime-version V version to record (default: read from the system files)
   -n, --dry-run           print the changes without writing OUTPUT
   -f, --force             overwrite OUTPUT
 ` + flagNoLog + flagFormatText + flagHelp
@@ -1917,7 +1919,7 @@ Options:
 	switch fs.Arg(0) {
 	case "shell":
 		rep, err = prepare.Shell(prepare.ShellOptions{
-			Input: fs.Arg(1), Output: fs.Arg(2), Add: *add, DryRun: *dryRun, Force: *force,
+			Input: fs.Arg(1), Output: fs.Arg(2), Add: *add, Version: *rtVersion, DryRun: *dryRun, Force: *force,
 		})
 	case "os":
 		var reg []prepare.RegFile
@@ -1934,7 +1936,7 @@ Options:
 			reg = append(reg, prepare.RegFile{Name: filepath.Base(p), Data: data})
 		}
 		rep, err = prepare.OS(prepare.OSOptions{
-			Input: fs.Arg(1), Output: fs.Arg(2), Add: *add, Reg: reg, Provides: *provides, DryRun: *dryRun, Force: *force,
+			Input: fs.Arg(1), Output: fs.Arg(2), Add: *add, Reg: reg, Provides: *provides, Version: *rtVersion, DryRun: *dryRun, Force: *force,
 		})
 	default:
 		fmt.Fprint(stderr, help)

@@ -14,6 +14,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/fat"
 	"github.com/DemiCloud/doszer/internal/runtime"
+	"github.com/DemiCloud/doszer/internal/winver/winvertest"
 )
 
 // fileDisk is a fat.Disk over a byte slice.
@@ -235,6 +236,32 @@ func TestOSProvides(t *testing.T) {
 	}
 	if last := rep.Changes[len(rep.Changes)-1]; last.Path != "win98-games.runtime.toml" {
 		t.Errorf("changes end with %+v", last)
+	}
+}
+
+func TestOSVersion(t *testing.T) {
+	if _, _, err := builtin.Presskey(); err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	files := win9xFiles()
+	files["WINDOWS/SYSTEM/KERNEL32.DLL"] = string(winvertest.PE(winvertest.Blob(4<<16|10, 2222)))
+	in := filepath.Join(dir, "win98.img")
+	os.WriteFile(in, win9xImage(t, files), 0o644)
+	out := filepath.Join(dir, "out.img")
+	rep, err := OS(OSOptions{Input: in, Output: out, Provides: []string{"win98"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := runtime.ReadImage(out); r == nil || r.Version != "4.10.2222" || rep.Version != "4.10.2222" {
+		t.Errorf("sidecar = %+v, report %q", r, rep.Version)
+	}
+	out = filepath.Join(dir, "flag.img")
+	if _, err := OS(OSOptions{Input: in, Output: out, Provides: []string{"win98"}, Version: "4.10.2222 SE"}); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := runtime.ReadImage(out); r == nil || r.Version != "4.10.2222 SE" {
+		t.Errorf("--runtime-version ignored: %+v", r)
 	}
 }
 

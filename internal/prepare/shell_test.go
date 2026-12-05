@@ -12,6 +12,7 @@ import (
 
 	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/runtime"
+	"github.com/DemiCloud/doszer/internal/winver/winvertest"
 )
 
 // madeAt is when writeZip's entries were made, in a time zone other than
@@ -203,5 +204,40 @@ func TestShellKeepsDeclaredRuntime(t *testing.T) {
 	}
 	if got := readZip(t, out); got["runtime.toml"] != decl || got["RUNTIME.TOML"] != "" {
 		t.Errorf("declared manifest not kept: %v", got)
+	}
+}
+
+func TestShellVersion(t *testing.T) {
+	if _, _, err := builtin.RunExit(); err != nil {
+		t.Skip(err)
+	}
+	krnl := string(winvertest.NE(winvertest.Blob(3<<16|10, 103)))
+	tests := []struct {
+		name, flag string
+		files      map[string]string
+		want       string
+	}{
+		{"from KRNL386.EXE", "", map[string]string{"WINDOWS/SYSTEM/KRNL386.EXE": krnl}, "3.10.103"},
+		{"flag wins", "3.11", map[string]string{"WINDOWS/SYSTEM/KRNL386.EXE": krnl}, "3.11"},
+		{"no KRNL386.EXE", "", nil, ""},
+		{"not an executable", "", map[string]string{"WINDOWS/SYSTEM/KRNL386.EXE": "junk"}, ""},
+	}
+	for _, tt := range tests {
+		dir := t.TempDir()
+		in := filepath.Join(dir, "Win31.dosz")
+		files := map[string]string{"WINDOWS/WIN.COM": "win", "WINDOWS/WIN.INI": "[windows]\r\n", "WINDOWS/SYSTEM.INI": "[boot]\r\n"}
+		for k, v := range tt.files {
+			files[k] = v
+		}
+		writeZip(t, in, files)
+		out := filepath.Join(dir, "out.dosz")
+		rep, err := Shell(ShellOptions{Input: in, Output: out, Version: tt.flag})
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		r, err := runtime.Parse([]byte(readZip(t, out)["RUNTIME.TOML"]))
+		if err != nil || r.Version != tt.want || rep.Version != tt.want {
+			t.Errorf("%s: version %q (report %q), err %v; want %q", tt.name, r.Version, rep.Version, err, tt.want)
+		}
 	}
 }

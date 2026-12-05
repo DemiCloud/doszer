@@ -18,6 +18,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/runtime"
 	"github.com/DemiCloud/doszer/internal/status"
 	"github.com/DemiCloud/doszer/internal/vhd"
+	"github.com/DemiCloud/doszer/internal/winver"
 )
 
 // OSOptions configures OS.
@@ -25,6 +26,7 @@ type OSOptions struct {
 	Input    string    // a Windows 9x OS image: VHD (fixed or dynamic) or raw .img
 	Output   string    // the image to write: a fixed VHD, or raw for raw input
 	Add      []string  // directories whose files are laid over C:, in order
+	Version  string    // the runtime version to write; empty: read from KERNEL32.DLL
 	Provides []string  // tags written to a runtime manifest beside Output (specification §13); none: no manifest
 	Reg      []RegFile // REGEDIT4 files imported in one boot of the result (BlackDesktop by default)
 	DryRun   bool
@@ -104,16 +106,20 @@ func OS(opts OSOptions) (*Report, error) {
 	if len(opts.Provides) > 0 {
 		var err error
 		name := strings.TrimSuffix(filepath.Base(opts.Output), filepath.Ext(opts.Output))
-		if decl, err = runtime.Text(name, opts.Provides); err != nil {
+		if _, err = runtime.Text(name, opts.Provides, ""); err != nil {
 			return nil, err
 		}
 	}
 	rep, err := osImage(opts)
-	if err != nil || decl == nil {
+	if err != nil || len(opts.Provides) == 0 {
 		return rep, err
 	}
+	name := strings.TrimSuffix(filepath.Base(opts.Output), filepath.Ext(opts.Output))
+	if decl, err = runtime.Text(name, opts.Provides, rep.Version); err != nil {
+		return nil, err
+	}
 	side := runtime.Sidecar(opts.Output)
-	rep.Changes = append(rep.Changes, Change{"added", filepath.Base(side), "provides " + strings.Join(opts.Provides, ", ")})
+	rep.Changes = append(rep.Changes, Change{"added", filepath.Base(side), "provides " + strings.Join(opts.Provides, ", ") + versionNote(rep.Version)})
 	if opts.DryRun {
 		return rep, nil
 	}
@@ -154,6 +160,10 @@ func osImage(opts OSOptions) (*Report, error) {
 	}
 
 	win := root.Child("WINDOWS")
+	rep := &Report{Output: opts.Output, Version: opts.Version}
+	if rep.Version == "" {
+		rep.Version = imageVersion(win)
+	}
 	switch {
 	case root.Child("IO.SYS") == nil || win == nil || !win.IsDir() || win.Child("WIN.COM") == nil || win.Child("SYSTEM.INI") == nil:
 		return nil, fmt.Errorf("%s: not a Windows 9x image (no IO.SYS, WINDOWS\\WIN.COM or WINDOWS\\SYSTEM.INI)", opts.Input)
@@ -167,7 +177,6 @@ func osImage(opts OSOptions) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	rep := &Report{Output: opts.Output}
 	changed := func(action, name, why string) {
 		rep.Changes = append(rep.Changes, Change{action, name, why})
 	}
@@ -651,4 +660,33 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// imageVersion reads the Windows version from KERNEL32.DLL in the image's
+// WINDOWS\SYSTEM (specification §13.1); empty when there is none.
+func imageVersion(win *fat.Node) string {
+	if win == nil || !win.IsDir() {
+		return ""
+	}
+	sys := win.Child("SYSTEM")
+	if sys == nil || !sys.IsDir() {
+		return ""
+	}
+	k := sys.Child("KERNEL32.DLL")
+	if k == nil || k.Size > 8<<20 {
+		return ""
+	}
+	data, err := readNode(k)
+	if err != nil {
+		return ""
+	}
+	v, _ := winver.Version(data)
+	return v
+}
+
+func versionNote(v string) string {
+	if v == "" {
+		return ""
+	}
+	return ", version " + v
 }

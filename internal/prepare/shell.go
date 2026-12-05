@@ -22,16 +22,18 @@ import (
 	"github.com/DemiCloud/doszer/internal/interrupt"
 	"github.com/DemiCloud/doszer/internal/runtime"
 	"github.com/DemiCloud/doszer/internal/status"
+	"github.com/DemiCloud/doszer/internal/winver"
 	"github.com/DemiCloud/doszer/internal/zipw"
 )
 
 // ShellOptions configures Shell.
 type ShellOptions struct {
-	Input  string   // a shell: .dosz/.zip, or a directory of its files
-	Output string   // the .dosz to write
-	Add    []string // directories whose files are laid over the result, in order
-	DryRun bool
-	Force  bool // overwrite Output if it exists
+	Input   string   // a shell: .dosz/.zip, or a directory of its files
+	Output  string   // the .dosz to write
+	Add     []string // directories whose files are laid over the result, in order
+	Version string   // the runtime version to write; empty: read from KRNL386.EXE
+	DryRun  bool
+	Force   bool // overwrite Output if it exists
 }
 
 // Change is one difference between the input and the output.
@@ -45,7 +47,8 @@ type Change struct {
 type Report struct {
 	Output  string
 	Changes []Change
-	Entries int // entries written, directories included
+	Entries int    // entries written, directories included
+	Version string // the runtime version found or given; empty: none
 }
 
 // RunExit's place in a prepared shell: `WIN C:\RUNEXIT\RUNEXIT.EXE GAME.EXE`
@@ -241,9 +244,17 @@ func Shell(opts ShellOptions) (*Report, error) {
 	// What it provides (specification §13); one the input declares stays.
 	if t.get("RUNTIME.TOML") == nil {
 		name := strings.TrimSuffix(filepath.Base(opts.Output), filepath.Ext(opts.Output))
-		decl, _ := runtime.Text(name, []string{"win31"})
+		rep.Version = opts.Version
+		if rep.Version == "" {
+			rep.Version = shellVersion(t)
+		}
+		decl, _ := runtime.Text(name, []string{"win31"}, rep.Version)
 		t.put("RUNTIME.TOML", crlf(decl), runExitDate)
-		changed("added", "RUNTIME.TOML", "provides win31")
+		why := "provides win31"
+		if rep.Version != "" {
+			why += ", version " + rep.Version
+		}
+		changed("added", "RUNTIME.TOML", why)
 	}
 
 	for _, dir := range opts.Add {
@@ -416,4 +427,21 @@ func (t tree) write(output string, keys []string) (err error) {
 		return err
 	}
 	return os.Rename(tmp.Name(), output)
+}
+
+// shellVersion reads the Windows version from the shell's KRNL386.EXE
+// (specification §13.1); empty when there is none or it carries none.
+func shellVersion(t tree) string {
+	for k, e := range t {
+		if e.dir || (k != "KRNL386.EXE" && !strings.HasSuffix(k, "/KRNL386.EXE")) {
+			continue
+		}
+		data, err := e.read()
+		if err != nil {
+			return ""
+		}
+		v, _ := winver.Version(data)
+		return v
+	}
+	return ""
 }
