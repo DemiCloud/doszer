@@ -94,14 +94,12 @@ write.
 | `exec` | string | Plain model: DOS path of the program or batch file to run, e.g. `C:\GAME\GAME.EXE`. MAY include arguments after a space. |
 | `shell` | string | Shell model: system shell path relative to the system directory, without extension. |
 | `os` | string | OS image model: OS image path relative to the system directory, without extension. |
-| `embed` | boolean | Requires `shell`. Include the shell's files in the archive (§13.2) instead of naming the shell. `false` when absent. |
 | `parent` | string | File name, with extension, of an archive layered beneath this one. Resolved in the archive's directory. |
 | `disc` | string | Label of the disc image to mount at startup. |
 | `skip` | integer | Number of frames to skip at startup. |
 | `input` | string | Keys to type from startup, e.g. to get past a game's launcher or setup screen. Written to `DOS.YML` (§6.8.3). |
 
-At most one of `exec`, `shell` and `os` MUST be set. `embed` MUST NOT be
-set with `exec` or `os`: an OS image is not an archive. `parent` MAY be combined
+At most one of `exec`, `shell` and `os` MUST be set. `parent` MAY be combined
 with any of them. `skip` requires one of `exec`, `shell` or `os`; DOSBox Pure
 ignores it otherwise. `disc` MAY be used alone. `input` requires one of
 `exec`, `shell` or `os`, and MUST NOT be combined with `skip`, which DOSBox
@@ -711,7 +709,6 @@ An implementation MUST reject a manifest that violates any of the following:
 | `parent` contains an extension and no `/`, none of `\ : * ? " < > \|`, and is not a device name (as for `name`). |
 | `exec`, `shell`, `os`, `disc` and `parent` contain no control character (U+0000 to U+001F, U+007F): each becomes one line of `AUTOBOOT.DBP` or an entry name (§6.8). |
 | Paths are relative and have no empty, `.` or `..` component and no `\` (§2). |
-| `embed`, if set, is used with `shell` only, and the shell's runtime manifest has `redistributable = true` unless the implementation was told otherwise explicitly (§13.2). |
 | `[[source.media]]` `id` values are unique. |
 | `[[file]]` `path` values are unique, matched case-insensitively (§2). |
 | `[[extract]]` `media` refers to an existing `id`. |
@@ -848,27 +845,33 @@ than guess when none is found.
 ### 13.2 Embedded runtimes
 
 A system shell is files merged onto C: (§4), so an archive MAY contain them
-instead of naming the shell. With `embed = true` the build:
+instead of naming the shell. An implementation MAY offer this as an option
+of a build, and of a rebuild of an archive that names a shell (the manifest
+has no key for it: the result is the archive's content, not a recipe).
+Embedding is never the default. It:
 
-1. resolves the shell as for `shell`, and fails if its runtime manifest is
-   missing or does not have `redistributable = true`;
-2. adds the shell's files to the archive under the rules of §6.3, the
-   archive's own files replacing the shell's of the same path, except that a
-   shell file at a path the build writes itself (`DOSZ.TOML`, `AUTOBOOT.DBP`,
-   `DOS.YML`) is an error;
+1. resolves the shell as `shell` does, and fails if its runtime manifest is
+   missing or does not have `redistributable = true` (see below);
+2. adds the shell's files to the archive after §6.7, so that §6.3 and §6.6
+   leave them as they are; the archive's own files replace the shell's of
+   the same path (§2). The shell's `DOSZ.TOML` and `DOSZ.ICO` are not added.
+   A shell file at another path the build writes itself (`AUTOBOOT.DBP`,
+   `DOS.YML`, `PADMAP.DBP`, a parent marker) is an error;
 3. writes the shell's runtime manifest unchanged as `RUNTIME.TOML` in the
    archive's root, which records the runtime and its `version`;
-4. gives the archive the plain model (§4): `AUTOBOOT.DBP` names as its
-   program the first of `WINDOWS.BAT`, `AUTOEXEC.BAT` and
-   `WINDOWS\WIN.COM` that the archive contains, as the shell model would
-   start it, and has no `S*` line.
+4. gives the archive the plain model (§4): the manifest the archive embeds
+   (§8.3) has `exec` set to the first of `WINDOWS.BAT`, `AUTOEXEC.BAT` and
+   `WINDOWS\WIN.COM` that the archive contains (as the shell model would
+   start it) in place of `shell`, and fails if there is none.
 
-An archive with a root `RUNTIME.TOML` and no `shell` therefore says "this
-archive contains a runtime, and it is this version": an implementation
-SHOULD show the runtime's `name` and `version` for it.
+The result is an ordinary archive: rebuilding it from its embedded manifest
+gives the same archive, with nothing further to embed. An archive with a
+root `RUNTIME.TOML` and no `shell` therefore says "this archive contains a
+runtime, and it is this version": an implementation SHOULD show the
+runtime's `name` and `version` for it.
 
 An implementation MAY let a user embed a runtime whose manifest lacks
 `redistributable = true` (e.g. an operating system the user installed), only
-on an explicit request that names that runtime, and MUST then mark the
-archive so that it is not offered for distribution; this specification does
-not define the mark. It MUST NOT do so by default.
+on an explicit request, and MUST then say so in the archive comment (§8.4)
+so that the archive is not mistaken for one that can be distributed. It MUST
+NOT do so by default.

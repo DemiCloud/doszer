@@ -171,7 +171,7 @@ Options:
 		if err != nil {
 			return err
 		}
-		return m.printSteps(append(steps, flow.Build(o.Source, out, *flatten)), *program, *inst || o.Folder, "")
+		return m.printSteps(append(steps, flow.Build(o.Source, out, *flatten, false)), *program, *inst || o.Folder, "")
 	}
 
 	for _, st := range flow.Prepare(o) {
@@ -196,7 +196,7 @@ Options:
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil { // a system's subfolder, the first time
 		return err
 	}
-	if err := m.run(flow.Build(o.Source, out, *flatten)); err != nil {
+	if err := m.run(flow.Build(o.Source, out, *flatten, false)); err != nil {
 		return err
 	}
 	if temp {

@@ -39,6 +39,7 @@ type addGame struct {
 	keep        bool
 	named       bool // the name was typed, not suggested
 	install     bool // run its setup in DOSBox Pure, then choose the program it starts
+	embed       bool // include the shell's files: build --embed
 	flatten     bool // collapse single-folder chains (C:\VENDOR\GAME to C:\GAME): build --flatten
 
 	// Build a folder: game files already on disk, built where they are.
@@ -68,6 +69,7 @@ type addPlan struct {
 	folder     bool     // Build a folder, not Import a disc
 	result     string   // the install step's install.ResultEnv file
 	flatten    bool     // build --flatten
+	embed      bool     // build --embed
 	session    string   // its runs' runlog session, across dialogs
 }
 
@@ -285,7 +287,7 @@ func (a *app) addGameRun() {
 		fo.Drive, fo.Floppy, fo.Discs = g.drives[g.drive].path, g.drives[g.drive].floppy, g.discs
 	}
 	steps := flowSteps(flow.Prepare(fo))
-	plan := &addPlan{name: g.name.text, src: src, root: g.dests[g.dest], file: name + g.ext(), temp: temp, keep: (g.keep || g.useFolder) && !temp, folder: g.useFolder, flatten: g.flatten}
+	plan := &addPlan{name: g.name.text, src: src, root: g.dests[g.dest], file: name + g.ext(), temp: temp, keep: (g.keep || g.useFolder) && !temp, folder: g.useFolder, flatten: g.flatten, embed: g.embed}
 	if !g.install {
 		// An installed game in a folder: choose (or change) what it starts
 		// with before building.
@@ -381,7 +383,7 @@ func (a *app) buildStep(p *addPlan) step {
 			return nil, err
 		}
 		p.out = out
-		return flow.Build(p.src, out, p.flatten).Args, nil
+		return flow.Build(p.src, out, p.flatten, p.embed).Args, nil
 	}}
 }
 
@@ -843,6 +845,10 @@ func (a *app) addGameOptions(g *addGame, x, y, w int32) int32 {
 
 	row("Flatten folders")
 	a.checkbox(fx, y, g.flatten, "", func() { g.flatten = !g.flatten })
+	y += a.px(44)
+
+	row("Embed shell")
+	a.checkbox(fx, y, g.embed, "", func() { g.embed = !g.embed })
 	y += a.px(44)
 
 	srcs := config.SourcesDirOf(a.cfg)

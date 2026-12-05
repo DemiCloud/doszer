@@ -135,8 +135,11 @@ func Start(source, program, display string) Step {
 }
 
 // Build builds the archive.
-func Build(source, output string, flatten bool) Step {
+func Build(source, output string, flatten, embed bool) Step {
 	args := []string{"build"}
+	if embed {
+		args = append(args, "--embed")
+	}
 	if flatten {
 		args = append(args, "--flatten")
 	}

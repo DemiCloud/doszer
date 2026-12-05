@@ -925,3 +925,59 @@ func TestRepackAddRefusesNonFile(t *testing.T) {
 		}
 	}
 }
+
+// TestRepackEmbed: an archive naming a shell becomes a plain archive that
+// holds the shell's files and runtime manifest, and repacking that again
+// changes nothing.
+func TestRepackEmbed(t *testing.T) {
+	sys := t.TempDir()
+	shell := filepath.Join(sys, "example.dosz")
+	f, err := os.Create(shell)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	for n, c := range map[string]string{
+		"RUNTIME.TOML":   "name = \"Example Shell\"\nprovides = [\"dos\"]\nversion = \"1.0\"\nredistributable = true\n",
+		"EXAMPLE/RT.EXE": "loader",
+		"AUTOEXEC.BAT":   "rem",
+	} {
+		w, _ := zw.Create(n)
+		w.Write([]byte(c))
+	}
+	zw.Close()
+	f.Close()
+
+	in := buildArchive(t, "format = 1\nname = \"Shell Game\"\n\n[boot]\nshell = \"example\"\n", map[string]string{"WINDOWS.BAT": "rt.exe"})
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out.dosz")
+	opts := repack.Options{InputPath: in, OutputPath: out, Embed: &build.Embed{SystemDir: sys}}
+	if _, err := repack.Run(opts); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := readZip(t, out)
+	for _, n := range []string{"RUNTIME.TOML", "EXAMPLE/RT.EXE", "AUTOEXEC.BAT", "WINDOWS.BAT"} {
+		if got[n] == nil {
+			t.Errorf("%s missing from the embedded archive", n)
+		}
+	}
+	if m := readZipFile(t, got["DOSZ.TOML"]); strings.Contains(m, "shell") || !strings.Contains(m, `C:\\WINDOWS.BAT`) && !strings.Contains(m, `C:\WINDOWS.BAT`) {
+		t.Errorf("manifest still names the shell or lacks exec:\n%s", m)
+	}
+
+	again := filepath.Join(dir, "again.dosz")
+	if _, err := repack.Run(repack.Options{InputPath: out, OutputPath: again}); err != nil {
+		t.Fatalf("second Run: %v", err)
+	}
+	// The shell's own compressed entries pass through the first embed; a
+	// repack settles them, and from then on nothing changes.
+	third := filepath.Join(dir, "third.dosz")
+	if _, err := repack.Run(repack.Options{InputPath: again, OutputPath: third}); err != nil {
+		t.Fatalf("third Run: %v", err)
+	}
+	a, _ := os.ReadFile(again)
+	b, _ := os.ReadFile(third)
+	if !bytes.Equal(a, b) {
+		t.Error("repacking an embedded archive changed it")
+	}
+}

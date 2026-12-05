@@ -42,6 +42,7 @@ type Options struct {
 	Add          map[string]string // files to add or replace: path in the archive -> file on disk (an icon, a tool)
 	Remove       []string          // files to leave out (case-insensitive paths), before Add and [[file]]
 
+	Embed      *build.Embed      // include the shell the manifest names (spec §13.2)
 	Provenance *build.Provenance // recorded in the archive comment, if set (§8.4)
 }
 
@@ -187,6 +188,7 @@ func Run(opts Options) (*build.Result, error) {
 		Flatten:      opts.Flatten,
 		Applied:      applied,
 		Provenance:   opts.Provenance,
+		Embed:        opts.Embed,
 		BeforeRename: closeInput,
 	})
 }

@@ -52,6 +52,7 @@ type editDialog struct {
 	keys      field    // boot.input: keys typed from startup
 	cpuYear   int      // [machine] cpu_max_year, 0 for none (another speed key is kept)
 	flatten   bool     // layout.flatten: once on, it stays (the files have moved)
+	embed     bool     // repack --embed: the shell's files go into the archive
 	dosProgs  []string // the archive's DOS programs and batch files, as DOS paths
 	winProgs  []string // its Windows programs, as paths
 	files     map[string]bool
@@ -389,7 +390,7 @@ func (a *app) saveEditor() {
 	// WINDOWS.BAT, the icon or flattening (which moves files): then
 	// DOSZ.TOML and DOS.YML decide. Text edits always ask.
 	keeps := func() bool {
-		if e.mode != editSettings || e.bat.changed || e.iconChanged || e.flatten != e.m.Layout.Flatten {
+		if e.mode != editSettings || e.bat.changed || e.iconChanged || e.embed || e.flatten != e.m.Layout.Flatten {
 			return false
 		}
 		m := *e.m
@@ -454,6 +455,9 @@ func (a *app) saveEditor() {
 	args := []string{"repack", "--manifest", tmp.Name()}
 	if e.flatten && !m.Layout.Flatten {
 		args = append(args, "--flatten")
+	}
+	if e.embed && m.Boot.Shell != "" {
+		args = append(args, "--embed")
 	}
 	if e.iconAdd != "" {
 		args = append(args, "--add", e.iconPath+"="+e.iconAdd)
@@ -608,6 +612,14 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 	}
 	row("Flatten folders", flat != nil)
 	a.checkbox(fx, y, e.flatten, "", flat)
+	y += a.px(48)
+
+	var emb func()
+	if e.model == 1 && e.shell != "" {
+		emb = func() { e.embed, e.changed = !e.embed, true }
+	}
+	row("Embed shell", emb != nil)
+	a.checkbox(fx, y, e.embed && emb != nil, "", emb)
 	y += a.px(48)
 
 	row("Parent", true)

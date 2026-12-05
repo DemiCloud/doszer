@@ -17,6 +17,7 @@ import (
 
 	"github.com/DemiCloud/doszer/internal/interrupt"
 	"github.com/DemiCloud/doszer/internal/manifest"
+	dosruntime "github.com/DemiCloud/doszer/internal/runtime"
 	"github.com/DemiCloud/doszer/internal/status"
 	"github.com/DemiCloud/doszer/internal/zipw"
 )
@@ -38,6 +39,9 @@ type Options struct {
 
 	// Provenance, if set, is recorded in the archive comment (§8.4).
 	Provenance *Provenance
+
+	// Embed, if set, includes the shell the manifest names in the archive (§13.2).
+	Embed *Embed
 
 	// BeforeRename, if set, is called once the archive is written and
 	// before it is renamed into place: Repack's caller closes its input
@@ -88,6 +92,8 @@ type Result struct {
 
 	Suggestions      []string // Rewrite rules suggested to cover paths flatten changed.
 	BinaryReferences []string // Binary files referencing a path flatten changed.
+
+	Embedded *dosruntime.Runtime // The runtime Embed included, if any.
 
 	Entries []string // Final, sorted archive entry paths.
 
@@ -308,6 +314,17 @@ func runPipeline(fs *fileSet, m *manifest.Manifest, opts Options, pathWarnings, 
 
 	exclude(fs)
 
+	// After the rules above: they leave the shell's files as they are (§13.2).
+	if opts.Embed != nil {
+		status.Step("Embedding %s", filepath.Base(opts.Embed.Shell))
+		rt, closeShell, err := embedShell(fs, m, opts.Embed)
+		if err != nil {
+			return nil, err
+		}
+		defer closeShell()
+		res.Embedded = rt
+	}
+
 	if err := ValidateArchiveContent(fs.paths(), m.Model()); err != nil {
 		return nil, err
 	}
@@ -350,6 +367,10 @@ func writeOutput(fs *fileSet, m *manifest.Manifest, opts Options, res *Result, t
 	comment := ""
 	if opts.Provenance != nil {
 		comment = opts.Provenance.Comment(res.EffectiveName, m.Format)
+		// From the content, so a rebuild keeps the note (§13.2).
+		if r := archiveRuntime(fs); r != nil && !r.Redistributable {
+			comment += "Contains " + r.Name + ", which is not redistributable: do not distribute.\r\n"
+		}
 	}
 	status.Step("Writing %s", filepath.Base(res.OutputPath))
 	if err := writeArchive(fs, m, out, dir, comment); err != nil {

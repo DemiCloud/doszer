@@ -63,6 +63,8 @@ checked, edited and rebuilt byte for byte.
 
 - **Three boot models**: DOS, a Windows 3.x shell, or a Windows 95/98
   hard disk image - shared by all games, never shipped in an archive.
+- **Embedded runtimes**: `--embed` bundles a redistributable shell (such as
+  Cork) into the game's archive; opt-in, on build and repack.
 - **Game-ready Windows**: `prepare` turns your Windows 3.1 install or
   Windows 98 image into one that starts the game, closes when it quits,
   skips Explorer and AutoRun, and has a black desktop.

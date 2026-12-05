@@ -240,12 +240,14 @@ const (
 	flagNoLog      = "      --no-log            don't record this run in the logs\n"
 	flagOggQuality = "      --ogg-quality N     Ogg Vorbis quality, -1 to 10 (default: build.ogg_quality, else 6)\n"
 	flagStrict     = "      --strict            fail on any warning\n"
-	flagFlatten    = "      --flatten           collapse single-folder chains, recording it in the manifest\n"
-	flagSaveDir    = "      --save-dir DIR      DOSBox Pure save directory (default: paths.saves, else ./saves, else doszer's once set up)\n"
-	flagSystemDir  = "      --system-dir DIR    DOSBox Pure system directory (default: paths.system, else ./system, else RetroDECK's)\n"
-	flagROMDir     = "      --rom-dir DIR       archive directory (default: paths.roms, else ./roms, else RetroDECK's)\n"
-	flagLayout     = "      --layout LAYOUT     games in the archive directory: flat or systems (default: layout.systems)\n"
-	flagFolders    = "      --folders LIST      systems' subfolders: DOS,WIN3X,WIN9X (default: layout's)\n"
+	flagEmbed      = "      --embed             include the shell's files instead of naming the shell\n" +
+		"      --embed-private     embed a shell that is not redistributable (noted in the archive)\n"
+	flagFlatten   = "      --flatten           collapse single-folder chains, recording it in the manifest\n"
+	flagSaveDir   = "      --save-dir DIR      DOSBox Pure save directory (default: paths.saves, else ./saves, else doszer's once set up)\n"
+	flagSystemDir = "      --system-dir DIR    DOSBox Pure system directory (default: paths.system, else ./system, else RetroDECK's)\n"
+	flagROMDir    = "      --rom-dir DIR       archive directory (default: paths.roms, else ./roms, else RetroDECK's)\n"
+	flagLayout    = "      --layout LAYOUT     games in the archive directory: flat or systems (default: layout.systems)\n"
+	flagFolders   = "      --folders LIST      systems' subfolders: DOS,WIN3X,WIN9X (default: layout's)\n"
 )
 
 // newFlags returns a command's flag set: GNU-style (pflag), options
@@ -628,13 +630,15 @@ func runBuild(args []string) error {
 	oggQuality := fs.Int("ogg-quality", 0, "")
 	strict := fs.Bool("strict", false, "")
 	flatten := fs.Bool("flatten", false, "")
+	embed := fs.Bool("embed", false, "")
+	embedPrivate := fs.Bool("embed-private", false, "")
 	const help = `doszer build - build an archive from a source directory
 
 Usage: doszer build [options] SOURCE [OUTPUT.dosz]
 
 Options:
   -n, --dry-run           print the build plan without writing an archive
-` + flagFlatten + `      --name NAME         override the manifest's effective name
+` + flagEmbed + flagFlatten + `      --name NAME         override the manifest's effective name
 ` + flagOggQuality + flagStrict + flagNoLog + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
 		return err
@@ -651,6 +655,7 @@ Options:
 		Strict:     *strict,
 		Flatten:    *flatten,
 		OggQuality: flagOr(fs, "ogg-quality", *oggQuality, cfg.Build.OggQuality),
+		Embed:      embedOption(*embed, *embedPrivate, cfg.Paths.System),
 	}
 	if fs.NArg() == 2 {
 		opts.OutputPath = fs.Arg(1)
@@ -676,6 +681,18 @@ Options:
 		fmt.Fprintf(stdout, "Built %s (%d entries)\n", res.OutputPath, len(res.Entries))
 	}
 	return nil
+}
+
+// embedOption is build's and repack's Embed from --embed and
+// --embed-private (which implies --embed): nil when neither is given.
+func embedOption(embed, private bool, systemDir string) *build.Embed {
+	if !embed && !private {
+		return nil
+	}
+	if systemDir == "" {
+		systemDir = config.FindSystemDir().Path
+	}
+	return &build.Embed{SystemDir: systemDir, AllowPrivate: private}
 }
 
 // warnMissingImage warns, on one line, when the shell or OS image boot
@@ -1795,6 +1812,8 @@ func runRepack(args []string) error {
 	strict := fs.Bool("strict", false, "")
 	add := fs.StringArray("add", nil, "")
 	flatten := fs.Bool("flatten", false, "")
+	embed := fs.Bool("embed", false, "")
+	embedPrivate := fs.Bool("embed-private", false, "")
 	const help = `doszer repack - rebuild an archive from its embedded manifest
 
 Usage: doszer repack [options] INPUT.dosz [OUTPUT.dosz]
@@ -1802,7 +1821,7 @@ Usage: doszer repack [options] INPUT.dosz [OUTPUT.dosz]
 Options:
       --add PATH=FILE     add FILE to the archive as PATH, replacing any (repeatable)
   -n, --dry-run           print the rebuild plan without writing an archive
-` + flagFlatten + `      --manifest FILE     use this manifest instead of the archive's embedded one
+` + flagEmbed + flagFlatten + `      --manifest FILE     use this manifest instead of the archive's embedded one
 ` + flagOggQuality + flagStrict + flagNoLog + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
 		return err
@@ -1819,6 +1838,7 @@ Options:
 		ManifestPath: *manifestPath,
 		Flatten:      *flatten,
 		OggQuality:   flagOr(fs, "ogg-quality", *oggQuality, cfg.Build.OggQuality),
+		Embed:        embedOption(*embed, *embedPrivate, cfg.Paths.System),
 	}
 	for _, a := range *add {
 		p, f, ok := strings.Cut(a, "=")
