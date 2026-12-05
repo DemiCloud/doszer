@@ -108,7 +108,7 @@ func (h *host) fields() (left, right []barField) {
 			left = append(left, barField{fmt.Sprintf("Disc %d of %d", slot+1, len(list)), "Disc 99 of 99", barMuted})
 		}
 	}
-	left = append(left, mouse)
+	left = append(left, mouse, barField{fmt.Sprintf("%d, %d", h.posX, h.posY), "-0000, -0000", barMuted})
 	if h.status.system != "" {
 		right = append(right, barField{"Runtime: " + h.status.system, "", barMuted})
 	}

@@ -204,6 +204,7 @@ type host struct {
 	blankCursor           uintptr // shown while captured
 	defaultCursor         uintptr // the system's arrow, shown while not
 	accX, accY, accWheel  int32
+	posX, posY            int32 // the status bar's mouse position: the cursor, or while captured the motion since capture
 	mouseX, mouseY, wheel int32
 	buttons               [8]bool
 
@@ -895,6 +896,10 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 			x, y := e.Motion()
 			h.accX += x
 			h.accY += y
+			h.posX += x
+			h.posY += y
+		} else {
+			h.posX, h.posY = e.MouseXY()
 		}
 	case sdl.EventMouseButtonDown, sdl.EventMouseButtonUp:
 		down := e.Type() == sdl.EventMouseButtonDown
@@ -945,6 +950,7 @@ func (h *host) capture(on bool) {
 		return
 	}
 	h.captured = on
+	h.posX, h.posY = 0, 0
 	sdl.SetRelativeMouseMode(on)
 	h.showCursor(!on)
 	if !on {
