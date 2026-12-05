@@ -29,6 +29,7 @@ var (
 	colCardHover  = rgba{52, 52, 56, 255}
 	colCardSel    = rgba{58, 60, 66, 255}
 	colAccent     = rgba{90, 160, 250, 255}
+	colSel        = rgba{40, 80, 130, 255} // selected text
 	colSelection  = rgba{90, 160, 250, 90} // selected text's background
 	colAccentDark = rgba{44, 98, 170, 255}
 	colPopup      = rgba{38, 38, 42, 255}

@@ -177,27 +177,66 @@ type field struct {
 	onEnter     func()
 	onChange    func()
 	nav         bool // Up, Down, Left, Right, Home and End move a list, not the caret (the search field)
-	anchor      int  // the other end of the selection, when sel
-	sel         bool
+	selection
+}
+
+// pos is a caret position: a line and a byte offset in it. A field has
+// one line.
+type pos struct{ row, col int }
+
+func (p pos) before(q pos) bool { return p.row < q.row || p.row == q.row && p.col < q.col }
+
+// selection is the selected range of any text control: the fixed end,
+// and whether there is a range. Fields and text areas share it, so a
+// selection behaves the same in both.
+type selection struct {
+	anchor pos
+	on     bool
 }
 
 // shiftHeld is whether Shift was down for the key being handled.
 var shiftHeld bool
 
-func (f *field) set(s string) { f.text, f.cur, f.sel = s, len(s), false }
+// begin is called before the caret at cur moves: Shift keeps or starts
+// a selection there, anything else drops it.
+func (s *selection) begin(cur pos) {
+	if !shiftHeld {
+		s.on = false
+	} else if !s.on {
+		s.anchor, s.on = cur, true
+	}
+}
+
+// bounds orders the selection's ends; with no selection both are cur.
+func (s *selection) bounds(cur pos) (lo, hi pos) {
+	if !s.on {
+		return cur, cur
+	}
+	if cur.before(s.anchor) {
+		return cur, s.anchor
+	}
+	return s.anchor, cur
+}
+
+// clipboard puts text on the clipboard.
+func clipboard(text string) {
+	if text != "" {
+		sdl.SetClipboardText(text)
+	}
+}
+
+func (f *field) set(s string) { f.text, f.cur, f.on = s, len(s), false }
 
 // span is the selected byte range.
 func (f *field) span() (int, int) {
-	if !f.sel || f.anchor > len(f.text) {
-		return f.cur, f.cur
-	}
-	return min(f.anchor, f.cur), max(f.anchor, f.cur)
+	lo, hi := f.bounds(pos{0, f.cur})
+	return min(lo.col, len(f.text)), min(hi.col, len(f.text))
 }
 
 // deleteSel removes the selection, reporting whether there was one.
 func (f *field) deleteSel() bool {
 	lo, hi := f.span()
-	f.sel = false
+	f.on = false
 	if lo == hi {
 		return false
 	}
@@ -207,13 +246,7 @@ func (f *field) deleteSel() bool {
 
 // move sets the caret, extending the selection while Shift is held.
 func (f *field) move(to int) {
-	if shiftHeld {
-		if !f.sel {
-			f.anchor, f.sel = f.cur, true
-		}
-	} else {
-		f.sel = false
-	}
+	f.begin(pos{0, f.cur})
 	f.cur = to
 }
 
@@ -240,14 +273,14 @@ func (f *field) key(sc int32, ctrl bool) bool {
 		if !ctrl {
 			return false
 		}
-		f.anchor, f.cur, f.sel = 0, len(f.text), true
+		f.anchor, f.cur, f.on = pos{}, len(f.text), true
 		return true
 	case scC, scX:
 		if !ctrl {
 			return false
 		}
 		if lo, hi := f.span(); lo != hi {
-			sdl.SetClipboardText(f.text[lo:hi])
+			clipboard(f.text[lo:hi])
 			if sc == scX {
 				f.deleteSel()
 				changed = true
@@ -353,7 +386,7 @@ func (a *app) drawField(f *field, x, y, w int32) {
 		tx := x + a.px(12) - shift
 		if lo, hi := f.span(); focused && lo != hi {
 			x0 := a.textWidth(f.text[:lo], 13, false)
-			a.fill(tx+x0, ty, a.textWidth(f.text[:hi], 13, false)-x0, lh, rgba{40, 80, 130, 255})
+			a.fill(tx+x0, ty, a.textWidth(f.text[:hi], 13, false)-x0, lh, colSel)
 		}
 		a.text(f.text, tx, ty, 13, false, colText)
 		if focused {
@@ -362,7 +395,7 @@ func (a *app) drawField(f *field, x, y, w int32) {
 	}
 	a.clipHit(x, y, w, h, func(bool) {
 		a.focus, a.focusArea = f, nil
-		f.sel = false
+		f.on = false
 		// The caret goes where the click was.
 		rel := a.mx - (x + a.px(12))
 		if focused {
@@ -868,7 +901,7 @@ func (a *app) copyText(text string) {
 	if text == "" {
 		return
 	}
-	sdl.SetClipboardText(text)
+	clipboard(text)
 	a.say("Copied", false)
 }
 

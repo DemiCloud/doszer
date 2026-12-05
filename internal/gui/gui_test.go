@@ -321,3 +321,24 @@ func TestFieldSelection(t *testing.T) {
 		t.Fatalf("shift+left, backspace: %q", f.text)
 	}
 }
+
+func TestTextAreaSelection(t *testing.T) {
+	ta := newTextArea("one\ntwo\nthree")
+	ta.key(scA, true, 5)
+	if got := ta.selected(); got != "one\ntwo\nthree" {
+		t.Fatalf("select all: %q", got)
+	}
+	ta.set("one\ntwo\nthree")
+	ta.row, ta.col = 0, 1
+	shiftHeld = true
+	ta.key(scDown, false, 5)
+	ta.key(scDown, false, 5)
+	shiftHeld = false
+	if got := ta.selected(); got != "ne\ntwo\nt" {
+		t.Fatalf("shift+down: %q", got)
+	}
+	ta.key(scBackspace, false, 5)
+	if got := ta.text(); got != "ohree" {
+		t.Fatalf("delete selection: %q", got)
+	}
+}
