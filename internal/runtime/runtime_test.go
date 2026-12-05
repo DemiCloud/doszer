@@ -23,6 +23,8 @@ func TestParse(t *testing.T) {
 		name, in, err string
 	}{
 		{"ok", "name = \"X\"\nprovides = [\"win98\", \"custom-tag\"]\nlicense = \"MIT\"\nfuture = 1\n", ""},
+		{"version", "name = \"X\"\nprovides = [\"win98\"]\nversion = \"4.10.2222\"\nredistributable = true\n", ""},
+		{"version not a string", "name = \"X\"\nprovides = [\"win98\"]\nversion = 1\n", "runtime manifest"},
 		{"no name", "provides = [\"win98\"]\n", "name is required"},
 		{"no provides", "name = \"X\"\n", "at least one tag"},
 		{"bad tag", "name = \"X\"\nprovides = [\"Win98\"]\n", "not a tag"},
@@ -108,5 +110,15 @@ func TestRead(t *testing.T) {
 	}
 	if r, err := Read(filepath.Join(dir, "Other.vhd"), false); err != nil || r != nil {
 		t.Errorf("image without one: %v %v", r, err)
+	}
+}
+
+func TestParseVersion(t *testing.T) {
+	r, err := Parse([]byte("name = \"X\"\nprovides = [\"dos\"]\nversion = \"0.3.1\"\nredistributable = true\n"))
+	if err != nil || r.Version != "0.3.1" || !r.Redistributable {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+	if r, _ = Parse([]byte("name = \"X\"\nprovides = [\"dos\"]\n")); r.Version != "" || r.Redistributable {
+		t.Errorf("defaults: %+v", r)
 	}
 }

@@ -588,7 +588,11 @@ func Print(w io.Writer, r *Report) {
 		line("Icon", "%s", r.Icon)
 	}
 	if r.Runtime != nil {
-		line("Provides", "%s (%s)", strings.Join(r.Runtime.Provides, ", "), r.Runtime.Name)
+		name := r.Runtime.Name
+		if r.Runtime.Version != "" {
+			name += " " + r.Runtime.Version
+		}
+		line("Provides", "%s (%s)", strings.Join(r.Runtime.Provides, ", "), name)
 	}
 
 	if m != nil && strings.TrimSpace(m.Notes) != "" {

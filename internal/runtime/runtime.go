@@ -25,6 +25,10 @@ type Runtime struct {
 	Name     string   `json:"name" yaml:"name" toml:"name"`
 	Provides []string `json:"provides" yaml:"provides" toml:"provides"`
 	License  string   `json:"license,omitempty" yaml:"license,omitempty" toml:"license,omitempty"`
+	// Version is which release this is; compared for equality only (§13.1).
+	Version string `json:"version,omitempty" yaml:"version,omitempty" toml:"version,omitempty"`
+	// Redistributable: the terms allow it in an archive given to others (§13.2).
+	Redistributable bool `json:"redistributable,omitempty" yaml:"redistributable,omitempty" toml:"redistributable,omitempty"`
 }
 
 var tagRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
