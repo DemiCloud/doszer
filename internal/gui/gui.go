@@ -880,14 +880,9 @@ func (a *app) drawStatus() {
 			right += " (not set up: nothing is saved)"
 		}
 	}
-	// Mouse position in window pixels, a fixed section at the right edge.
-	pos := fmt.Sprintf("%d, %d", a.mx, a.my)
-	posW := a.textWidth("0000, 0000", 12, false)
-	a.textRight(pos, a.w-p, ty, 12, false, colFaint)
-	rEdge := a.w - 2*p - posW
 	full := right
-	right = a.ellipsize(right, rEdge-x-2*p, 12, false)
-	a.textRight(right, rEdge, ty, 12, false, rc)
+	right = a.ellipsize(right, a.w-x-3*p, 12, false)
+	a.textRight(right, a.w-p, ty, 12, false, rc)
 	if right != full && a.message != "" && full == a.message {
 		// Cut short: a click shows it whole.
 		rw := a.textWidth(right, 12, false)
@@ -895,7 +890,7 @@ func (a *app) drawStatus() {
 		if a.msgErr {
 			title = "Error"
 		}
-		a.onClick(rEdge-rw, y, rw, sh, func(bool) { a.alert(title, a.wrap(full, a.px(520), 13)...) })
+		a.onClick(a.w-p-rw, y, rw, sh, func(bool) { a.alert(title, a.wrap(full, a.px(520), 13)...) })
 	}
 }
 
