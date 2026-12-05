@@ -799,7 +799,7 @@ func (a *app) drawToolbar() {
 		for _, v := range []struct {
 			label string
 			pg    page
-		}{{"Games", pageGames}, {"Parents", pageParents}, {"Systems", pageSystems}, {"Sources", pageSources}, {"Saves", pageSaves}} {
+		}{{"Games", pageGames}, {"Parents", pageParents}, {"Runtimes", pageSystems}, {"Sources", pageSources}, {"Saves", pageSaves}} {
 			style := btnNormal
 			if a.page == v.pg {
 				style = btnOn

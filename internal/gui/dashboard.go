@@ -121,7 +121,7 @@ func (a *app) drawDashboard() {
 	}{
 		{"Games", itoa(len(a.list)), func() { a.showFilter("") }},
 		{"Parents", itoa(len(a.parentList)), func() { a.show(pageParents) }},
-		{"Systems", itoa(systems), func() { a.show(pageSystems) }},
+		{"Runtimes", itoa(systems), func() { a.show(pageSystems) }},
 		{"Size", size(total), func() { a.show(pageGames); a.sort = sortSize; a.refilter(a.keepPath()) }},
 		{"Played", duration(played), func() { a.show(pageGames); a.sort = sortPlayTime; a.refilter(a.keepPath()) }},
 	}
