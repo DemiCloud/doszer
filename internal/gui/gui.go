@@ -565,6 +565,7 @@ func (a *app) event(e *sdl.Event) {
 
 func (a *app) key(sc int32, mod uint16) {
 	ctrl := mod&sdl.KmodCtrl != 0
+	shiftHeld = mod&sdl.KmodShift != 0
 	if ctrl && sc == scC && a.tsel.active {
 		a.copyText(a.selected_())
 		return

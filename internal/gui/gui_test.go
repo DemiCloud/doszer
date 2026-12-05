@@ -300,3 +300,24 @@ func TestSameSizes(t *testing.T) {
 		t.Error("an unpadded archive kept the size")
 	}
 }
+
+func TestFieldSelection(t *testing.T) {
+	f := &field{}
+	f.set("Example Game")
+	f.key(scA, true)
+	if lo, hi := f.span(); lo != 0 || hi != len(f.text) {
+		t.Fatalf("select all: span %d,%d", lo, hi)
+	}
+	f.insert("X")
+	if f.text != "X" {
+		t.Fatalf("typing over a selection: %q", f.text)
+	}
+	f.set("abc")
+	shiftHeld = true
+	f.key(scLeft, false)
+	shiftHeld = false
+	f.key(scBackspace, false)
+	if f.text != "ab" {
+		t.Fatalf("shift+left, backspace: %q", f.text)
+	}
+}
