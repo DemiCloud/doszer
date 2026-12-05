@@ -104,6 +104,8 @@ func TestNeeds(t *testing.T) {
 		{[]Program{{"DESCENT2/DESCENT2.EXE", dos}, {"cd.iso:WINSETUP/RESUME.EXE", w95}}, "DOS"},
 		// A disc with a DOS and a Windows version.
 		{[]Program{{"cd.cue:SIERRA.EXE", dos}, {"cd.cue:SIERRAW.EXE", w31}}, "DOS or Windows 3.1"},
+		// DOS sound-card utilities on a Windows game's disc (The Neverhood).
+		{[]Program{{"cd.cue:SETUP/NHC.EXE", w95}, {"cd.cue:SETUP/CRYSTAL/CS4232C.EXE", dos}}, "Windows 95"},
 		{nil, "not a program"},
 	}
 	for _, tt := range tests {

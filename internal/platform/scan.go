@@ -28,8 +28,9 @@ type Program struct {
 // about what the game itself needs.
 var helperName = regexp.MustCompile(`(?i)^(setup|install|instal|inst|_inst|_isdel|uninst|unins\d*|uninstal|isuninst|autorun|setupw|setup32|winsetup|dxsetup\w*|directx|dsetup|ddhelp|readme|e?regcard|regist\w*|register|ar(16|32)e\d+|catalog|dealers?|order|vendor|swcbbs|acrord\w*|checknt|winarj|dos4gw|dos32a|pmodew|cwsdpmi|rtm|rtmres|dpmi16bi|sndsetup|setsound|setsnd|soundset|setblast|mssetup|pkunzip|pkzip|lha|arj|unzip|vesatest|univbe|uvconfig|vbetest)\.(exe|com)$`)
 
-// helperDir matches directories that hold only such helpers.
-var helperDir = regexp.MustCompile(`(?i)^(directx|dx\d*|acrobat|acroread|redist)$`)
+// helperDir matches directories that hold only such helpers ("crystal":
+// a sound card's DOS utilities on a Windows game's disc).
+var helperDir = regexp.MustCompile(`(?i)^(directx|dx\d*|acrobat|acroread|redist|crystal)$`)
 
 // IsHelper reports whether p names an installer or another helper that
 // comes with a game (helperName), or is in a helper directory.
