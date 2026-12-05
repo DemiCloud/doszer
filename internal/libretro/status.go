@@ -110,7 +110,7 @@ func (h *host) fields() (left, right []barField) {
 	}
 	left = append(left, mouse)
 	if h.status.system != "" {
-		right = append(right, barField{"OS: " + h.status.system, "", barMuted})
+		right = append(right, barField{"Runtime: " + h.status.system, "", barMuted})
 	}
 	if h.texW > 0 {
 		right = append(right, barField{fmt.Sprintf("%d×%d", h.texW, h.texH), "", barMuted})
