@@ -106,12 +106,18 @@ func check(r *info.Report, c *chain.Chain, users int, located bool) []Finding {
 	// What its own programs need against what it boots.
 	need := r.Need.Game
 	if r.Programs > 0 && !r.Need.DOS && need.Platform != platform.NotProgram && need.Platform != platform.DOS {
-		switch c.Kind {
-		case chain.KindDOS:
+		switch {
+		case c.Kind == chain.KindDOS && r.Runtime != nil && !parent:
+			// An embedded runtime (spec §13.2): the archive boots its own.
+			f := install.SystemFile{Name: r.Runtime.Name, Shell: true, Runtime: r.Runtime}
+			if !f.Runs(need) {
+				add("os", "its programs need %s; it embeds %s (%s)", need, r.Runtime.Name, f.Provided())
+			}
+		case c.Kind == chain.KindDOS:
 			if c.BootFrom >= 0 || !parent {
 				add("os", "its programs need %s; it boots DOS", need)
 			}
-		case chain.KindShell, chain.KindOS:
+		case c.Kind == chain.KindShell, c.Kind == chain.KindOS:
 			f := install.SystemFile{Name: c.Boot, Shell: c.Kind == chain.KindShell}
 			if c.System != "" {
 				f.Runtime, _ = runtime.Read(c.System, f.Shell) // what it declares it provides

@@ -8,6 +8,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/info"
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
+	"github.com/DemiCloud/doszer/internal/runtime"
 	"github.com/DemiCloud/doszer/internal/wikidata"
 )
 
@@ -37,6 +38,12 @@ func TestCheck(t *testing.T) {
 		{name: "unknown image", chain: osChain("Games")},
 		{name: "shell runs Win16", report: func(r *info.Report) { r.Need = win31 }, chain: &chain.Chain{Links: []chain.Link{{Found: true}}, BootFrom: 0, Kind: chain.KindShell, Boot: "Win31", System: "x"}},
 		{name: "Windows game boots DOS", chain: &chain.Chain{Links: []chain.Link{{Found: true}}, BootFrom: -1, Kind: chain.KindDOS}, want: []string{"os", "start"}},
+		{name: "embedded runtime runs the game", report: func(r *info.Report) {
+			r.Runtime = &runtime.Runtime{Name: "Example Shell", Provides: []string{"win98", "win95"}}
+		}, chain: &chain.Chain{Links: []chain.Link{{Found: true}}, BootFrom: 0, Kind: chain.KindDOS, Boot: `C:\WINDOWS.BAT`}},
+		{name: "embedded runtime too old", report: func(r *info.Report) {
+			r.Runtime = &runtime.Runtime{Name: "Example Shell", Provides: []string{"win31"}}
+		}, chain: &chain.Chain{Links: []chain.Link{{Found: true}}, BootFrom: 0, Kind: chain.KindDOS, Boot: `C:\WINDOWS.BAT`}, want: []string{"os"}},
 		{name: "broken chain", chain: &chain.Chain{Links: []chain.Link{{Found: true}, {Name: "Base.dosp"}}, BootFrom: 0, Kind: chain.KindOS, Boot: "Win98"}, want: []string{"chain"}},
 		{name: "files-only parent as .dosz", report: func(r *info.Report) { r.Programs, r.Need = 0, platform.Need{} }, chain: osChain("Win98"), users: 3, want: []string{"type"}},
 		{name: "pad strands the menu", report: func(r *info.Report) {
