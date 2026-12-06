@@ -152,6 +152,7 @@ type app struct {
 	exportLayout    string            // the layout it last wrote
 	exportToZip     bool              // it last wrote a ZIP
 	exp             *exportDialog
+	padv            *advDialog
 	child           *childDialog
 	selectAfterScan string // an archive to select once the list is read again
 	mx, my          int32
@@ -605,6 +606,12 @@ func (a *app) key(sc int32, mod uint16) {
 		}
 		return
 	}
+	if a.padv != nil && a.dialog == nil {
+		if a.popup == nil {
+			a.advKey(sc, ctrl)
+		}
+		return
+	}
 	if a.exp != nil && a.dialog == nil {
 		if a.popup == nil {
 			a.exportKey(sc, ctrl)
@@ -763,6 +770,7 @@ func (a *app) render() {
 	a.drawEditor()
 	a.drawPadEditor()
 	a.drawExport()
+	a.drawPlayAdv()
 	a.drawChild()
 	a.drawSetup()
 	a.drawAddGame()

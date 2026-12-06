@@ -263,6 +263,7 @@ func TestScreenshot(t *testing.T) {
 			a.add = &addGame{page: 3, plan: &addPlan{name: "Example Game", src: "/path/to/Example Game"}, dests: []string{"/path/to/roms"},
 				retry: &install.Retry{Drive: "C:", From: "x.pure.zip", Folders: []install.Folder{{Name: "GAME", Files: 120, Bytes: 48 << 20}, {Name: "TOOLS", Files: 9, Bytes: 20 << 20}}}}
 		},
+		"playadv.png":   func(a *App) { a.playAdvanced("/path/to/Example Game.dosz") },
 		"export.png":    func(a *App) { a.openExport("Export all games", nil) },
 		"exportzip.png": func(a *App) { a.openExport("Export all games", nil); a.exp.toZip = true },
 		"child.png": func(a *App) {

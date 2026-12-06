@@ -647,39 +647,6 @@ func (a *app) playWith(path string, fresh bool, extra []string) {
 	a.startRun(exe, path, args)
 }
 
-// playAdvanced asks for core options and diagnostics for one run: each is
-// a `doszer run` flag, shown in the dialog's command line.
-func (a *app) playAdvanced(path string) {
-	opts := &field{placeholder: "cpu_core=normal cycles=max"}
-	var diag bool
-	run := func() {
-		var extra []string
-		for _, o := range strings.Fields(opts.text) {
-			if k, _, ok := strings.Cut(o, "="); !ok || k == "" {
-				a.say("Option "+o+": want KEY=VALUE", true)
-				return
-			}
-			extra = append(extra, "--option", o)
-		}
-		if diag {
-			extra = append(extra, "--option", "diag=true")
-		}
-		a.playWith(path, false, extra)
-	}
-	opts.onEnter = func() { a.dialog = nil; run() }
-	a.dialog = &dialog{
-		title:  "Play (advanced)",
-		lines:  []string{"Core options for this run, KEY=VALUE separated by spaces:"},
-		field:  opts,
-		checks: []dialogCheck{{"Log core events (diag=true)", &diag}},
-		buttons: []dialogButton{
-			{label: "Cancel"},
-			{label: "Play", style: btnAccent, fn: run},
-		},
-	}
-	a.focus = opts
-}
-
 // runSystem boots a shell or OS image with no game (doszer run --shell or
 // --os), to look at it and drop files on it.
 func (a *app) runSystem(f systemFile) {
