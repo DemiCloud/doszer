@@ -54,4 +54,4 @@ same in RetroArch's stock core.
 | Patch | Purpose | Upstream |
 |---|---|---|
 | `0001-diagnostics.patch` | With option `diag=true` only: reboot logging and a ring of real-mode events dumped on reboot | not proposed (issue 7) |
-| `0002-dynrec-diagnostics.patch` | Dynrec: ring of the last 16 blocks entered, a Windows crash report in the core log (guest CS:EIP, fault block state), options `diag_flush` (drop the cache after each TLB clear) and `diag_nolink` (no direct links), guest debug port 0xE9 with `diag=true` | not proposed (issue 5, 7) |
+| `0002-dynrec-diagnostics.patch` | Dynamic cores (dynrec and dyn_x86, the one on x86-64): ring of the last 16 blocks entered, a Windows crash report in the core log (guest CS:EIP, fault block state), options `diag_flush` (drop the cache after each TLB clear) and `diag_nolink` (no direct links), guest debug port 0xE9 with `diag=true` | not proposed (issue 5, 7) |

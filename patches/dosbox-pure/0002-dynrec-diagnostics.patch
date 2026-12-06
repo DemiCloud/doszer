@@ -14,14 +14,82 @@ index 1d39691..56b9894 100644
  
  void DBP_OnBIOSReboot()
  {
+diff --git a/src/cpu/core_dyn_x86.cpp b/src/cpu/core_dyn_x86.cpp
+index dc5975b..48b6a94 100644
+--- a/src/cpu/core_dyn_x86.cpp
++++ b/src/cpu/core_dyn_x86.cpp
+@@ -265,8 +265,13 @@ Bits CPU_Core_Dyn_X86_Run(void) {
+ 	};
+ 	auto_dh_fpu fpu_saver;
+ 
++	const bool diag = DBP_DiagOn();
++	#ifdef _WIN32
++	static bool veh; if (diag && !veh) { veh = true; AddVectoredExceptionHandler(1, DiagVEH); } // first in line, so its report is in the core log before the host reads it
++	#endif
+ 	/* Determine the linear address of CS:EIP */
+ restart_core:
++	if (GCC_UNLIKELY(dbp_diag_flush_pending)) { dbp_diag_flush_pending = false; if (cache_initialized) DBPSerialize_cache_reset(); dbp_diag_flush_pending = false; }
+ 	PhysPt ip_point=SegPhys(cs)+reg_eip;
+ #if C_DEBUG
+ #if C_HEAVY_DEBUG
+@@ -304,6 +309,7 @@ restart_core:
+ 	}
+ run_block:
+ 	cache.block.running=0;
++	if (GCC_UNLIKELY(diag)) { DiagRun& r = diag_run[diag_run_n++ & 15]; r.cs = (Bit32u)SegValue(cs); r.eip = (Bit32u)reg_eip; r.phys = (Bit32u)(SegPhys(cs)+reg_eip); r.b = block; r.host = block->cache.start; r.size = block->cache.size; r.s = block->page.start; r.e = block->page.end; r.handler = block->page.handler; }
+ 	BlockReturn ret=gen_runcode(block->cache.start);
+ #if C_DEBUG
+ 	cycle_count += 32;
+@@ -358,6 +364,7 @@ run_block:
+ 			if (temp_handler->flags & (cpu.code.big ? PFLAG_HASCODE32:PFLAG_HASCODE16)) {
+ 				block=temp_handler->FindCacheBlock(temp_ip & 4095);
+ 				if (!block) goto restart_core;
++				if (DBP_DiagOpt(2)) goto restart_core; // diag_nolink=true: never link blocks directly
+ 				cache.block.running->LinkTo(ret==BR_Link2,block);
+ 				goto run_block;
+ 			}
 diff --git a/src/cpu/core_dynrec.cpp b/src/cpu/core_dynrec.cpp
-index bafe12e..ae2955e 100644
+index bafe12e..2876566 100644
 --- a/src/cpu/core_dynrec.cpp
 +++ b/src/cpu/core_dynrec.cpp
-@@ -170,8 +170,48 @@ static struct {
+@@ -172,6 +172,7 @@ static struct {
  
- #include "core_dynrec/decoder.h"
+ CacheBlockDynRec * LinkBlocks(BlockReturn ret) {
+ 	CacheBlockDynRec * block=NULL;
++	if (DBP_DiagOpt(2)) return NULL; // diag_nolink=true: never link blocks directly
+ 	// the last instruction was a control flow modifying instruction
+ 	Bitu temp_ip=SegPhys(cs)+reg_eip;
+ 	CodePageHandlerDynRec * temp_handler=(CodePageHandlerDynRec *)get_tlb_readhandler(temp_ip);
+@@ -198,7 +199,12 @@ CacheBlockDynRec * LinkBlocks(BlockReturn ret) {
+ */
  
+ Bits CPU_Core_Dynrec_Run(void) {
++	const bool diag = DBP_DiagOn();
++	#ifdef _WIN32
++	static bool veh; if (diag && !veh) { veh = true; AddVectoredExceptionHandler(1, DiagVEH); } // first in line, so its report is in the core log before the host reads it
++	#endif
+ 	for (;;) {
++		if (GCC_UNLIKELY(dbp_diag_flush_pending)) { dbp_diag_flush_pending = false; if (cache_initialized) DBPSerialize_cache_reset(); dbp_diag_flush_pending = false; }
+ 		// Determine the linear address of CS:EIP
+ 		PhysPt ip_point=SegPhys(cs)+reg_eip;
+ 		#if C_HEAVY_DEBUG
+@@ -242,6 +248,7 @@ Bits CPU_Core_Dynrec_Run(void) {
+ 
+ run_block:
+ 		cache.block.running=0;
++		if (GCC_UNLIKELY(diag)) { DiagRun& r = diag_run[diag_run_n++ & 15]; r.cs = (Bit32u)SegValue(cs); r.eip = (Bit32u)reg_eip; r.phys = (Bit32u)(SegPhys(cs)+reg_eip); r.b = block; r.host = block->cache.start; r.size = block->cache.size; r.s = block->page.start; r.e = block->page.end; r.handler = block->page.handler; }
+ 		// now we're ready to run the dynamic code block
+ //		BlockReturn ret=((BlockReturn (*)(void))(block->cache.start))();
+ 		BlockReturn ret=core_dynrec.runcode(block->cache.start);
+diff --git a/src/cpu/dyn_cache.h b/src/cpu/dyn_cache.h
+index c9c4d63..ec6aa16 100644
+--- a/src/cpu/dyn_cache.h
++++ b/src/cpu/dyn_cache.h
+@@ -865,3 +865,43 @@ static void DBPSerialize_cache_reset(void) {
+ 		dyn_return(BR_Link2,false);
+ 	}
+ }
++
 +// doszer diagnostics (patches/dosbox-pure/0002): options diag, diag_flush, diag_nolink
 +bool DBP_DiagOn(); bool DBP_DiagOpt(int); void DBP_LogWarn(const char*);
 +extern bool dbp_diag_flush_pending;
@@ -61,33 +129,6 @@ index bafe12e..ae2955e 100644
 +}
 +#endif
 +
- CacheBlockDynRec * LinkBlocks(BlockReturn ret) {
- 	CacheBlockDynRec * block=NULL;
-+	if (DBP_DiagOpt(2)) return NULL; // diag_nolink=true: never link blocks directly
- 	// the last instruction was a control flow modifying instruction
- 	Bitu temp_ip=SegPhys(cs)+reg_eip;
- 	CodePageHandlerDynRec * temp_handler=(CodePageHandlerDynRec *)get_tlb_readhandler(temp_ip);
-@@ -198,7 +238,12 @@ CacheBlockDynRec * LinkBlocks(BlockReturn ret) {
- */
- 
- Bits CPU_Core_Dynrec_Run(void) {
-+	const bool diag = DBP_DiagOn();
-+	#ifdef _WIN32
-+	static bool veh; if (diag && !veh) { veh = true; AddVectoredExceptionHandler(1, DiagVEH); } // first in line, so its report is in the core log before the host reads it
-+	#endif
- 	for (;;) {
-+		if (GCC_UNLIKELY(dbp_diag_flush_pending)) { dbp_diag_flush_pending = false; if (cache_initialized) DBPSerialize_cache_reset(); dbp_diag_flush_pending = false; }
- 		// Determine the linear address of CS:EIP
- 		PhysPt ip_point=SegPhys(cs)+reg_eip;
- 		#if C_HEAVY_DEBUG
-@@ -242,6 +287,7 @@ Bits CPU_Core_Dynrec_Run(void) {
- 
- run_block:
- 		cache.block.running=0;
-+		if (GCC_UNLIKELY(diag)) { DiagRun& r = diag_run[diag_run_n++ & 15]; r.cs = (Bit32u)SegValue(cs); r.eip = (Bit32u)reg_eip; r.phys = (Bit32u)(SegPhys(cs)+reg_eip); r.b = block; r.host = block->cache.start; r.size = block->cache.size; r.s = block->page.start; r.e = block->page.end; r.handler = block->page.handler; }
- 		// now we're ready to run the dynamic code block
- //		BlockReturn ret=((BlockReturn (*)(void))(block->cache.start))();
- 		BlockReturn ret=core_dynrec.runcode(block->cache.start);
 diff --git a/src/cpu/paging.cpp b/src/cpu/paging.cpp
 index 9d43449..9a4e5e6 100644
 --- a/src/cpu/paging.cpp
