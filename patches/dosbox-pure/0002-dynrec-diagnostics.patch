@@ -167,7 +167,7 @@ index f6fac97..40e6887 100644
  	IO_RegisterReadHandler(0x60,read_p60,IO_MB|IO_MD);
  	IO_RegisterWriteHandler(0x61,write_p61,IO_MB);
 diff --git a/src/hardware/memory.cpp b/src/hardware/memory.cpp
-index 24c27e6..6626570 100644
+index 24c27e6..ba54b99 100644
 --- a/src/hardware/memory.cpp
 +++ b/src/hardware/memory.cpp
 @@ -25,6 +25,7 @@
@@ -178,7 +178,7 @@ index 24c27e6..6626570 100644
  
  #define PAGES_IN_BLOCK	((1024*1024)/MEM_PAGE_SIZE)
  #ifndef C_DBP_LIBRETRO
-@@ -139,6 +140,27 @@ public:
+@@ -139,6 +140,32 @@ public:
  
  static IllegalPageHandler illegal_page_handler;
  static RAMPageHandler ram_page_handler;
@@ -189,12 +189,17 @@ index 24c27e6..6626570 100644
 +public:
 +	DiagIvtPageHandler() { flags=PFLAG_READABLE; }
 +	static void Put(PhysPt addr, Bitu val, int n) {
-+		static unsigned lines;
-+		if (addr < 0x400 && lines < 400) {
-+			lines++;
++		static unsigned lines; static Bit64u seen[1024]; // a write is logged once per (address, writer, new value); writes that change nothing are skipped
++		if (addr < 0x400 && lines < 4000) {
 +			Bit32u old = 0; for (int i = 0; i < n; i++) old |= (Bit32u)MemBase[addr+i] << (8*i);
-+			char b[160]; snprintf(b, sizeof(b), "ivt write: [%03X] %0*X -> %0*X (vector %02X) by %04X:%08X (dynamic core: start of the running block)", (unsigned)addr, n*2, old, n*2, (Bit32u)val, (unsigned)(addr>>2), (unsigned)SegValue(cs), (unsigned)reg_eip);
-+			DBP_LogWarn(b);
++			const Bit32u nv = (Bit32u)(n == 4 ? val : val & ((1u << (8*n)) - 1));
++			const Bit64u key = ((Bit64u)(addr * 0x9E3779B1u ^ nv * 0x85EBCA6Bu ^ (Bit32u)SegValue(cs) * 0xC2B2AE35u ^ (Bit32u)reg_eip) << 8) | (Bit64u)(addr & 0xFF) | 0x100000000000000ull;
++			Bit64u& slot = seen[(key >> 8) & 1023];
++			if (old != nv && slot != key) {
++				slot = key; lines++;
++				char b[160]; snprintf(b, sizeof(b), "ivt write: [%03X] %0*X -> %0*X (vector %02X) by %04X:%08X (dynamic core: start of the running block)", (unsigned)addr, n*2, old, n*2, nv, (unsigned)(addr>>2), (unsigned)SegValue(cs), (unsigned)reg_eip);
++				DBP_LogWarn(b);
++			}
 +		}
 +		for (int i = 0; i < n; i++) MemBase[addr+i] = (Bit8u)(val >> (8*i));
 +	}
@@ -206,7 +211,7 @@ index 24c27e6..6626570 100644
  static ROMPageHandler rom_page_handler;
  
  void MEM_SetLFB(Bitu page, Bitu pages, PageHandler *handler, PageHandler *mmiohandler) {
-@@ -620,6 +642,7 @@ public:
+@@ -620,6 +647,7 @@ public:
  			memory.phandlers[i] = &ram_page_handler;
  			memory.mhandles[i] = 0;				//Set to 0 for memory allocation
  		}
@@ -214,7 +219,7 @@ index 24c27e6..6626570 100644
  		/* Setup rom at 0xc0000-0xc8000 */
  		for (i=0xc0;i<0xc8;i++) {
  			memory.phandlers[i] = &rom_page_handler;
-@@ -687,7 +710,7 @@ void DBPSerialize_Memory(DBPArchive& ar)
+@@ -687,7 +715,7 @@ void DBPSerialize_Memory(DBPArchive& ar)
  	//if (ar.mode == DBPArchive::MODE_LOAD) memcpy(MemBase + CALLBACK_PhysPointer(0), cbBuf, sizeof(cbBuf));
  
  	typedef PageHandler* PageHandlerPtr;
