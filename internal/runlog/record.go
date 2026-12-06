@@ -156,6 +156,17 @@ func Ended(cause string) {
 	rec.save()
 }
 
+// Note adds a "# text" line to the transcript: something the run
+// observed, not a step or output. It is not an end (Ended).
+func Note(text string) {
+	mu.Lock()
+	defer mu.Unlock()
+	if rec == nil || rec.done {
+		return
+	}
+	fmt.Fprintf(rec.transcript, "# %s\n", strings.ReplaceAll(text, "\n", " "))
+}
+
 // Fatal ends the run as crashed, for a fault the process is dying of:
 // the report (a file's text, attached as name) is written first, then
 // the run finished, as quickly as it can, with no wait for a lock a

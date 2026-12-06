@@ -284,6 +284,7 @@ func Run(cfg Config) error {
 	h.status.system = cfg.System
 	registerCallbacks()
 	watchReset(cfg.OnLog)
+	progressReset()
 	armFault()
 	recPath := cmp.Or(cfg.InputRecord, os.Getenv("DOSZER_PROBE_INPUT_RECORD"))
 	if dir := runlog.Dir(); recPath == "" && dir != "" {
@@ -378,6 +379,7 @@ func Run(cfg Config) error {
 			break
 		}
 		h.frame = frame
+		curFrame.Store(int64(frame))
 		var e sdl.Event
 		for sdl.PollEvent(&e) != 0 {
 			h.event(&e, window)
@@ -771,8 +773,12 @@ func environment(cmd uint32, data unsafe.Pointer) uintptr {
 // warnings and errors are shown.
 func logMessage(level uint32, format unsafe.Pointer, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12 uintptr) uintptr {
 	msg := cFormat(goString((*byte)(format)), []uintptr{a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12})
-	runlog.CoreLog(fmt.Sprintf("[%d] %s", level, msg)) // kept for a crash, whatever the level
-	watchLine(fmt.Sprintf("[%d] %s", level, msg))
+	line := fmt.Sprintf("[%d] %s", level, msg)
+	runlog.CoreLog(coreStamp() + line) // kept for a crash, whatever the level
+	watchLine(line)
+	if note := coreProgress(msg); note != "" {
+		runlog.Note(note)
+	}
 	if level >= logWarn {
 		fmt.Fprintf(runlog.Stderr, "[DOSBox Pure] %s", msg)
 	}
