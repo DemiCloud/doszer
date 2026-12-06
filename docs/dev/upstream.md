@@ -1,0 +1,53 @@
+# Upstream issues for DOSBox Pure
+
+Problems found in DOSBox Pure (pinned: `DBP_REF` in the Makefile; upstream is
+`codeberg.org/schelling/dosbox-pure`) that we should report or propose.
+Mark an entry **filed** with the issue link once submitted; drop it once fixed
+in a release we pin. Evidence lives in `docs/dev/dosbox-pure.md`.
+
+| # | Issue | Kind | Status |
+|---|---|---|---|
+| 1 | Dynamic (thin-provisioned) VHDs lose writes under `bootos_ramdisk=diff` | bug | to file |
+| 2 | Dynamic VHD: a block sector whose bitmap bit is clear reads as zeros even if the file holds bytes | check, maybe bug | to verify, then file |
+| 3 | Differencing VHDs unsupported (a parent name is rejected) | feature | to file |
+| 4 | No long-name API for DOS sessions: guests can't read or create long file names | feature | to file |
+| 5 | Dynrec core crash: native 0xC000001D with bytes `DE DE DE C0` in the code cache, always the same (from Cork) | bug | needs a reproducer |
+| 6 | `diff` keeps Windows' unclean-shutdown marker, so every later boot offers Safe Mode | behaviour | to file as a suggestion |
+
+## Details
+
+1. **Lost writes on dynamic VHD.** `imageDisk::Write_AbsoluteSector`
+   (`src/ints/bios_disk.cpp`) compares a written sector with the image *file's*
+   bytes at `sector*512` instead of the VHD's sector to decide whether it
+   changed. A match (typically zeros over a hole) is not saved, or frees a
+   saved sector, so it reads back as the old content. Fixed VHDs and raw
+   images are unaffected. Seen live: files lost their zero-padded last
+   sectors and directory/FAT sectors were corrupted. doszer refuses dynamic
+   VHDs for `install` meanwhile. Fix: compare against the sector the VHD
+   returns (through `sparseVhd`).
+2. **Clear bitmap bit reads as zeros.** `sparseVhd::Init` / `SeeBlock`. Check
+   against the VHD spec and a real image before filing.
+3. **Differencing VHDs.** `sparseVhd::Init` rejects a parent name. Needed for
+   thin base images shared by several games.
+4. **Long names.** Only 8.3 names reach DOS programs; long names appear only
+   as `~N` aliases on the synthesized D: disk. Cork works around it with a
+   hashed 8.3 name map (`C:\CORK\NAMES.MAP`); LFN support (INT 21h AX=71xx)
+   in DOS sessions would remove the workaround.
+5. **Dynrec crash.** A guest session ends in a native fault with the same four
+   bytes in the dynrec code cache each time. Needs the guest CS:EIP and
+   recent block history at the crash (the diagnostics patch, once it can
+   look a block up), then a minimal reproducer. The earlier BIOS-reboot
+   symptom was a corrupted interrupt vector table on Cork's side, not
+   upstream.
+6. **Unclean-shutdown marker.** Accumulates under `diff`, so a session closed
+   while Windows ran makes every later boot offer Safe Mode. Suggest a way to
+   drop or reset it.
+
+## Our patches
+
+`patches/dosbox-pure/*.patch` are applied by the Makefile after fetching the
+pinned tag. Propose each upstream, or say why not.
+
+| Patch | Purpose | Upstream |
+|---|---|---|
+| `0001-diagnostics.patch` | Reboot logging; with `DOSZER_DIAG` set, a ring of real-mode events dumped on reboot | not proposed |

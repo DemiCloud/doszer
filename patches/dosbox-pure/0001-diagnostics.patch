@@ -1,0 +1,169 @@
+diff --git a/dosbox_pure_libretro.cpp b/dosbox_pure_libretro.cpp
+index ea24d45..4bbbf6e 100644
+--- a/dosbox_pure_libretro.cpp
++++ b/dosbox_pure_libretro.cpp
+@@ -1282,6 +1282,8 @@ static void DBP_Shutdown()
+ 	dbp_state = DBPSTATE_SHUTDOWN;
+ }
+ 
++void DBP_LogWarn(const char* msg) { log_cb(RETRO_LOG_WARN, "[DOSZER DIAG] %s\n", msg); }
++
+ void DBP_OnBIOSReboot()
+ {
+ 	// to be called on the DOSBox thread
+diff --git a/src/cpu/cpu.cpp b/src/cpu/cpu.cpp
+index d524c30..12e81c5 100644
+--- a/src/cpu/cpu.cpp
++++ b/src/cpu/cpu.cpp
+@@ -179,6 +179,7 @@ PhysPt SelBase(Bitu sel) {
+ }
+ 
+ 
++void DBP_DiagEvent(const char* kind, Bitu ocs, Bitu oip, Bitu tcs = (Bitu)-1, Bitu tip = 0);
+ void CPU_SetFlags(Bitu word,Bitu mask) {
+ 	mask|=CPU_extflags_toggle;	// ID-flag and AC-flag can be toggled on CPUID-supporting CPUs
+ 	reg_flags=(reg_flags & ~mask)|(word & mask)|2;
+@@ -786,6 +787,8 @@ do_interrupt:
+ void CPU_IRET(bool use32,Bitu oldeip) {
+ 	//PAGE_FAULT_CLEANUP_SETUP(Bit32u orig_esp = reg_esp;)
+ 	if (!cpu.pmode) {					/* RealMode IRET */
++		const Bitu dcs = SegValue(cs);
++		struct DiagIret { Bitu cs, ip; ~DiagIret() { DBP_DiagEvent("real IRET", cs, ip); } } diagiret = { dcs, oldeip };
+ 		if (use32) {
+ 			reg_eip=CPU_Pop32();
+ 			SegSet16(cs,CPU_Pop32());
+@@ -1026,6 +1029,7 @@ void CPU_IRET(bool use32,Bitu oldeip) {
+ 
+ void CPU_JMP(bool use32,Bitu selector,Bitu offset,Bitu oldeip) {
+ 	if (!cpu.pmode || (reg_flags & FLAG_VM)) {
++		if (!cpu.pmode) DBP_DiagEvent("real JMP far", SegValue(cs), oldeip, selector, offset);
+ 		if (!use32) {
+ 			reg_eip=offset&0xffff;
+ 		} else {
+@@ -1162,6 +1166,7 @@ CODE_jmp:
+ void CPU_CALL(bool use32,Bitu selector,Bitu offset,Bitu oldeip) {
+ 	//PAGE_FAULT_CLEANUP_SETUP(Bit32u old_esp = reg_esp, old_eip = reg_eip;)
+ 	if (!cpu.pmode || (reg_flags & FLAG_VM)) {
++		if (!cpu.pmode && (selector >= 0xF000 || selector == 0xFFFF)) DBP_DiagEvent("real CALL far", SegValue(cs), oldeip, selector, offset);
+ 		//PAGE_FAULT_CLEANUP_TRY()
+ 		if (!use32) {
+ 			CPU_Push16(SegValue(cs));
+@@ -1685,6 +1690,7 @@ void CPU_SET_CRX(Bitu cr,Bitu value) {
+ 			Bitu changed=cpu.cr0 ^ value;
+ 			if (!changed) return;
+ 			cpu.cr0=value;
++			if (changed & CR0_PROTECTION) DBP_DiagEvent((value & CR0_PROTECTION) ? "CR0 PE set" : "CR0 PE clear", SegValue(cs), reg_eip);
+ 			if (GCC_UNLIKELY(changed & CR0_WRITEPROTECT)) {
+ 				if (CPU_ArchitectureType >= CPU_ARCHTYPE_486OLDSLOW)
+ 					PAGING_ChangedWP();
+diff --git a/src/dosbox.cpp b/src/dosbox.cpp
+index 24e2472..e6a935e 100644
+--- a/src/dosbox.cpp
++++ b/src/dosbox.cpp
+@@ -177,6 +177,7 @@ void DOSBOX_WipePageFaultQueue()
+ 	/* go back to the first recursion of DOSBOX_RunMachine and wipe the page fault queue */
+ 	if (!DOSBOX_IsWipingPageFaultQueue)
+ 	{
++		void DBP_LogReboot(const char*); DBP_LogReboot("page-fault queue wipe");
+ 		DOSBOX_IsWipingPageFaultQueue = true;
+ 		wipear.ptr = wipear.start;
+ 		wipear.flags |= DBPArchive::FLAG_NORESETINPUT;
+diff --git a/src/hardware/keyboard.cpp b/src/hardware/keyboard.cpp
+index 77527ad..f6fac97 100644
+--- a/src/hardware/keyboard.cpp
++++ b/src/hardware/keyboard.cpp
+@@ -227,6 +227,8 @@ static void write_p64(Bitu /*port*/,Bitu val,Bitu iolen) {
+ 	case 0xf8: case 0xf9: case 0xfa: case 0xfb: case 0xfc: case 0xfd: case 0xfe: case 0xff:
+ 		if (!(val & 1)) {
+ 			LOG_MSG("Restart by keyboard controller requested");
++			void DBP_LogReboot(const char*);
++			DBP_LogReboot("keyboard controller reset");
+ 			void DBP_OnBIOSReboot();
+ 			DBP_OnBIOSReboot();
+ 		}
+diff --git a/src/ints/bios.cpp b/src/ints/bios.cpp
+index f68b923..2d80429 100644
+--- a/src/ints/bios.cpp
++++ b/src/ints/bios.cpp
+@@ -32,6 +32,7 @@
+ #include "setup.h"
+ #include "serialport.h"
+ #include <time.h>
++void DBP_LogReboot(const char* why);
+ 
+ //DBP: Emulate ftime on non-windows platforms
+ #if defined(ANDROID) || defined(HAVE_LIBNX) || defined(WIIU) || defined (GEKKO) || defined (_3DS) || defined(PSP) || defined(__linux__) || defined(__unix__) || defined(__MACH__)
+@@ -1125,6 +1126,7 @@ static Bitu INT15_Handler(void) {
+ 			else
+ 			{
+ 				LOG_MSG("Power down by BIOS APM requested");
++				DBP_LogReboot("APM poweroff");
+ 				void DBP_OnBIOSPoweroff();
+ 				DBP_OnBIOSPoweroff();
+ 				return CBRET_STOP;
+@@ -1172,6 +1174,57 @@ static Bitu Default_IRQ_Handler(void) {
+ 	return CBRET_NONE;
+ }
+ 
++#include <stdlib.h>
++void DBP_LogWarn(const char* msg);
++struct DiagEvt { const char* kind; bool pmode; unsigned ocs, oip, ncs, nip, ss, sp, cr0; };
++static DiagEvt diag_ring[64]; static unsigned diag_n, diag_afterpe;
++void DBP_DiagEvent(const char* kind, Bitu ocs, Bitu oip, Bitu tcs, Bitu tip) {
++	static const bool on = getenv("DOSZER_DIAG") != NULL; // event ring is off unless doszer asks
++	if (!on) return;
++	const bool pe = (kind[0] == 'C'); // CR0 write changing PE
++	if (pe) diag_afterpe = 6;
++	else if (!cpu.pmode) { // real mode far transfers: only toward the BIOS area or just after a PE change
++		const unsigned ncs = (tcs == (Bitu)-1 ? SegValue(cs) : (unsigned)tcs);
++		if (!(ncs >= 0xF000 || diag_afterpe)) return;
++		if (diag_afterpe) diag_afterpe--;
++	}
++	DiagEvt& e = diag_ring[diag_n++ & 63];
++	e.kind = kind; e.pmode = cpu.pmode; e.ocs = (unsigned)ocs; e.oip = (unsigned)oip; e.ncs = (tcs == (Bitu)-1 ? SegValue(cs) : (unsigned)tcs); e.nip = (tcs == (Bitu)-1 ? (unsigned)reg_eip : (unsigned)tip);
++	e.ss = SegValue(ss); e.sp = (unsigned)reg_esp; e.cr0 = (unsigned)CPU_GET_CRX(0);
++}
++static void DiagDump() {
++	char b[256];
++	const unsigned n = diag_n < 64 ? diag_n : 64;
++	for (unsigned i = 0; i < n; i++) {
++		const DiagEvt& e = diag_ring[(diag_n - n + i) & 63];
++		snprintf(b, sizeof(b), "event %u/%u %s %s old=%04X:%08X new=%04X:%08X SS:SP=%04X:%08X CR0=%08X", i + 1, n, e.kind, e.pmode ? "prot" : "real", e.ocs, e.oip, e.ncs, e.nip, e.ss, e.sp, e.cr0);
++		DBP_LogWarn(b);
++	}
++	if (!n) { DBP_LogWarn("no events recorded"); return; }
++	for (unsigned i = n; i-- > 0;) { // bytes at the old CS:IP of the latest event that was in real mode
++		const DiagEvt& e = diag_ring[(diag_n - n + i) & 63];
++		if (e.pmode) continue;
++		int k = snprintf(b, sizeof(b), "bytes at %04X:%04X:", e.ocs, e.oip & 0xffff);
++		for (unsigned j = 0; j < 32; j++) k += snprintf(b + k, sizeof(b) - k, " %02X", (unsigned)mem_readb(((e.ocs << 4) + (e.oip & 0xffff) + j) & 0xfffff));
++		DBP_LogWarn(b);
++		break;
++	}
++	if (!cpu.pmode) {
++		int k = snprintf(b, sizeof(b), "words at SS:SP:");
++		for (unsigned j = 0; j < 16; j++) k += snprintf(b + k, sizeof(b) - k, " %04X", (unsigned)mem_readw(SegPhys(ss) + ((reg_sp + 2 * j) & 0xffff)));
++		DBP_LogWarn(b);
++	}
++}
++void DBP_LogReboot(const char* why) {
++	char b[512]; int n = snprintf(b, sizeof(b), "%s: %s CS:IP=%04X:%08X SS:SP=%04X:%08X CR0=%08X EAX=%08X EBX=%08X ECX=%08X EDX=%08X ESI=%08X EDI=%08X EBP=%08X",
++		why, cpu.pmode ? "prot" : "real", (unsigned)SegValue(cs), (unsigned)reg_eip, (unsigned)SegValue(ss), (unsigned)reg_esp, (unsigned)CPU_GET_CRX(0),
++		(unsigned)reg_eax, (unsigned)reg_ebx, (unsigned)reg_ecx, (unsigned)reg_edx, (unsigned)reg_esi, (unsigned)reg_edi, (unsigned)reg_ebp);
++	if (!cpu.pmode) // INT frame pushed by the caller: IP CS FLAGS
++		snprintf(b + n, sizeof(b) - n, " stack[IP CS FL]=%04X %04X %04X", (unsigned)mem_readw(SegPhys(ss)+(reg_sp&0xffff)), (unsigned)mem_readw(SegPhys(ss)+((reg_sp+2)&0xffff)), (unsigned)mem_readw(SegPhys(ss)+((reg_sp+4)&0xffff)));
++	DBP_LogWarn(b);
++	DiagDump();
++}
++
+ static Bitu Reboot_Handler(void) {
+ #ifdef C_DBP_USE_SDL
+ 	// switch to text mode, notify user (let's hope INT10 still works)
+@@ -1190,6 +1243,7 @@ static Bitu Reboot_Handler(void) {
+ 	throw 1;
+ #else
+ 	LOG(LOG_BIOS,LOG_WARN)("BIOS Reboot");
++	DBP_LogReboot("BIOS reboot (INT18/19 or reset vector)");
+ 	void DBP_OnBIOSReboot();
+ 	DBP_OnBIOSReboot();
+ #endif

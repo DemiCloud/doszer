@@ -83,6 +83,7 @@ Every package in detail: `docs/dev/layout.md`.
 | Changing code: the reasons behind the rules above | `docs/dev/conventions.md` |
 | Touching DOSBox Pure behaviour, upgrading the core | `docs/dev/dosbox-pure.md` |
 | Working on `internal/libretro`, the player | `docs/dev/libretro.md` |
+| Reporting to DOSBox Pure, or carrying a core patch | `docs/dev/upstream.md` |
 | Proposing a feature or approach | `docs/dev/decisions.md` (may be ruled out) |
 | CUE/ISO edge cases from the Bash predecessor | `docs/dev/history.md` |
 | Current status and next steps (local, uncommitted) | `.scratch/` |

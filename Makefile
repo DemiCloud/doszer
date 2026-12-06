@@ -230,12 +230,13 @@ $(BUILTIN)/guest/RUNEXIT-LICENSE:
 	echo "$(RUNEXIT_SHA256_LICENSE)  $@.tmp" | sha256sum -c --quiet
 	mv $@.tmp $@
 
-$(DBP_SRC)/.fetched:
+$(DBP_SRC)/.fetched: $(sort $(wildcard patches/dosbox-pure/*.patch))
 	rm -rf $(DBP_SRC)
 	git init -q $(DBP_SRC)
 	git -C $(DBP_SRC) remote add origin $(DBP_URL)
 	git -C $(DBP_SRC) fetch -q --depth 1 origin refs/tags/$(DBP_REF)
 	git -C $(DBP_SRC) -c advice.detachedHead=false checkout -q FETCH_HEAD
+	for p in $(sort $(wildcard patches/dosbox-pure/*.patch)); do git -C $(DBP_SRC) apply $(CURDIR)/$$p || exit 1; done
 	touch $@
 
 $(BUILTIN)/linux_%/dosbox_pure_libretro.so: $(DBP_SRC)/.fetched
