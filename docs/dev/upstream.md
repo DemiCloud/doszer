@@ -53,4 +53,4 @@ same in RetroArch's stock core.
 
 | Patch | Purpose | Upstream |
 |---|---|---|
-| `0001-diagnostics.patch` | Reboot logging; with `DOSZER_DIAG` set, a ring of real-mode events dumped on reboot | not proposed (issue 7) |
+| `0001-diagnostics.patch` | Reboot logging; with option `diag=true`, a ring of real-mode events dumped on reboot | not proposed (issue 7) |
