@@ -1,0 +1,127 @@
+diff --git a/dosbox_pure_libretro.cpp b/dosbox_pure_libretro.cpp
+index 1d39691..56b9894 100644
+--- a/dosbox_pure_libretro.cpp
++++ b/dosbox_pure_libretro.cpp
+@@ -1283,7 +1283,10 @@ static void DBP_Shutdown()
+ }
+ 
+ void DBP_LogWarn(const char* msg) { log_cb(RETRO_LOG_WARN, "[DOSZER DIAG] %s\n", msg); }
+-bool DBP_DiagOn() { static int on = -1; if (on < 0) on = !strcmp(retro_get_variable("dosbox_pure_diag", "false"), "true"); return on; }
++bool DBP_DiagOpt(int i) { static signed char v[3] = { -1, -1, -1 }; static const char* const k[3] = { "dosbox_pure_diag", "dosbox_pure_diag_flush", "dosbox_pure_diag_nolink" }; if (v[i] < 0) v[i] = !strcmp(retro_get_variable(k[i], "false"), "true"); return v[i]; }
++bool DBP_DiagOn() { return DBP_DiagOpt(0); }
++bool dbp_diag_flush_pending; // diag_flush=true: drop the dynrec cache at the next safe point after every TLB clear
++void DBP_DiagTLB() { if (DBP_DiagOpt(1)) dbp_diag_flush_pending = true; }
+ 
+ void DBP_OnBIOSReboot()
+ {
+diff --git a/src/cpu/core_dynrec.cpp b/src/cpu/core_dynrec.cpp
+index bafe12e..ae2955e 100644
+--- a/src/cpu/core_dynrec.cpp
++++ b/src/cpu/core_dynrec.cpp
+@@ -170,8 +170,48 @@ static struct {
+ 
+ #include "core_dynrec/decoder.h"
+ 
++// doszer diagnostics (patches/dosbox-pure/0002): options diag, diag_flush, diag_nolink
++bool DBP_DiagOn(); bool DBP_DiagOpt(int); void DBP_LogWarn(const char*);
++extern bool dbp_diag_flush_pending;
++struct DiagRun { Bit32u cs, eip, phys; CacheBlockDynRec* b; const Bit8u* host; Bitu size; Bit16u s, e; void* handler; };
++static DiagRun diag_run[16]; static unsigned diag_run_n; // blocks entered from the run loop (blocks reached by direct links are not seen)
++static void DiagD(const char* fmt, ...) { char b[300]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof(b), fmt, ap); va_end(ap); DBP_LogWarn(b); }
++static void DiagReport(const char* what, const void* addr) {
++	DiagD("%s at host %p; guest %s CS:EIP=%04X:%08X SS:ESP=%04X:%08X CR0=%08X FLAGS=%08X big=%d", what, addr, cpu.pmode ? "prot" : "real", (unsigned)SegValue(cs), (unsigned)reg_eip, (unsigned)SegValue(ss), (unsigned)reg_esp, (unsigned)CPU_GET_CRX(0), (unsigned)reg_flags, (int)cpu.code.big);
++	const Bit8u* a = (const Bit8u*)addr;
++	if (!cache_initialized || !cache_code_start_ptr) { DiagD("dynrec cache not initialized"); return; }
++	DiagD("cache %p..%p, active block %p, running block %p", cache_code_start_ptr, cache_code_start_ptr + CACHE_TOTAL, cache.block.active, cache.block.running);
++	if (a >= cache_code_start_ptr && a < cache_code_start_ptr + CACHE_TOTAL + CACHE_MAXSIZE) {
++		unsigned n = 0; CacheBlockDynRec* f = NULL;
++		for (CacheBlockDynRec* b = cache.block.first; b && n < CACHE_BLOCKS; b = b->cache.next, n++)
++			if (a >= b->cache.start && a < b->cache.start + b->cache.size) { f = b; break; }
++		if (!f) DiagD("fault address is in the cache but in no block of the chain");
++		else DiagD("fault block %p (#%u in chain): host %p+0x%X, offset 0x%X, %s, page.handler=%p guest page.start=%04X end=%04X, hash.index=%u, crossblock=%p, links to %p/%p",
++			f, n, f->cache.start, (unsigned)f->cache.size, (unsigned)(a - f->cache.start), f == cache.block.active ? "ACTIVE (being rewritten)" : f->page.handler ? "live" : "CLEARED (no page handler)",
++			(void*)f->page.handler, f->page.start, f->page.end, (unsigned)f->hash.index, f->crossblock, f->link[0].to, f->link[1].to);
++	} else if (a >= cache_code_link_blocks && a < cache_code_link_blocks + 64) DiagD("fault address is in the link return stubs");
++	else DiagD("fault address is outside the dynrec cache");
++	const unsigned cnt = diag_run_n < 16 ? diag_run_n : 16;
++	for (unsigned i = 0; i < cnt; i++) {
++		const DiagRun& r = diag_run[(diag_run_n - cnt + i) & 15];
++		const bool same = r.b->page.handler == r.handler;
++		DiagD("run %u/%u guest %04X:%08X phys page %05X+%04X..%04X block %p host %p+0x%X now %s", i + 1, cnt, r.cs, r.eip, r.phys, r.s, r.e, r.b, r.host, (unsigned)r.size, !r.b->page.handler ? "CLEARED" : same ? "same page handler" : "RECYCLED (other page)");
++	}
++	if (cnt) { const DiagRun& r = diag_run[(diag_run_n - 1) & 15]; char b[200]; int k = snprintf(b, sizeof(b), "host bytes of last run block:"); for (int j = 0; j < 24; j++) k += snprintf(b + k, sizeof(b) - k, " %02X", r.host[j]); DBP_LogWarn(b); }
++}
++#ifdef _WIN32
++static LONG WINAPI DiagVEH(PEXCEPTION_POINTERS p) {
++	static bool once; const DWORD c = p->ExceptionRecord->ExceptionCode;
++	if (once || !(c == 0xC0000005 || c == 0xC000001D || c == 0xC0000096 || c == 0xC00000FD || c == 0xC0000409)) return EXCEPTION_CONTINUE_SEARCH;
++	once = true; DiagD("native exception 0x%08X", (unsigned)c);
++	DiagReport("fault", p->ExceptionRecord->ExceptionAddress);
++	return EXCEPTION_CONTINUE_SEARCH; // the host reads this from the core log, then ends the run
++}
++#endif
++
+ CacheBlockDynRec * LinkBlocks(BlockReturn ret) {
+ 	CacheBlockDynRec * block=NULL;
++	if (DBP_DiagOpt(2)) return NULL; // diag_nolink=true: never link blocks directly
+ 	// the last instruction was a control flow modifying instruction
+ 	Bitu temp_ip=SegPhys(cs)+reg_eip;
+ 	CodePageHandlerDynRec * temp_handler=(CodePageHandlerDynRec *)get_tlb_readhandler(temp_ip);
+@@ -198,7 +238,12 @@ CacheBlockDynRec * LinkBlocks(BlockReturn ret) {
+ */
+ 
+ Bits CPU_Core_Dynrec_Run(void) {
++	const bool diag = DBP_DiagOn();
++	#ifdef _WIN32
++	static bool veh; if (diag && !veh) { veh = true; AddVectoredExceptionHandler(1, DiagVEH); } // first in line, so its report is in the core log before the host reads it
++	#endif
+ 	for (;;) {
++		if (GCC_UNLIKELY(dbp_diag_flush_pending)) { dbp_diag_flush_pending = false; if (cache_initialized) DBPSerialize_cache_reset(); dbp_diag_flush_pending = false; }
+ 		// Determine the linear address of CS:EIP
+ 		PhysPt ip_point=SegPhys(cs)+reg_eip;
+ 		#if C_HEAVY_DEBUG
+@@ -242,6 +287,7 @@ Bits CPU_Core_Dynrec_Run(void) {
+ 
+ run_block:
+ 		cache.block.running=0;
++		if (GCC_UNLIKELY(diag)) { DiagRun& r = diag_run[diag_run_n++ & 15]; r.cs = (Bit32u)SegValue(cs); r.eip = (Bit32u)reg_eip; r.phys = (Bit32u)(SegPhys(cs)+reg_eip); r.b = block; r.host = block->cache.start; r.size = block->cache.size; r.s = block->page.start; r.e = block->page.end; r.handler = block->page.handler; }
+ 		// now we're ready to run the dynamic code block
+ //		BlockReturn ret=((BlockReturn (*)(void))(block->cache.start))();
+ 		BlockReturn ret=core_dynrec.runcode(block->cache.start);
+diff --git a/src/cpu/paging.cpp b/src/cpu/paging.cpp
+index 9d43449..9a4e5e6 100644
+--- a/src/cpu/paging.cpp
++++ b/src/cpu/paging.cpp
+@@ -1407,7 +1407,9 @@ void PAGING_InitTLB(void) {
+ 	paging.links.used=0;
+ }
+ 
++void DBP_DiagTLB();
+ void PAGING_ClearTLB(void) {
++	DBP_DiagTLB();
+ 	//LOG_MSG("[%8u] [@%8d] [CLEARTLB] m% 4u, kr%d, krw%d, ur%d", logcnt++, CPU_Cycles,
+ 	//	paging.links.used, paging.kr_links.used, paging.krw_links.used, paging.ur_links.used);
+ 	Bit32u * entries=&paging.links.entries[0];
+diff --git a/src/hardware/keyboard.cpp b/src/hardware/keyboard.cpp
+index f6fac97..40e6887 100644
+--- a/src/hardware/keyboard.cpp
++++ b/src/hardware/keyboard.cpp
+@@ -410,7 +410,18 @@ static void KEYBOARD_TickHandler(void) {
+ 	}
+ }
+ 
++#include <stdio.h>
++void DBP_LogWarn(const char* msg); bool DBP_DiagOn();
++static void write_dbgport(Bitu, Bitu val, Bitu) { // guest debug output (port 0xE9, as in Bochs/QEMU), one line per newline; diag=true only
++	static char line[200]; static unsigned n;
++	const char c = (char)val;
++	if (c == '\r') return;
++	if (c != '\n' && n < sizeof(line) - 1) { line[n++] = c; return; }
++	if (n) { char b[240]; line[n] = 0; snprintf(b, sizeof(b), "guest: %s", line); DBP_LogWarn(b); }
++	n = 0; if (c != '\n') line[n++] = c;
++}
+ void KEYBOARD_Init(Section* /*sec*/) {
++	if (DBP_DiagOn()) IO_RegisterWriteHandler(0xE9, write_dbgport, IO_MB);
+ 	IO_RegisterWriteHandler(0x60,write_p60,IO_MB);
+ 	IO_RegisterReadHandler(0x60,read_p60,IO_MB|IO_MD);
+ 	IO_RegisterWriteHandler(0x61,write_p61,IO_MB);
