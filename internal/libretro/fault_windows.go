@@ -5,6 +5,7 @@ package libretro
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"unicode/utf16"
@@ -42,8 +43,32 @@ func armFault() {
 			}
 			return fmt.Sprintf("%s+0x%X", filepath.Base(string(utf16.Decode(buf[:n]))), addr-h)
 		}
+		query := k32.NewProc("VirtualQuery")
+		// memory describes addr's region (VirtualQuery) and, if it can be
+		// read, the 64 bytes at it.
+		memory := func(addr uintptr) string {
+			var mbi struct { // MEMORY_BASIC_INFORMATION, 64-bit
+				Base, AllocBase    uintptr
+				AllocProtect, _    uint32
+				Size               uintptr
+				State, Protect, Ty uint32
+				_                  uint32
+			}
+			if r, _, _ := query.Call(addr, uintptr(unsafe.Pointer(&mbi)), unsafe.Sizeof(mbi)); r == 0 {
+				return "region: unknown (VirtualQuery failed)\n"
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "region: base 0x%X allocation base 0x%X size 0x%X state 0x%X protect 0x%X type 0x%X\n",
+				mbi.Base, mbi.AllocBase, mbi.Size, mbi.State, mbi.Protect, mbi.Ty)
+			const commit = 0x1000
+			const noRead = 0x1 | 0x100 // PAGE_NOACCESS, PAGE_GUARD
+			if mbi.State == commit && mbi.Protect&noRead == 0 && mbi.Base+mbi.Size >= addr+64 {
+				fmt.Fprintf(&b, "bytes at address: % X\n", unsafe.Slice(*(**byte)(unsafe.Pointer(&addr)), 64))
+			}
+			return b.String()
+		}
 		cb := purego.NewCallback(func(ep uintptr) uintptr {
-			code, report, ok := faultOf(*(*unsafe.Pointer)(unsafe.Pointer(&ep)), module, watchTailTry())
+			code, report, ok := faultOf(*(*unsafe.Pointer)(unsafe.Pointer(&ep)), module, memory, watchTailTry())
 			if ok {
 				runlog.Fatal("crash.txt", fmt.Sprintf("native exception 0x%08X", code), report)
 			}

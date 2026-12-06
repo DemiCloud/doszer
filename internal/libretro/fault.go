@@ -41,8 +41,9 @@ var contextRegs = []struct {
 
 // faultOf reads ep (an EXCEPTION_POINTERS) of a fatal exception: its
 // code and the report; ok is false for any other exception. module
-// names the module an address is in, as "name+0xoffset" ("" unknown).
-func faultOf(ep unsafe.Pointer, module func(addr uintptr) string, tail []string) (code uint32, report string, ok bool) {
+// names the module an address is in, as "name+0xoffset" ("" unknown);
+// memory describes the address's memory, as lines ("" unknown).
+func faultOf(ep unsafe.Pointer, module, memory func(addr uintptr) string, tail []string) (code uint32, report string, ok bool) {
 	if ep == nil {
 		return 0, "", false
 	}
@@ -74,6 +75,9 @@ func faultOf(ep unsafe.Pointer, module func(addr uintptr) string, tail []string)
 		}
 	}
 	fmt.Fprintf(&b, "at: %s\n", where)
+	if memory != nil {
+		b.WriteString(memory(addr)) // the region and the bytes at the address
+	}
 	if code == 0xC0000005 && n >= 2 {
 		kind := map[uintptr]string{0: "reading", 1: "writing", 8: "executing"}[info[0]]
 		if kind == "" {
