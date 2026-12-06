@@ -619,6 +619,11 @@ func (a *app) play() {
 //
 // fresh plays it without saves (run --no-saves): as a new player starts it.
 func (a *app) playFile(path string, fresh bool) {
+	a.playWith(path, fresh, nil)
+}
+
+// playWith is playFile with extra `doszer run` flags (Play (advanced)).
+func (a *app) playWith(path string, fresh bool, extra []string) {
 	if a.running != "" {
 		a.say("A game is already running", true)
 		return
@@ -637,8 +642,42 @@ func (a *app) playFile(path string, fresh bool) {
 	} else if a.o.SaveDir != "" {
 		args = append(args, "--save-dir", a.o.SaveDir)
 	}
+	args = append(args, extra...)
 	args = append(args, "--", path)
 	a.startRun(exe, path, args)
+}
+
+// playAdvanced asks for core options and diagnostics for one run: each is
+// a `doszer run` flag, shown in the dialog's command line.
+func (a *app) playAdvanced(path string) {
+	opts := &field{placeholder: "cpu_core=normal cycles=max"}
+	var diag bool
+	run := func() {
+		var extra []string
+		for _, o := range strings.Fields(opts.text) {
+			if k, _, ok := strings.Cut(o, "="); !ok || k == "" {
+				a.say("Option "+o+": want KEY=VALUE", true)
+				return
+			}
+			extra = append(extra, "--option", o)
+		}
+		if diag {
+			extra = append(extra, "--option", "diag=true")
+		}
+		a.playWith(path, false, extra)
+	}
+	opts.onEnter = func() { a.dialog = nil; run() }
+	a.dialog = &dialog{
+		title:  "Play (advanced)",
+		lines:  []string{"Core options for this run, KEY=VALUE separated by spaces:"},
+		field:  opts,
+		checks: []dialogCheck{{"Log core events (diag=true)", &diag}},
+		buttons: []dialogButton{
+			{label: "Cancel"},
+			{label: "Play", style: btnAccent, fn: run},
+		},
+	}
+	a.focus = opts
 }
 
 // runSystem boots a shell or OS image with no game (doszer run --shell or

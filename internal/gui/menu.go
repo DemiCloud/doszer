@@ -57,6 +57,13 @@ func (a *app) gameMenu(g *library.Game) {
 			}
 			a.playFile(path, true)
 		}},
+		{label: "Play (advanced)…", fn: func() {
+			if g.Err != "" {
+				a.say(g.Name+": "+g.Err, true)
+				return
+			}
+			a.playAdvanced(path)
+		}},
 		{label: "Info", fn: func() { a.openInfo(g) }},
 		{label: "-"},
 		{label: "Edit…", fn: func() { a.openEditor(g) }},
