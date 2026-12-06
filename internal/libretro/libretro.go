@@ -74,7 +74,8 @@ type Config struct {
 	// InputRecord, if set (or DOSZER_PROBE_INPUT_RECORD), is a file the
 	// mouse is recorded to as lines "MS X Y B": decimal milliseconds
 	// since the session began, the pointer in guest pixels, and the
-	// button mask (1 left, 2 right, 4 middle).
+	// button mask (1 left, 2 right, 4 middle). Unset, a recorded run
+	// keeps it as CORK.INP in its folder.
 	InputRecord string
 }
 
@@ -283,8 +284,12 @@ func Run(cfg Config) error {
 	h.status.system = cfg.System
 	registerCallbacks()
 	watchReset(cfg.OnLog)
-	if path := cmp.Or(cfg.InputRecord, os.Getenv("DOSZER_PROBE_INPUT_RECORD")); path != "" {
-		f, err := os.Create(path)
+	recPath := cmp.Or(cfg.InputRecord, os.Getenv("DOSZER_PROBE_INPUT_RECORD"))
+	if dir := runlog.Dir(); recPath == "" && dir != "" {
+		recPath = filepath.Join(dir, "CORK.INP")
+	}
+	if recPath != "" {
+		f, err := os.Create(recPath)
 		if err != nil {
 			return err
 		}
@@ -391,6 +396,10 @@ func Run(cfg Config) error {
 			h.abort = a
 			runlog.CoreLog("[doszer] " + a.Error())
 			runlog.Attach("crash.txt", []byte(a.Report()))
+			// The session ends here, whatever happens to the window:
+			// the evidence is written and the run marked failed now.
+			h.ev.save()
+			runlog.Finish(a)
 			if cfg.Frames > 0 || cfg.Hidden || cfg.Timeout > 0 {
 				break
 			}
@@ -976,7 +985,7 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 			return
 		}
 		if b := e.Button(); int(b) < len(h.buttons) {
-			h.ev.note(h.frame, "mouse button %d %s", b, map[bool]string{true: "down", false: "up"}[down])
+			h.ev.note(h.frame, "mouse button %d %s at %d,%d", b, map[bool]string{true: "down", false: "up"}[down], int(math.Floor(h.posX)), int(math.Floor(h.posY)))
 			h.buttons[b] = down
 		}
 	case sdl.EventMouseWheel:

@@ -204,6 +204,16 @@ func Active() bool {
 	return rec != nil && !rec.done
 }
 
+// Dir is the folder of the run being recorded; empty when none is.
+func Dir() string {
+	mu.Lock()
+	defer mu.Unlock()
+	if rec == nil || rec.done {
+		return ""
+	}
+	return rec.r.dir
+}
+
 // Update changes the report being recorded, if any, and saves it.
 func Update(f func(r *Report)) {
 	mu.Lock()

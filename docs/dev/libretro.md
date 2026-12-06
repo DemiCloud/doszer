@@ -58,3 +58,11 @@ forever. To get past a launcher, ship `PRESSKEY.EXE`
 (`github.com/DemiCloud/presskey`) in the source and `START` it from
 `WINDOWS.BAT` (`%` is `%%` there). Programs run under DOSBox Pure's
 emulated CPU must not use CMOV/SSE (zig's default x86 CPU does).
+
+A recorded window session writes `CORK.INP` (the mouse, `MS X Y B`) to its
+run folder as it goes, with the pointer position in `input.log`. The kept
+screens and save states are rewritten at each periodic state, and on an
+abort `crash.txt`, the evidence and `session.json` ("failed") are written
+at once, before the window is closed. A native crash in the core (no
+`Crash:` line) still leaves only what was last written; registers at
+`E_Exit` would need a patch to the core.

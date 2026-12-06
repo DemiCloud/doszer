@@ -156,6 +156,8 @@ func (e *evidence) snapshot(frame int) {
 		runlog.CoreLog(fmt.Sprintf("[doszer] save states: %d bytes, %s each", len(buf), time.Since(t).Round(time.Millisecond)))
 	}
 	e.states[0], e.states[1] = e.states[1], buf
+	// Written as kept, so a session that dies hard still leaves them.
+	e.save()
 }
 
 // save writes the kept screens and input into the run's folder.
