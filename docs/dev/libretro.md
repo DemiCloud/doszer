@@ -66,3 +66,14 @@ abort `crash.txt`, the evidence and `session.json` ("failed") are written
 at once, before the window is closed. A native crash in the core (no
 `Crash:` line) still leaves only what was last written; registers at
 `E_Exit` would need a patch to the core.
+
+How a session ended is in `report.json` (`ended`) and as a `# ended:`
+line in `transcript.log`: the window was closed, the core asked to shut
+down, DOSBox aborted. On Windows a vectored exception handler (last in
+line, after Go's own) turns a fatal native exception in the core into
+`crash.txt` (code, address and module+offset, registers, the core log's
+tail) and result `crashed`; no save state is taken then. A run whose
+process vanished without finishing (`pid` in the report is gone) is
+marked `died` by the next doszer start, with its last `ended` cause. The
+guest's CPU state is not reachable without patching the core.
+

@@ -105,6 +105,7 @@ func Start(logsDir, command string, args []string, versions map[string]string) e
 	if err != nil {
 		return err
 	}
+	reapDead(logsDir)
 	id, dir, err := runFolder(filepath.Join(logsDir, session), command)
 	if err != nil {
 		return err
@@ -113,7 +114,7 @@ func Start(logsDir, command string, args []string, versions map[string]string) e
 	cwd, _ := os.Getwd()
 	r := &Report{
 		ID: id, Session: session, Command: command, Args: args, Dir: cwd,
-		Started: now, Result: ResultRunning, Versions: versions,
+		Started: now, Result: ResultRunning, PID: os.Getpid(), Versions: versions,
 		OS: runtime.GOOS + "/" + runtime.GOARCH, dir: dir,
 	}
 	t, err := os.Create(filepath.Join(dir, TranscriptFile))
@@ -136,6 +137,43 @@ func Start(logsDir, command string, args []string, versions map[string]string) e
 }
 
 var errInterrupted = errors.New("interrupted")
+
+// errFatal is a native fault: the run ends "crashed".
+var errFatal = errors.New("fatal")
+
+// Ended records how a session is ending ("the window was closed"): a
+// "# ended:" line in the transcript and the report's Ended, saved at
+// once, so a process that dies before Finish still says what it was
+// doing. The first cause stays.
+func Ended(cause string) {
+	mu.Lock()
+	defer mu.Unlock()
+	if rec == nil || rec.done || rec.r.Ended != "" {
+		return
+	}
+	rec.r.Ended = cause
+	fmt.Fprintf(rec.transcript, "# ended: %s\n", cause)
+	rec.save()
+}
+
+// Fatal ends the run as crashed, for a fault the process is dying of:
+// the report (a file's text, attached as name) is written first, then
+// the run finished, as quickly as it can, with no wait for a lock a
+// dying thread may hold.
+func Fatal(name, cause, report string) {
+	if !mu.TryLock() {
+		return
+	}
+	defer mu.Unlock()
+	if rec == nil || rec.done {
+		return
+	}
+	os.WriteFile(filepath.Join(rec.r.dir, filepath.Base(name)), []byte(report), 0o644)
+	rec.r.Files = append(rec.r.Files, filepath.Base(name))
+	rec.r.Ended = cause
+	fmt.Fprintf(rec.transcript, "# ended: %s\n", cause)
+	finishLocked(fmt.Errorf("%w: %s", errFatal, cause))
+}
 
 // NewSession names a new session: when it started, to the
 // millisecond, so session folders sort by date.
@@ -323,6 +361,10 @@ func AttachFile(name, path string) {
 func Finish(err error) {
 	mu.Lock()
 	defer mu.Unlock()
+	finishLocked(err)
+}
+
+func finishLocked(err error) {
 	if rec == nil || rec.done {
 		return
 	}
@@ -336,6 +378,8 @@ func Finish(err error) {
 	switch {
 	case errors.Is(err, errInterrupted):
 		r.Result = ResultInterrupted
+	case errors.Is(err, errFatal):
+		r.Result, r.Error = ResultCrashed, strings.TrimPrefix(err.Error(), errFatal.Error()+": ")
 	case err != nil:
 		r.Result, r.Error = ResultFailed, err.Error()
 	default:

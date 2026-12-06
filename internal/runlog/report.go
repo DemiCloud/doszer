@@ -38,6 +38,7 @@ const (
 	ResultFailed      = "failed"
 	ResultInterrupted = "interrupted"
 	ResultCrashed     = "crashed" // died of a fatal error: crash.log says which
+	ResultDied        = "died"    // the process is gone and never finished the run
 )
 
 // Report is one run.
@@ -50,6 +51,8 @@ type Report struct {
 	Started  time.Time         `json:"started"`
 	Seconds  float64           `json:"seconds"`
 	Result   string            `json:"result"`
+	PID      int               `json:"pid,omitempty"`   // the process that ran it
+	Ended    string            `json:"ended,omitempty"` // how a session ended or was ending (Ended)
 	Error    string            `json:"error,omitempty"`
 	Name     string            `json:"name,omitempty"`    // the game's
 	Source   string            `json:"source,omitempty"`  // source directory or input archive, absolute

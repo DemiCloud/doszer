@@ -284,6 +284,7 @@ func Run(cfg Config) error {
 	h.status.system = cfg.System
 	registerCallbacks()
 	watchReset(cfg.OnLog)
+	armFault()
 	recPath := cmp.Or(cfg.InputRecord, os.Getenv("DOSZER_PROBE_INPUT_RECORD"))
 	if dir := runlog.Dir(); recPath == "" && dir != "" {
 		recPath = filepath.Join(dir, "CORK.INP")
@@ -396,6 +397,7 @@ func Run(cfg Config) error {
 			h.abort = a
 			runlog.CoreLog("[doszer] " + a.Error())
 			runlog.Attach("crash.txt", []byte(a.Report()))
+			runlog.Ended("DOSBox aborted: " + a.Message)
 			// The session ends here, whatever happens to the window:
 			// the evidence is written and the run marked failed now.
 			h.ev.save()
@@ -715,6 +717,7 @@ func environment(cmd uint32, data unsafe.Pointer) uintptr {
 		purego.RegisterFunc(&h.keyboard, fn)
 	case envShutdown:
 		runlog.CoreLog("[doszer] the core asked to shut down (RETRO_ENVIRONMENT_SHUTDOWN)")
+		runlog.Ended("the core asked to shut down")
 		h.quit, h.shutdown = true, true
 	case envGetLogInterface:
 		*(*uintptr)(data) = callbacks.log
@@ -888,6 +891,7 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 	switch e.Type() {
 	case sdl.EventQuit:
 		runlog.CoreLog("[doszer] the window was closed")
+		runlog.Ended("the window was closed")
 		h.quit = true
 	case sdl.EventDropFile:
 		if p := e.DropFile(); h.dropped != nil && p != "" {
