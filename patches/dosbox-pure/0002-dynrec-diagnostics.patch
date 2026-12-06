@@ -1,5 +1,5 @@
 diff --git a/dosbox_pure_libretro.cpp b/dosbox_pure_libretro.cpp
-index 1d39691..56b9894 100644
+index 1d39691..77d2ea8 100644
 --- a/dosbox_pure_libretro.cpp
 +++ b/dosbox_pure_libretro.cpp
 @@ -1283,7 +1283,10 @@ static void DBP_Shutdown()
@@ -7,7 +7,7 @@ index 1d39691..56b9894 100644
  
  void DBP_LogWarn(const char* msg) { log_cb(RETRO_LOG_WARN, "[DOSZER DIAG] %s\n", msg); }
 -bool DBP_DiagOn() { static int on = -1; if (on < 0) on = !strcmp(retro_get_variable("dosbox_pure_diag", "false"), "true"); return on; }
-+bool DBP_DiagOpt(int i) { static signed char v[3] = { -1, -1, -1 }; static const char* const k[3] = { "dosbox_pure_diag", "dosbox_pure_diag_flush", "dosbox_pure_diag_nolink" }; if (v[i] < 0) v[i] = !strcmp(retro_get_variable(k[i], "false"), "true"); return v[i]; }
++bool DBP_DiagOpt(int i) { static signed char v[4] = { -1, -1, -1, -1 }; static const char* const k[4] = { "dosbox_pure_diag", "dosbox_pure_diag_flush", "dosbox_pure_diag_nolink", "dosbox_pure_diag_ivt" }; if (v[i] < 0) v[i] = !strcmp(retro_get_variable(k[i], "false"), "true"); return v[i]; }
 +bool DBP_DiagOn() { return DBP_DiagOpt(0); }
 +bool dbp_diag_flush_pending; // diag_flush=true: drop the dynrec cache at the next safe point after every TLB clear
 +void DBP_DiagTLB() { if (DBP_DiagOpt(1)) dbp_diag_flush_pending = true; }
@@ -166,3 +166,60 @@ index f6fac97..40e6887 100644
  	IO_RegisterWriteHandler(0x60,write_p60,IO_MB);
  	IO_RegisterReadHandler(0x60,read_p60,IO_MB|IO_MD);
  	IO_RegisterWriteHandler(0x61,write_p61,IO_MB);
+diff --git a/src/hardware/memory.cpp b/src/hardware/memory.cpp
+index 24c27e6..6626570 100644
+--- a/src/hardware/memory.cpp
++++ b/src/hardware/memory.cpp
+@@ -25,6 +25,7 @@
+ #include "regs.h"
+ 
+ #include <string.h>
++#include <stdio.h>
+ 
+ #define PAGES_IN_BLOCK	((1024*1024)/MEM_PAGE_SIZE)
+ #ifndef C_DBP_LIBRETRO
+@@ -139,6 +140,27 @@ public:
+ 
+ static IllegalPageHandler illegal_page_handler;
+ static RAMPageHandler ram_page_handler;
++// doszer diagnostics (patches/dosbox-pure/0002): diag_ivt=true logs the guest CS:EIP of every write to 0x0-0x3FF (the interrupt vector table).
++// Physical page 0 gets this handler (readable only, so writes cannot go straight to host memory); writes at 0x400 and above pass through unlogged.
++void DBP_LogWarn(const char* msg); bool DBP_DiagOpt(int);
++class DiagIvtPageHandler : public RAMPageHandler {
++public:
++	DiagIvtPageHandler() { flags=PFLAG_READABLE; }
++	static void Put(PhysPt addr, Bitu val, int n) {
++		static unsigned lines;
++		if (addr < 0x400 && lines < 400) {
++			lines++;
++			Bit32u old = 0; for (int i = 0; i < n; i++) old |= (Bit32u)MemBase[addr+i] << (8*i);
++			char b[160]; snprintf(b, sizeof(b), "ivt write: [%03X] %0*X -> %0*X (vector %02X) by %04X:%08X (dynamic core: start of the running block)", (unsigned)addr, n*2, old, n*2, (Bit32u)val, (unsigned)(addr>>2), (unsigned)SegValue(cs), (unsigned)reg_eip);
++			DBP_LogWarn(b);
++		}
++		for (int i = 0; i < n; i++) MemBase[addr+i] = (Bit8u)(val >> (8*i));
++	}
++	void writeb(PhysPt addr,Bitu val) { Put(addr, val, 1); }
++	void writew(PhysPt addr,Bitu val) { Put(addr, val, 2); }
++	void writed(PhysPt addr,Bitu val) { Put(addr, val, 4); }
++};
++static DiagIvtPageHandler diag_ivt_page_handler;
+ static ROMPageHandler rom_page_handler;
+ 
+ void MEM_SetLFB(Bitu page, Bitu pages, PageHandler *handler, PageHandler *mmiohandler) {
+@@ -620,6 +642,7 @@ public:
+ 			memory.phandlers[i] = &ram_page_handler;
+ 			memory.mhandles[i] = 0;				//Set to 0 for memory allocation
+ 		}
++		if (DBP_DiagOpt(3)) memory.phandlers[0] = &diag_ivt_page_handler;
+ 		/* Setup rom at 0xc0000-0xc8000 */
+ 		for (i=0xc0;i<0xc8;i++) {
+ 			memory.phandlers[i] = &rom_page_handler;
+@@ -687,7 +710,7 @@ void DBPSerialize_Memory(DBPArchive& ar)
+ 	//if (ar.mode == DBPArchive::MODE_LOAD) memcpy(MemBase + CALLBACK_PhysPointer(0), cbBuf, sizeof(cbBuf));
+ 
+ 	typedef PageHandler* PageHandlerPtr;
+-	DBP_SERIALIZE_STATIC_POINTER_LIST(PageHandlerPtr, Memory, &illegal_page_handler, &ram_page_handler, &rom_page_handler);
++	DBP_SERIALIZE_STATIC_POINTER_LIST(PageHandlerPtr, Memory, &illegal_page_handler, &ram_page_handler, &rom_page_handler, &diag_ivt_page_handler);
+ 	DBP_SERIALIZE_EXTERN_POINTER_LIST(PageHandlerPtr, VGA);
+ 	ar.SerializePointers((void**)memory.phandlers, pages, true, 2,
+ 		DBP_SERIALIZE_GET_POINTER_LIST(PageHandlerPtr, Memory),
