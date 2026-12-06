@@ -50,13 +50,6 @@ func (a *app) gameMenu(g *library.Game) {
 	change := []menuItem{{label: "Parent", sub: a.parentItems(g)}, {label: "Boots", sub: a.bootItems(g)}}
 	items := []menuItem{
 		{label: "Play", fn: a.play},
-		{label: "Play without saves", fn: func() {
-			if g.Err != "" {
-				a.say(g.Name+": "+g.Err, true)
-				return
-			}
-			a.playFile(path, true)
-		}},
 		{label: "Play (advanced)…", fn: func() {
 			if g.Err != "" {
 				a.say(g.Name+": "+g.Err, true)

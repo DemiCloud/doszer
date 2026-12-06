@@ -102,7 +102,7 @@ index f68b923..e2c02af 100644
  				void DBP_OnBIOSPoweroff();
  				DBP_OnBIOSPoweroff();
  				return CBRET_STOP;
-@@ -1172,6 +1174,56 @@ static Bitu Default_IRQ_Handler(void) {
+@@ -1172,6 +1174,57 @@ static Bitu Default_IRQ_Handler(void) {
  	return CBRET_NONE;
  }
  
@@ -147,6 +147,7 @@ index f68b923..e2c02af 100644
 +	}
 +}
 +void DBP_LogReboot(const char* why) {
++	if (!DBP_DiagOn()) return;
 +	char b[512]; int n = snprintf(b, sizeof(b), "%s: %s CS:IP=%04X:%08X SS:SP=%04X:%08X CR0=%08X EAX=%08X EBX=%08X ECX=%08X EDX=%08X ESI=%08X EDI=%08X EBP=%08X",
 +		why, cpu.pmode ? "prot" : "real", (unsigned)SegValue(cs), (unsigned)reg_eip, (unsigned)SegValue(ss), (unsigned)reg_esp, (unsigned)CPU_GET_CRX(0),
 +		(unsigned)reg_eax, (unsigned)reg_ebx, (unsigned)reg_ecx, (unsigned)reg_edx, (unsigned)reg_esi, (unsigned)reg_edi, (unsigned)reg_ebp);
@@ -159,7 +160,7 @@ index f68b923..e2c02af 100644
  static Bitu Reboot_Handler(void) {
  #ifdef C_DBP_USE_SDL
  	// switch to text mode, notify user (let's hope INT10 still works)
-@@ -1190,6 +1242,7 @@ static Bitu Reboot_Handler(void) {
+@@ -1190,6 +1243,7 @@ static Bitu Reboot_Handler(void) {
  	throw 1;
  #else
  	LOG(LOG_BIOS,LOG_WARN)("BIOS Reboot");

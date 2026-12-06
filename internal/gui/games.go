@@ -611,15 +611,15 @@ func (a *app) play() {
 		a.say(g.Name+": "+g.Err, true)
 		return
 	}
-	a.playFile(g.Path, false)
+	a.playFile(g.Path)
 }
 
 // playFile runs an archive with `doszer run`, one at a time: from the
 // list, File > Open or a drop.
 //
 // fresh plays it without saves (run --no-saves): as a new player starts it.
-func (a *app) playFile(path string, fresh bool) {
-	a.playWith(path, fresh, nil)
+func (a *app) playFile(path string) {
+	a.playWith(path, false, nil)
 }
 
 // playWith is playFile with extra `doszer run` flags (Play (advanced)).

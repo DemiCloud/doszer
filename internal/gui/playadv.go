@@ -27,6 +27,7 @@ type advDialog struct {
 	sel    []int // per advOptions: 0 Default, else index+1 into choices
 	cycles field // open value: auto, max, or a number
 	diag   bool
+	fresh  bool // no saves
 }
 
 func (a *app) playAdvanced(path string) {
@@ -55,7 +56,7 @@ func (d *advDialog) flags() []string {
 func (a *app) advRun() {
 	d := a.padv
 	a.padv, a.focus = nil, nil
-	a.playWith(d.path, false, d.flags())
+	a.playWith(d.path, d.fresh, d.flags())
 }
 
 func (a *app) advKey(sc int32, ctrl bool) {
@@ -84,7 +85,7 @@ func (a *app) drawPlayAdv() {
 	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
 	a.onClick(0, 0, a.w, a.h, func(bool) { a.focus = nil })
 	w := min(a.w-a.px(40), a.px(460))
-	h := min(a.h-a.px(40), a.px(float64(150+44*(len(advOptions)+2))))
+	h := min(a.h-a.px(40), a.px(float64(150+44*(len(advOptions)+2)+36)))
 	x, y := (a.w-w)/2, (a.h-h)/2
 	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
 	a.round(x, y, w, h, a.px(14), colPopup)
@@ -109,6 +110,8 @@ func (a *app) drawPlayAdv() {
 	a.text("Cycles", x+p, ry+a.px(7), 13, false, colText)
 	a.drawField(&d.cycles, fx, ry, x+w-p-fx)
 	ry += a.px(44)
+	a.checkbox(x+p, ry, d.fresh, "Without saves", func() { d.fresh = !d.fresh })
+	ry += a.px(36)
 	a.checkbox(x+p, ry, d.diag, "Log core events", func() { d.diag = !d.diag })
 	by := y + h - p - a.px(32)
 	bx := x + w - p - a.buttonW("Play")

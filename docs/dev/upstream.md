@@ -13,7 +13,7 @@ in a release we pin. Evidence lives in `docs/dev/dosbox-pure.md`.
 | 4 | No long-name API for DOS sessions: guests can't read or create long file names | feature | to file |
 | 5 | Dynrec core crash: native 0xC000001D with bytes `DE DE DE C0` in the code cache, always the same (from Cork) | bug | needs a reproducer |
 | 6 | `diff` keeps Windows' unclean-shutdown marker, so every later boot offers Safe Mode | behaviour | to file as a suggestion |
-| 7 | Diagnostics hooks in the core: log reboots (BIOS, keyboard controller, APM) with registers, and an opt-in ring of real-mode events dumped on reboot; ideally a crash report with the guest CS:EIP and block | feature | to propose, from our patch |
+| 7 | Diagnostics hooks in the core (opt-in): log reboots (BIOS, keyboard controller, APM) with registers, and an opt-in ring of real-mode events dumped on reboot; ideally a crash report with the guest CS:EIP and block | feature | to propose, from our patch |
 
 ## Details
 
@@ -53,4 +53,4 @@ same in RetroArch's stock core.
 
 | Patch | Purpose | Upstream |
 |---|---|---|
-| `0001-diagnostics.patch` | Reboot logging; with option `diag=true`, a ring of real-mode events dumped on reboot | not proposed (issue 7) |
+| `0001-diagnostics.patch` | With option `diag=true` only: reboot logging and a ring of real-mode events dumped on reboot | not proposed (issue 7) |
