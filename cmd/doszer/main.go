@@ -45,6 +45,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/redump"
 	"github.com/DemiCloud/doszer/internal/repack"
 	"github.com/DemiCloud/doszer/internal/runlog"
+	dosruntime "github.com/DemiCloud/doszer/internal/runtime"
 	"github.com/DemiCloud/doszer/internal/start"
 	"github.com/DemiCloud/doszer/internal/status"
 	"github.com/DemiCloud/doszer/internal/verify"
@@ -2934,7 +2935,14 @@ Options:
 			Candidates []start.Candidate `json:"candidates" yaml:"candidates" toml:"candidates"`
 		}{m.Model().String(), cs})
 	}
-	res, err := start.Set(source, fs.Arg(1), start.Options{Force: *force, DryRun: *dryRun, Display: *display, Wait: *wait})
+	nine := false // a shell that provides Windows 9x takes the image's script
+	if m, err := manifest.Load(source); err == nil && m.Boot.Shell != "" {
+		if dir := config.FindSystemDir().Path; dir != "" {
+			rt, _ := dosruntime.ReadShell(filepath.Join(dir, filepath.FromSlash(m.Boot.Shell)+".dosz"))
+			nine = rt.Win9x()
+		}
+	}
+	res, err := start.Set(source, fs.Arg(1), start.Options{Force: *force, DryRun: *dryRun, Display: *display, Wait: *wait, Win9x: nine})
 	if err != nil {
 		return err
 	}

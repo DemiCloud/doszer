@@ -425,7 +425,7 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 	} else if s, ok := a.effective["layout.systems"]; ok && s.From != "" && s.From != a.cfgPath && filepath.IsAbs(s.From) {
 		note("Overridden by "+s.From, colShell)
 	}
-	for i, name := range []string{"DOS folder", "Windows 3.x folder", "Windows 9x folder"} {
+	for i, name := range []string{"No runtime folder", "Shells folder", "Images folder"} {
 		label(name)
 		a.drawField(&a.fLayout[i], fx, y, a.px(240))
 		y += a.px(38)
@@ -471,8 +471,8 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 		y += a.px(38)
 		note(hint, colFaint)
 	}
-	chooser("Default OS image", false, &a.defOS, "For new Windows 9x games")
-	chooser("Default shell", true, &a.defShell, "For new Windows 3.x games")
+	chooser("Default image", false, &a.defOS, "For new games on an image")
+	chooser("Default shell", true, &a.defShell, "For new games on a shell")
 
 	// Discs.
 	y += a.px(10)

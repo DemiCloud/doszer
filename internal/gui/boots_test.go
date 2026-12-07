@@ -22,8 +22,8 @@ func TestBootItems(t *testing.T) {
 	for _, it := range a.bootItems(g) {
 		got[it.label] = it
 	}
-	if it := got["DOS"]; !it.off {
-		t.Errorf("DOS offered to a Windows game: %+v", it)
+	if it := got["None"]; !it.off {
+		t.Errorf("None offered to a Windows game: %+v", it)
 	}
 	if it := got["dosbox_pure/Windows 3.1"]; !it.off || it.keys != "too old" {
 		t.Errorf("Windows 3.1 offered to a Windows 95 game: %+v", it)

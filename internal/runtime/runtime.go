@@ -113,6 +113,13 @@ func (r *Runtime) Highest() platform.Target {
 	return best
 }
 
+// Win9x reports whether the runtime provides Windows 9x (a Win32 tag),
+// however it does it: a shell that stands in for the OS image takes the
+// start script an image does (long names, display switch, registry).
+func (r *Runtime) Win9x() bool {
+	return r != nil && r.Highest().Platform == platform.Win32
+}
+
 // ReadShell reads RUNTIME.TOML from the root of the shell archive at
 // path. nil, nil when there is none.
 func ReadShell(path string) (*Runtime, error) {

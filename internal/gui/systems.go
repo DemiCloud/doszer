@@ -146,7 +146,7 @@ func (a *app) systemsStatus() string {
 			images++
 		}
 	}
-	s := plural(images, "OS image") + ", " + plural(shells, "shell")
+	s := plural(images, "image") + ", " + plural(shells, "shell")
 	if missing > 0 {
 		s += ", " + plural(missing, "missing system")
 	}
@@ -164,7 +164,7 @@ func (a *app) systemsKey(sc int32) {
 
 func (a *app) drawSystems() {
 	if a.sysDir.Path == "" {
-		a.emptyMessage("No system folder", "DOSBox Pure finds OS images (.img, .vhd) and shells (.dosz) there.", "Choose one in Settings, or create a system folder beside doszer.")
+		a.emptyMessage("No system folder", "DOSBox Pure finds images (.img, .vhd) and shells (.dosz) there.", "Choose one in Settings, or create a system folder beside doszer.")
 		a.centerButton("Open Settings", a.openSettings)
 		a.systemsH = 0
 		return
@@ -180,12 +180,12 @@ func (a *app) drawSystems() {
 	rowH := a.px(76)
 	if len(a.files) == 0 {
 		y = a.heading("Nothing here yet", ax+p, y)
-		a.text("Put OS images (.img, .vhd of at least 7 MB) and Windows 3.x shells (.dosz) in "+a.sysDir.Path+".", ax+p, y, 13, false, colMuted)
+		a.text("Put images (.img, .vhd of at least 7 MB) and shells (.dosz) in "+a.sysDir.Path+".", ax+p, y, 13, false, colMuted)
 		y += a.px(30)
 	}
 	for i := range a.files {
 		f := &a.files[i]
-		s := "OS images"
+		s := "Images"
 		switch {
 		case f.missing:
 			s = "Missing: games boot these, the system folder hasn't them"
@@ -302,7 +302,7 @@ func (a *app) prepare(f systemFile) {
 	ext := filepath.Ext(in)
 	out := &field{}
 	out.set(strings.TrimSuffix(filepath.Base(in), ext) + " (games)" + ext)
-	kind, what := "os", "OS image"
+	kind, what := "os", "image"
 	lines := []string{
 		"Makes a copy of " + filepath.Base(in) + " that runs a game's WINDOWS.BAT at",
 		"startup and shuts Windows down after it (specification §12). The original is",

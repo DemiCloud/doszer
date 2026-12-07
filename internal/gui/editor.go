@@ -43,7 +43,7 @@ type editDialog struct {
 
 	// The form.
 	fname     field
-	model     int    // 0 DOS, 1 Windows 3.x, 2 Windows 9x
+	model     int    // 0 no runtime (DOS), 1 shell, 2 image
 	exec      string // DOS: boot.exec
 	shell, os string
 	parent    string
@@ -335,6 +335,20 @@ func (e *editDialog) toManifest() {
 	}
 }
 
+// nine reports whether the form boots a shell whose runtime provides
+// Windows 9x: it takes the OS image's options and start script.
+func (e *editDialog) nine(a *app) bool {
+	if e.model != 1 {
+		return false
+	}
+	for _, f := range a.files {
+		if f.Shell && f.Name == e.shell {
+			return f.Runtime.Win9x()
+		}
+	}
+	return false
+}
+
 // regenerate writes WINDOWS.BAT for the form's program and colours, as
 // `doszer start` would (start.Batch).
 func (a *app) regenerate() {
@@ -346,13 +360,16 @@ func (a *app) regenerate() {
 	display := ""
 	if e.model == 2 {
 		model = manifest.ModelOS
-		if e.colors256 {
-			display = "640x480x8"
-		}
+	}
+	if e.nine(a) {
+		model = manifest.ModelOS // a shell standing in for Windows 9x
+	}
+	if model == manifest.ModelOS && e.colors256 {
+		display = "640x480x8"
 	}
 	reg := start.FindRegistry(e.program, func(p string) bool { return e.files[strings.ToUpper(p)] })
 	wait := strings.Contains(strings.ToUpper(e.bat.text()), "WAITEXE") // keep a wait line
-	text, err := start.Batch(model, e.program, reg, display, wait)
+	text, err := start.Batch(model, false, e.program, reg, display, wait)
 	if err != nil {
 		e.err = err.Error()
 		return
@@ -591,8 +608,8 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 	a.drawField(&e.fname, fx, y, fw)
 	y += a.px(48)
 
-	row("Boots", true)
-	models := []string{"DOS", "Windows 3.x", "Windows 9x"}
+	row("Runtime", true)
+	models := []string{"None", "Shell", "Image"}
 	mx, my := fx, y
 	a.button(models[e.model]+" ▼", fx, y, btnNormal, func() {
 		a.openPopup(mx, my, a.px(200), models, e.model, func(i int) {
@@ -606,7 +623,7 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 	choose(e.model == 0, e.dosProgs, e.exec, "None (start menu)", func(v string) { e.exec = v })
 	row("Shell", e.model == 1)
 	choose(e.model == 1, names(true), e.shell, "None", func(v string) { e.shell = v })
-	row("OS image", e.model == 2)
+	row("Image", e.model == 2)
 	choose(e.model == 2, names(false), e.os, "None", func(v string) { e.os = v })
 	row("Starts", e.model != 0)
 	choose(e.model != 0, e.winProgs, e.program, "Unchanged", func(v string) {
@@ -614,7 +631,7 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 		a.regenerate()
 	})
 	var toggle func()
-	if e.model == 2 && e.program != "" {
+	if (e.model == 2 || e.nine(a)) && e.program != "" {
 		toggle = func() { e.colors256, e.changed = !e.colors256, true; a.regenerate() }
 	}
 	row("256 colours", toggle != nil)

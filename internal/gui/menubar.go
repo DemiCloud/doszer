@@ -55,7 +55,7 @@ func (a *app) menus() []menu {
 		{label: "Build a folder…", keys: "Ctrl+B", fn: a.openBuildFolder},
 		{label: "-"},
 		{label: "Repack an archive…", fn: a.repackFile},
-		{label: "Prepare a shell or OS image…", fn: a.preparePicker},
+		{label: "Prepare a shell or image…", fn: a.preparePicker},
 	}
 	tools := []menuItem{
 		{label: "Settings…", keys: "Ctrl+,", fn: a.openSettings},
@@ -299,7 +299,7 @@ func (a *app) preparePicker() {
 		}
 	}
 	if len(files) == 0 {
-		a.alert("Nothing to prepare", "The system folder has no shells or OS images: "+a.sysDir.Path)
+		a.alert("Nothing to prepare", "The system folder has no shells or images: "+a.sysDir.Path)
 		return
 	}
 	a.openMenu(a.px(120), a.menuH(), items, func(i int) { a.prepare(files[i]) })

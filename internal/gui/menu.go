@@ -47,7 +47,7 @@ func (a *app) gameMenu(g *library.Game) {
 			{label: "Edit DOSZ.TOML…", fn: func() { a.openEditorMode(g, editToml) }},
 		}},
 	}...)
-	change := []menuItem{{label: "Parent", sub: a.parentItems(g)}, {label: "Boots", sub: a.bootItems(g)}}
+	change := []menuItem{{label: "Parent", sub: a.parentItems(g)}, {label: "Runtime", sub: a.bootItems(g)}}
 	items := []menuItem{
 		{label: "Play", fn: a.play},
 		{label: "Play (advanced)…", fn: func() {
@@ -160,11 +160,11 @@ func (a *app) bootItems(g *library.Game) []menuItem {
 	var items []menuItem
 	switch {
 	case g.Kind == library.KindDOS:
-		items = append(items, menuItem{label: "• DOS"})
+		items = append(items, menuItem{label: "• None"})
 	case (need.Platform == platform.Win16 || need.Platform == platform.Win32) && !g.Need.DOS:
-		items = append(items, menuItem{label: "DOS", keys: "needs Windows", off: true})
+		items = append(items, menuItem{label: "None", keys: "needs Windows", off: true})
 	default:
-		items = append(items, menuItem{label: "DOS", fn: editAs(0, "")})
+		items = append(items, menuItem{label: "None", fn: editAs(0, "")})
 	}
 	for _, shell := range []bool{true, false} {
 		kind, flag, model := library.KindShell, "--shell", 1

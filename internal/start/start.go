@@ -161,6 +161,7 @@ type Options struct {
 	DryRun  bool   // report without writing
 	Display string // OS image model: a display mode to switch to first, WxHxBPP (640x480x8: 256 colours)
 	Wait    bool   // OS image model: after the program returns, wait until its process ends (WAITEXE)
+	Win9x   bool   // the shell provides Windows 9x: it takes what the OS image model does
 }
 
 // waitExe is where `prepare os` puts WAITEXE in the image.
@@ -180,19 +181,20 @@ func Set(source, program string, o Options) (*Result, error) {
 		return nil, fmt.Errorf("%s: no such program in %s", program, source)
 	}
 	dos, ok := platform.DOSPath(program)
-	if !ok && m.Model() != manifest.ModelOS { // Windows 9x takes long names (quoted below)
+	nine := m.Model() == manifest.ModelOS || (m.Model() == manifest.ModelShell && o.Win9x)
+	if !ok && !nine { // Windows 9x takes long names (quoted below)
 		return nil, fmt.Errorf("%s: not a DOS path (each name at most 8.3 characters, no spaces)", program)
 	}
 	if o.Display != "" {
-		if m.Model() != manifest.ModelOS {
-			return nil, errors.New("--display: only under the OS image model (Windows 9x)")
+		if !nine {
+			return nil, errors.New("--display: only under the OS image model or a Windows 9x shell")
 		}
 		if !displayMode.MatchString(o.Display) {
 			return nil, fmt.Errorf("--display %s: want WIDTHxHEIGHTxBITS, e.g. 640x480x8", o.Display)
 		}
 	}
-	if o.Wait && m.Model() != manifest.ModelOS {
-		return nil, errors.New("--wait: only under the OS image model (Windows 9x)")
+	if o.Wait && !nine {
+		return nil, errors.New("--wait: only under the OS image model or a Windows 9x shell")
 	}
 	res := &Result{Model: m.Model().String()}
 	if m.Model() == manifest.ModelPlain {
@@ -214,7 +216,7 @@ func Set(source, program string, o Options) (*Result, error) {
 		_, err := os.Stat(filepath.Join(source, filepath.FromSlash(p)))
 		return err == nil
 	})
-	batch, err := Batch(m.Model(), program, reg, o.Display, o.Wait)
+	batch, err := Batch(m.Model(), o.Win9x, program, reg, o.Display, o.Wait)
 	if err != nil {
 		return nil, err
 	}
@@ -256,10 +258,17 @@ func winPath(rel string) string {
 // path, or ""), switching to display first (WxHxBPP, or ""). With wait,
 // it then waits for the program's process to end, for a program whose
 // launcher returns while the game runs on.
-func Batch(model manifest.Model, program, registry, display string, wait bool) (string, error) {
+//
+// A shell whose runtime provides Windows 9x (win9x: Runtime.Win9x) gets the
+// script an OS image does: it keeps its own long-to-short name map, so
+// long names, the display switch and the registry file all work.
+func Batch(model manifest.Model, win9x bool, program, registry, display string, wait bool) (string, error) {
 	dir, file := path.Dir(program), path.Base(program)
 	var b strings.Builder
 	b.WriteString("@ECHO OFF\r\n")
+	if model == manifest.ModelShell && win9x {
+		model = manifest.ModelOS
+	}
 	switch model {
 	case manifest.ModelShell:
 		dos, ok := platform.DOSPath(program)

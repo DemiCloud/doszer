@@ -77,7 +77,7 @@ var bootChoices = []struct{ label, flag string }{
 	{"Auto", ""},
 	{"No runtime", "dos"},
 	{"Shell", "shell"},
-	{"OS image", "os"},
+	{"Image", "os"},
 }
 
 // openAddGame starts the flow.
