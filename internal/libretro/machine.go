@@ -82,8 +82,9 @@ func dosYML(path string) []string {
 
 // archNames are the labels of the core's CPU architecture values
 // (include/cpu.h CPU_ARCHTYPE_*); 0xff is CPU_ARCHTYPE_MIXED, what cpu_type
-// auto sets (CPUID reports a 486DX, cpu.cpp CPU_CPUID).
-var archNames = map[int]string{0x30: "386", 0x35: "386", 0x40: "486", 0x45: "486", 0x50: "Pentium", 0x55: "Pentium MMX", 0xff: "Auto"}
+// auto sets (CPUID reports a 486DX, cpu.cpp CPU_CPUID); the status bar shows
+// that instead of "Auto".
+var archNames = map[int]string{0x30: "386", 0x35: "386", 0x40: "486", 0x45: "486", 0x50: "Pentium", 0x55: "Pentium MMX", 0xff: "486DX (mixed)"}
 
 // actualMachine parses the core's doszer_machine text ("cpu=45 pages=4096
 // cycles=3000 auto") into the CPU label and RAM in MB.
