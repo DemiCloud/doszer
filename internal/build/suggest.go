@@ -43,6 +43,7 @@ func suggestRewriteRules(fs *fileSet, dropped []string) (rules []manifest.Rewrit
 	}
 
 	textFiles := make([][]string, len(names))
+	regFiles := make([][]string, len(names)) // .reg files: values double their backslashes
 	binary := make([][]string, len(names))
 	for _, p := range fs.paths() {
 		switch strings.ToUpper(p) {
@@ -58,8 +59,17 @@ func suggestRewriteRules(fs *fileSet, dropped []string) (rules []manifest.Rewrit
 			continue
 		}
 		lower := bytes.ToLower(content)
+		isReg := strings.HasSuffix(strings.ToLower(p), ".reg")
 		for i, name := range names {
 			n := strings.ToLower(name)
+			if isReg && rewritable(content) {
+				// Only a value's doubled backslashes name a path; key names
+				// ("Software\D\App") use single ones and stay as they are.
+				if bytes.Contains(lower, []byte(n+`\\`)) {
+					regFiles[i] = append(regFiles[i], p)
+				}
+				continue
+			}
 			if !bytes.Contains(lower, []byte(n+`\`)) && !bytes.Contains(lower, []byte(n+"/")) {
 				continue
 			}
@@ -75,6 +85,9 @@ func suggestRewriteRules(fs *fileSet, dropped []string) (rules []manifest.Rewrit
 		binaryRefs = append(binaryRefs, binary[i]...)
 		if len(textFiles[i]) > 0 {
 			rules = append(rules, manifest.Rewrite{From: name + `\`, To: "", Files: textFiles[i]})
+		}
+		if len(regFiles[i]) > 0 {
+			rules = append(rules, manifest.Rewrite{From: name + `\\`, To: "", Files: regFiles[i]})
 		}
 	}
 	return rules, binaryRefs

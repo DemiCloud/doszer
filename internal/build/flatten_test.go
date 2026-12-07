@@ -71,3 +71,20 @@ func TestFlattenOption(t *testing.T) {
 		})
 	}
 }
+
+// TestFlattenRegistryFile: in a .reg file flatten drops the collapsed
+// name from the doubled-backslash paths in values only; key names keep it.
+func TestFlattenRegistryFile(t *testing.T) {
+	src := t.TempDir()
+	writeFile(t, src, "DOSZ.TOML", "format = 1\nname = 'Game'\n[boot]\nexec = 'C:\\VENDOR\\GAME\\GAME.EXE'\n")
+	writeFile(t, src, "VENDOR/GAME/GAME.EXE", "MZ")
+	writeFile(t, src, "INSTALL.REG", "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Vendor\\Game]\r\n\"Dir\"=\"D:\\\\Vendor\\\\Game\"\r\n")
+	out := filepath.Join(t.TempDir(), "Game.dosz")
+	if _, err := build.Run(build.Options{SourceDir: src, OutputPath: out, Flatten: true}); err != nil {
+		t.Fatal(err)
+	}
+	want := "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Vendor\\Game]\r\n\"Dir\"=\"D:\\\\Game\"\r\n"
+	if got := readZipFile(t, readZip(t, out)["INSTALL.REG"]); got != want {
+		t.Errorf("INSTALL.REG = %q, want %q", got, want)
+	}
+}
