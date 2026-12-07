@@ -1843,6 +1843,7 @@ Options:
 		Flatten:      *flatten,
 		OggQuality:   flagOr(fs, "ogg-quality", *oggQuality, cfg.Build.OggQuality),
 		Embed:        embedOption(*embed, *embedPrivate, cfg.Paths.System),
+		SystemDir:    stringOr(cfg.Paths.System, config.FindSystemDir().Path),
 	}
 	for _, a := range *add {
 		p, f, ok := strings.Cut(a, "=")

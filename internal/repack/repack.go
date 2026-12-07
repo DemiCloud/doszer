@@ -43,6 +43,7 @@ type Options struct {
 	Remove       []string          // files to leave out (case-insensitive paths), before Add and [[file]]
 
 	Embed      *build.Embed      // include the shell the manifest names (spec §13.2)
+	SystemDir  string            // where the manifest's shell or OS image is looked up, for its runtime's [machine] (§13.3)
 	Provenance *build.Provenance // recorded in the archive comment, if set (§8.4)
 }
 
@@ -189,6 +190,7 @@ func Run(opts Options) (*build.Result, error) {
 		Applied:      applied,
 		Provenance:   opts.Provenance,
 		Embed:        opts.Embed,
+		SystemDir:    opts.SystemDir,
 		BeforeRename: closeInput,
 	})
 }
