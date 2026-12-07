@@ -584,6 +584,9 @@ func Print(w io.Writer, r *Report) {
 	if len(extra) > 0 {
 		line("Gamepad", "%s", strings.Join(extra, ", "))
 	}
+	if m != nil && len(m.Machine.YMLLines()) > 0 {
+		line("Machine", "%s", strings.Join(m.Machine.YMLLines(), ", "))
+	}
 	if r.Icon != "" {
 		line("Icon", "%s", r.Icon)
 	}
@@ -593,6 +596,9 @@ func Print(w io.Writer, r *Report) {
 			name += " " + r.Runtime.Version
 		}
 		line("Provides", "%s (%s)", strings.Join(r.Runtime.Provides, ", "), name)
+		if l := r.Runtime.Machine.YMLLines(); len(l) > 0 {
+			line("Runtime machine", "%s", strings.Join(l, ", "))
+		}
 	}
 
 	if m != nil && strings.TrimSpace(m.Notes) != "" {
@@ -661,34 +667,36 @@ func size(n int64) string {
 // Data is a Report for --format: plain values, named alike in JSON, YAML
 // and TOML.
 type Data struct {
-	File          string       `json:"file" yaml:"file" toml:"file"`
-	Source        bool         `json:"source,omitempty" yaml:"source,omitempty" toml:"source,omitempty"` // a source directory: no hashes or compression
-	Size          int64        `json:"size" yaml:"size" toml:"size"`
-	SHA256        string       `json:"sha256,omitempty" yaml:"sha256,omitempty" toml:"sha256,omitempty"`
-	ContentSHA256 string       `json:"content_sha256,omitempty" yaml:"content_sha256,omitempty" toml:"content_sha256,omitempty"`
-	Name          string       `json:"name,omitempty" yaml:"name,omitempty" toml:"name,omitempty"`
-	Manifest      bool         `json:"manifest" yaml:"manifest" toml:"manifest"`
-	Boot          string       `json:"boot,omitempty" yaml:"boot,omitempty" toml:"boot,omitempty"` // dos, menu, shell, os
-	Exec          string       `json:"exec,omitempty" yaml:"exec,omitempty" toml:"exec,omitempty"`
-	Shell         string       `json:"shell,omitempty" yaml:"shell,omitempty" toml:"shell,omitempty"`
-	OSImage       string       `json:"os_image,omitempty" yaml:"os_image,omitempty" toml:"os_image,omitempty"`
-	Disc          string       `json:"disc,omitempty" yaml:"disc,omitempty" toml:"disc,omitempty"`
-	Parents       []ParentData `json:"parents,omitempty" yaml:"parents,omitempty" toml:"parents,omitempty"`
-	Programs      int          `json:"programs" yaml:"programs" toml:"programs"`
-	OS            string       `json:"os,omitempty" yaml:"os,omitempty" toml:"os,omitempty"`
-	Setup         string       `json:"setup,omitempty" yaml:"setup,omitempty" toml:"setup,omitempty"`
-	Files         int          `json:"files" yaml:"files" toml:"files"`
-	Bytes         int64        `json:"bytes" yaml:"bytes" toml:"bytes"`
-	Packed        int64        `json:"packed" yaml:"packed" toml:"packed"`
-	Deflated      BytesData    `json:"deflated" yaml:"deflated" toml:"deflated"`
-	Stored        BytesData    `json:"stored" yaml:"stored" toml:"stored"`
-	Discs         []DiscData   `json:"discs,omitempty" yaml:"discs,omitempty" toml:"discs,omitempty"`
-	Gamepad       []string     `json:"gamepad,omitempty" yaml:"gamepad,omitempty" toml:"gamepad,omitempty"`
-	Icon          string       `json:"icon,omitempty" yaml:"icon,omitempty" toml:"icon,omitempty"`
-	Provides      []string     `json:"provides,omitempty" yaml:"provides,omitempty" toml:"provides,omitempty"` // what a shell declares (RUNTIME.TOML)
-	Notes         string       `json:"notes,omitempty" yaml:"notes,omitempty" toml:"notes,omitempty"`
-	Comment       string       `json:"comment,omitempty" yaml:"comment,omitempty" toml:"comment,omitempty"`
-	PureDOS       string       `json:"puredos,omitempty" yaml:"puredos,omitempty" toml:"puredos,omitempty"` // the Pure DOS DAT set it matches
+	File           string       `json:"file" yaml:"file" toml:"file"`
+	Source         bool         `json:"source,omitempty" yaml:"source,omitempty" toml:"source,omitempty"` // a source directory: no hashes or compression
+	Size           int64        `json:"size" yaml:"size" toml:"size"`
+	SHA256         string       `json:"sha256,omitempty" yaml:"sha256,omitempty" toml:"sha256,omitempty"`
+	ContentSHA256  string       `json:"content_sha256,omitempty" yaml:"content_sha256,omitempty" toml:"content_sha256,omitempty"`
+	Name           string       `json:"name,omitempty" yaml:"name,omitempty" toml:"name,omitempty"`
+	Manifest       bool         `json:"manifest" yaml:"manifest" toml:"manifest"`
+	Boot           string       `json:"boot,omitempty" yaml:"boot,omitempty" toml:"boot,omitempty"` // dos, menu, shell, os
+	Exec           string       `json:"exec,omitempty" yaml:"exec,omitempty" toml:"exec,omitempty"`
+	Shell          string       `json:"shell,omitempty" yaml:"shell,omitempty" toml:"shell,omitempty"`
+	OSImage        string       `json:"os_image,omitempty" yaml:"os_image,omitempty" toml:"os_image,omitempty"`
+	Disc           string       `json:"disc,omitempty" yaml:"disc,omitempty" toml:"disc,omitempty"`
+	Parents        []ParentData `json:"parents,omitempty" yaml:"parents,omitempty" toml:"parents,omitempty"`
+	Programs       int          `json:"programs" yaml:"programs" toml:"programs"`
+	OS             string       `json:"os,omitempty" yaml:"os,omitempty" toml:"os,omitempty"`
+	Setup          string       `json:"setup,omitempty" yaml:"setup,omitempty" toml:"setup,omitempty"`
+	Files          int          `json:"files" yaml:"files" toml:"files"`
+	Bytes          int64        `json:"bytes" yaml:"bytes" toml:"bytes"`
+	Packed         int64        `json:"packed" yaml:"packed" toml:"packed"`
+	Deflated       BytesData    `json:"deflated" yaml:"deflated" toml:"deflated"`
+	Stored         BytesData    `json:"stored" yaml:"stored" toml:"stored"`
+	Discs          []DiscData   `json:"discs,omitempty" yaml:"discs,omitempty" toml:"discs,omitempty"`
+	Gamepad        []string     `json:"gamepad,omitempty" yaml:"gamepad,omitempty" toml:"gamepad,omitempty"`
+	Icon           string       `json:"icon,omitempty" yaml:"icon,omitempty" toml:"icon,omitempty"`
+	Machine        []string     `json:"machine,omitempty" yaml:"machine,omitempty" toml:"machine,omitempty"`                         // [machine] as DOS.YML lines
+	RuntimeMachine []string     `json:"runtime_machine,omitempty" yaml:"runtime_machine,omitempty" toml:"runtime_machine,omitempty"` // the runtime's [machine] (RUNTIME.TOML)
+	Provides       []string     `json:"provides,omitempty" yaml:"provides,omitempty" toml:"provides,omitempty"`                      // what a shell declares (RUNTIME.TOML)
+	Notes          string       `json:"notes,omitempty" yaml:"notes,omitempty" toml:"notes,omitempty"`
+	Comment        string       `json:"comment,omitempty" yaml:"comment,omitempty" toml:"comment,omitempty"`
+	PureDOS        string       `json:"puredos,omitempty" yaml:"puredos,omitempty" toml:"puredos,omitempty"` // the Pure DOS DAT set it matches
 }
 
 // ParentData is a Parent for --format.
@@ -742,6 +750,7 @@ func (r *Report) Data() Data {
 	}
 	if m := r.Manifest; m != nil {
 		d.Manifest, d.Name, d.Notes = true, m.Name, strings.TrimSpace(m.Notes)
+		d.Machine = m.Machine.YMLLines()
 		b := m.Boot
 		d.Exec, d.Shell, d.OSImage, d.Disc = b.Exec, b.Shell, b.OS, b.Disc
 		switch {
@@ -783,6 +792,7 @@ func (r *Report) Data() Data {
 	d.Icon = r.Icon
 	if r.Runtime != nil {
 		d.Provides = r.Runtime.Provides
+		d.RuntimeMachine = r.Runtime.Machine.YMLLines()
 	}
 	return d
 }

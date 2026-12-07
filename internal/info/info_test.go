@@ -262,7 +262,7 @@ func TestReadRuntime(t *testing.T) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	w, _ := zw.Create("runtime.toml")
-	w.Write([]byte("name = \"Example Shell\"\nprovides = [\"win98\", \"win95\"]\n"))
+	w.Write([]byte("name = \"Example Shell\"\nprovides = [\"win98\", \"win95\"]\n[machine]\nmem_size = 65536\ncpu_type = \"generic_pentium\"\n"))
 	zw.Close()
 	os.WriteFile(p, buf.Bytes(), 0o644)
 	r, err := Read(p)
@@ -274,5 +274,14 @@ func TestReadRuntime(t *testing.T) {
 	}
 	if d := r.Data(); len(d.Provides) != 2 || d.Provides[0] != "win98" {
 		t.Errorf("Data.Provides = %v", d.Provides)
+	}
+	d := r.Data()
+	if len(d.RuntimeMachine) != 2 {
+		t.Errorf("Data.RuntimeMachine = %v", d.RuntimeMachine)
+	}
+	var out bytes.Buffer
+	Print(&out, r)
+	if !strings.Contains(out.String(), "Runtime machine") || !strings.Contains(out.String(), "mem_size: 65536") {
+		t.Errorf("output lacks the runtime's machine:\n%s", out.String())
 	}
 }
