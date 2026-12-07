@@ -59,3 +59,22 @@ func TestRenameArchive(t *testing.T) {
 		t.Error("renamed a parent in use")
 	}
 }
+
+func TestRenameArchiveRelabelsSaveFolder(t *testing.T) {
+	dir, base := t.TempDir(), t.TempDir()
+	old := filepath.Join(dir, "Goddess.dosz")
+	writeArchive(t, old, map[string]string{"GAME.EXE": "MZ"})
+	folder := filepath.Join(base, "Goddess [0123456789ab]")
+	os.Mkdir(folder, 0o755)
+	os.WriteFile(filepath.Join(folder, "Goddess.pure.zip"), []byte("x"), 0o644)
+
+	if _, _, err := RenameArchive(old, "Vinyl", folder, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(base, "Vinyl [0123456789ab]", "Vinyl.pure.zip")); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(folder); err == nil {
+		t.Error("old folder name remains")
+	}
+}

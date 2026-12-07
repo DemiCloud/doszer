@@ -68,7 +68,7 @@ func FindSystemDir() Dir { return findDir("system", RetroDECK().BIOS) }
 
 // FindSaveDir returns the save directory found locally when none is set:
 // ./saves or saves/ beside the executable. RetroDECK's saves are per ROM
-// folder, so they are chosen per archive (install.PlaySaveDir), not here.
+// folder, so they are chosen per archive (install.SaveBase), not here.
 func FindSaveDir() Dir { return findDir("saves", "") }
 
 // FindROMDir returns the ROM directory used when none is set: ./roms,
@@ -164,7 +164,7 @@ func SystemDirOf(cfg Config, flag string) Dir {
 // paths.saves, else FindSaveDir, else doszer's cache (CacheSaveDir) - but
 // only once doszer is set up (Configured): until then, nothing is kept,
 // and run uses a temporary folder ("" with From FromTemp). run also looks
-// for RetroDECK's per-folder saves first (install.PlaySaveDir).
+// for RetroDECK's per-folder saves first (install.SaveBase).
 func SaveDirOf(cfg Config, flag string) Dir {
 	d := dirOf(flag, "--save-dir", cfg.Paths.Saves, "paths.saves", FindSaveDir)
 	if d.Path == "" {
@@ -430,7 +430,7 @@ func RetroDECKFolder(root string) (RetroDECKDirs, error) {
 // windows9x: the layout's defaults), its BIOS folder as the system
 // directory, sources in DataDir. paths.saves stays unset, so run keeps
 // an archive's saves where RetroDECK's RetroArch does
-// (install.PlaySaveDir). Nothing is created in RetroDECK's folders. It
+// (install.SaveBase). Nothing is created in RetroDECK's folders. It
 // returns the config's path.
 func SetupRetroDECK(rd RetroDECKDirs) (string, error) {
 	if !rd.Usable() {

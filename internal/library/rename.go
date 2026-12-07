@@ -78,6 +78,14 @@ func RenameArchive(archive, title, saveDir string, stats *Stats) (string, []stri
 				moved = append(moved, newStem+suffix)
 			}
 		}
+		// The game's save folder, "<name> [<hash>]", takes the new name; it
+		// is found by the hash, so a failure costs only the label.
+		if base := filepath.Base(saveDir); strings.HasPrefix(base, stem+" [") {
+			to := filepath.Join(filepath.Dir(saveDir), newStem+strings.TrimPrefix(base, stem))
+			if _, err := os.Stat(to); err != nil {
+				os.Rename(saveDir, to)
+			}
+		}
 	}
 	if stats != nil {
 		stats.Rename(archive, renamed)

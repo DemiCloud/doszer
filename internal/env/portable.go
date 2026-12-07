@@ -137,14 +137,21 @@ func Portable(o PortableOptions) ([]PortableAction, error) {
 				jobs = append(jobs, job{l.Path, filepath.Join(dir, "roms", lrel)})
 			}
 			name := strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
+			// In the game's own folder of the portable saves/, as doszer
+			// looks for them there (install.SaveFolder).
+			folder, ferr := install.SaveFolder(p, filepath.Join(dir, "saves"))
 			for _, s := range saveFiles(o.From, p, name) {
-				base := filepath.Base(s)
-				if other, ok := saved[base]; ok {
+				if ferr != nil {
+					acts = append(acts, PortableAction{Action: "skip", Path: s, Why: ferr.Error()})
+					continue
+				}
+				dst := filepath.Join(folder, filepath.Base(s))
+				if other, ok := saved[dst]; ok {
 					acts = append(acts, PortableAction{Action: "skip", Path: s, Why: "the same save name as " + other + "'s"})
 					continue
 				}
-				saved[base] = rel
-				jobs = append(jobs, job{s, filepath.Join(dir, "saves", base)})
+				saved[dst] = rel
+				jobs = append(jobs, job{s, dst})
 			}
 			return nil
 		})
@@ -173,13 +180,7 @@ func midiFile(p string) bool {
 // for it: <name>.pure.zip, <name>-CDRIVE.sav and <name>-<HASH>.sav
 // (DOSBox Pure's DBP_GetSaveFile).
 func saveFiles(cfg config.Config, archive, name string) []string {
-	dir := cfg.Paths.Saves
-	if dir == "" {
-		dir, _ = install.PlaySaveDirNoCreate(archive)
-	}
-	if dir == "" {
-		dir, _ = config.CacheSaveDir()
-	}
+	dir, _ := install.GameSaveDir(archive, cfg.Paths.Saves)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil

@@ -68,7 +68,28 @@ func (a *app) rescanStorage() {
 			d, _ := install.GameSaveDir(p, configured)
 			return d
 		}
-		r.saves = library.Saves(games, dirOf, configured)
+		// Every folder in the save directories too: the saves of a game's
+		// earlier files (another content hash), or of one no longer here.
+		extra := []string{configured}
+		seen := map[string]bool{}
+		for _, g := range games {
+			base, flat, err := install.SaveBase(g.Path, configured)
+			if base == "" {
+				base, _ = config.CacheSaveDir()
+			}
+			if err != nil || flat || base == "" || seen[base] {
+				continue
+			}
+			seen[base] = true
+			extra = append(extra, base)
+			es, _ := os.ReadDir(base)
+			for _, e := range es {
+				if e.IsDir() {
+					extra = append(extra, filepath.Join(base, e.Name()))
+				}
+			}
+		}
+		r.saves = library.Saves(games, dirOf, extra...)
 		if r.sources == nil {
 			r.sources = []library.Source{}
 		}

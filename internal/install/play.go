@@ -17,8 +17,9 @@ import (
 )
 
 // Play runs archive in DOSBox Pure and returns when its window closes.
-// Its saves are named after it, in saveDir, else PlaySaveDir's, else
-// Discover's, so a later Play of the same archive continues from them -
+// Its saves are named after it, in its own folder ("<name> [<hash>]",
+// SaveFolder) under saveDir, else the found save directory (SaveBase;
+// RetroDECK's stays flat), so a later Play of the same archive continues from them -
 // unless doszer isn't set up (config.Configured), when they go to a
 // temporary folder, removed after the session. An archive that
 // boots an OS image runs it under "Discard" (playOptions): the image is
@@ -45,10 +46,8 @@ func Play(archive, systemDir, saveDir string, fresh bool, options map[string]str
 	}
 	if fresh {
 		saveDir = ""
-	} else if saveDir == "" {
-		if saveDir, err = PlaySaveDir(abs); err != nil {
-			return Env{}, err
-		}
+	} else if saveDir, err = playSaves(abs, saveDir); err != nil {
+		return Env{}, err
 	}
 	// Not set up, doszer keeps nothing: the saves live in a temporary
 	// folder for the session. Nor does a fresh session.
@@ -100,6 +99,31 @@ func Play(archive, systemDir, saveDir string, fresh bool, options map[string]str
 	err = launch(env, s)
 	keepGuestChanges(pure, before) // before a temporary save folder is removed
 	return env, err
+}
+
+// playSaves is the folder Play keeps archive's saves in, created: GameSaveDir's
+// when a save directory is configured or found (or doszer is set up, then
+// its cache), else "", for a temporary one.
+func playSaves(archive, configured string) (string, error) {
+	base, flat, err := SaveBase(archive, configured)
+	if err != nil {
+		return "", err
+	}
+	if base == "" && config.Configured() {
+		if base, err = config.CacheSaveDir(); err != nil {
+			return "", err
+		}
+	}
+	if base == "" {
+		return "", nil
+	}
+	dir := base
+	if !flat {
+		if dir, err = SaveFolder(archive, base); err != nil {
+			return "", err
+		}
+	}
+	return dir, os.MkdirAll(dir, 0o755)
 }
 
 // PlayRuntime boots a shell or an OS image from the system directory with

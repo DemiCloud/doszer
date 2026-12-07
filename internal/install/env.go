@@ -16,6 +16,7 @@ import (
 
 	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/config"
+	"github.com/DemiCloud/doszer/internal/info"
 	"github.com/DemiCloud/doszer/internal/libretro"
 	"github.com/DemiCloud/doszer/internal/platform"
 	"github.com/DemiCloud/doszer/internal/runtime"
@@ -34,7 +35,7 @@ type Env struct {
 // executable and RetroDECK's BIOS folder (config.FindSystemDir); the save
 // directory is doszer's
 // own, in the user cache directory (Play searches further first:
-// PlaySaveDir).
+// SaveBase).
 func Discover(systemDir, saveDir string) (Env, error) {
 	for _, d := range []string{systemDir, saveDir} {
 		if d == "" {
@@ -60,41 +61,83 @@ func Discover(systemDir, saveDir string) (Env, error) {
 	return e, nil
 }
 
-// PlaySaveDir returns the save directory Play uses for archive when none
+// GameSaveDir is the folder Play keeps archive's saves in, without
+// creating it: the save directory (configured - paths.saves or
+// --save-dir -, else a saves/ folder, else doszer's cache) holds one
+// folder per game, SaveFolder. RetroDECK's folder is the exception:
+// RetroArch keeps its own saves flat in it, so doszer does too.
+func GameSaveDir(archive, configured string) (string, error) {
+	base, flat, err := SaveBase(archive, configured)
+	if err != nil {
+		return "", err
+	}
+	if base == "" {
+		if base, err = config.CacheSaveDir(); err != nil {
+			return "", err
+		}
+	}
+	if flat {
+		return base, nil
+	}
+	return SaveFolder(archive, base)
+}
+
+// SaveBase is the save directory configured, else a saves/ folder, else
+// RetroDECK's for archive (flat: saves go in no folder of their own),
+// else "".
+func SaveBase(archive, configured string) (dir string, flat bool, err error) {
+	if configured != "" {
+		return configured, false, nil
+	}
+	if d := config.FindSaveDir(); d.Path != "" {
+		return d.Path, false, nil
+	}
+	d, err := retroDeckSaveDir(archive)
+	return d, d != "", err
+}
+
+// SaveFolder is archive's folder in the save directory base:
+// "<name> [<first 12 hex digits of the content hash>]". It is found by
+// the bracketed hash, so a folder named for the archive before a rename
+// is still its folder; the name is for people. The content hash
+// (info.ContentHash) covers the files without DOSZ.TOML: a manifest edit
+// keeps the folder, a change to the files starts a new one, whose saves
+// the old ones would not fit. Not created.
+func SaveFolder(archive, base string) (string, error) {
+	h, err := info.ContentHash(archive)
+	if err != nil {
+		return "", err
+	}
+	tag := " [" + h[:12] + "]"
+	if es, err := os.ReadDir(base); err == nil {
+		for _, e := range es {
+			if e.IsDir() && strings.HasSuffix(e.Name(), tag) {
+				return filepath.Join(base, e.Name()), nil
+			}
+		}
+	}
+	stem := strings.TrimSuffix(filepath.Base(archive), filepath.Ext(archive))
+	return filepath.Join(base, stem+tag), nil
+}
+
+// PlaySaveDirNoCreate is the save directory found for archive when none
 // is given: the first that exists of a saves/ folder in the working
 // directory and one beside the doszer executable (as for system/), else,
 // for an archive in RetroDECK's ROM folders, the folder RetroDECK's
 // RetroArch keeps its saves in: <saves_path>/<the archive's folder name>
 // (RetroArch's "sort saves by content directory", so roms/dos and
-// roms/windows9x each get their own), created if missing. Else "", for
-// Discover's default. install doesn't search: its sessions' throwaway
-// saves stay in doszer's cache.
-func PlaySaveDir(archive string) (string, error) {
-	dir, err := PlaySaveDirNoCreate(archive)
-	if err != nil || dir == "" {
-		return dir, err
-	}
-	return dir, os.MkdirAll(dir, 0o755)
-}
-
-// GameSaveDir is the folder Play keeps archive's saves in, without
-// creating it: configured (paths.saves or --save-dir), else
-// PlaySaveDirNoCreate's, else doszer's cache.
-func GameSaveDir(archive, configured string) (string, error) {
-	if configured != "" {
-		return configured, nil
-	}
-	if d, err := PlaySaveDirNoCreate(archive); err != nil || d != "" {
-		return d, err
-	}
-	return config.CacheSaveDir()
-}
-
-// PlaySaveDirNoCreate is PlaySaveDir without creating the directory.
+// roms/windows9x each get their own). Else "". install doesn't search:
+// its sessions' throwaway saves stay in doszer's cache.
 func PlaySaveDirNoCreate(archive string) (string, error) {
 	if d := config.FindSaveDir(); d.Path != "" {
 		return d.Path, nil
 	}
+	return retroDeckSaveDir(archive)
+}
+
+// retroDeckSaveDir is the folder RetroDECK's RetroArch keeps archive's
+// saves in, "" when archive is not in its ROM folders.
+func retroDeckSaveDir(archive string) (string, error) {
 	rd := config.RetroDECK()
 	if rd.ROMs == "" || rd.Saves == "" {
 		return "", nil

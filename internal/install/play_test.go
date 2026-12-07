@@ -53,8 +53,12 @@ func TestPlay(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			archive := filepath.Join(t.TempDir(), "Example Game.dosz")
 			os.WriteFile(archive, zipBytes(t, tt.files), 0o644)
-			os.Remove(filepath.Join(saveDir, "Example Game.pure.zip"))
-			_, err := Play(archive, tt.system, saveDir, false, nil, "")
+			folder, err := SaveFolder(archive, saveDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.Remove(filepath.Join(folder, "Example Game.pure.zip"))
+			_, err = Play(archive, tt.system, saveDir, false, nil, "")
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tt.wantErr)
@@ -67,8 +71,9 @@ func TestPlay(t *testing.T) {
 			if title != tt.title {
 				t.Errorf("title %q, want %q", title, tt.title)
 			}
-			// The save is named after the archive, and kept.
-			if _, err := os.Stat(filepath.Join(saveDir, "Example Game.pure.zip")); err != nil {
+			// The save is named after the archive, and kept in the game's
+			// own folder.
+			if _, err := os.Stat(filepath.Join(folder, "Example Game.pure.zip")); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -106,7 +111,7 @@ func TestSessionOptions(t *testing.T) {
 	}
 }
 
-func TestPlaySaveDir(t *testing.T) {
+func TestPlaySaveDirNoCreate(t *testing.T) {
 	// RetroDECK keeps saves per ROM folder: roms/dos and roms/windows9x
 	// archives, both DOSBox Pure's, save in saves/dos and saves/windows9x.
 	type layout struct {
@@ -150,7 +155,7 @@ func TestPlaySaveDir(t *testing.T) {
 			t.Chdir(work)
 			archive := filepath.Join(rd, filepath.FromSlash(tt.archive))
 
-			got, err := PlaySaveDir(archive)
+			got, err := PlaySaveDirNoCreate(archive)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -159,12 +164,7 @@ func TestPlaySaveDir(t *testing.T) {
 				want = filepath.Join(rd, filepath.FromSlash(tt.want))
 			}
 			if got != want {
-				t.Fatalf("PlaySaveDir = %q, want %q", got, want)
-			}
-			if want != "" {
-				if fi, err := os.Stat(want); err != nil || !fi.IsDir() {
-					t.Fatalf("%s not created: %v", want, err)
-				}
+				t.Fatalf("PlaySaveDirNoCreate = %q, want %q", got, want)
 			}
 		})
 	}
@@ -193,10 +193,17 @@ func TestPlayUsesRetroDECKSaves(t *testing.T) {
 	if want := filepath.Join(saves, "dos"); got != want {
 		t.Fatalf("save dir %q, want %q", got, want)
 	}
-	// A save directory given still wins.
+	// A save directory given wins, with a folder of the game's own in it.
 	given := t.TempDir()
-	if _, err := Play(archive, "", given, false, nil, ""); err != nil || got != given {
-		t.Fatalf("save dir %q, err %v, want %q", got, err, given)
+	want, err := SaveFolder(archive, given)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Play(archive, "", given, false, nil, ""); err != nil || got != want {
+		t.Fatalf("save dir %q, err %v, want %q", got, err, want)
+	}
+	if fi, err := os.Stat(want); err != nil || !fi.IsDir() {
+		t.Fatalf("%s not created: %v", want, err)
 	}
 }
 

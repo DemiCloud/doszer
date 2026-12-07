@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/DemiCloud/doszer/internal/config"
+	"github.com/DemiCloud/doszer/internal/install"
 )
 
 func TestPortable(t *testing.T) {
@@ -28,14 +29,20 @@ func TestPortable(t *testing.T) {
 	write("bios/GeneralUser.sf2", 10)
 	write("bios/MT32_CONTROL.ROM", 10)
 	write("bios/psx/scph1001.bin", 10) // another system's BIOS: left alone
-	write("roms/dos/Game.dosz", 50)
+	zipFile(t, filepath.Join(src, "roms", "dos", "Game.dosz"), map[string]string{"GAME/GAME.EXE": "MZ"})
 	write("roms/snes/Other.sfc", 50) // not an archive
 	// A game over a shared shell archive: the parent comes along.
 	zipFile(t, filepath.Join(src, "roms", "win3x", "BOWEP.shell"), map[string]string{"AUTOBOOT.DBP": "S*dosbox_pure/Win31"})
 	zipFile(t, filepath.Join(src, "roms", "win3x", "SkiFree.dosz"), map[string]string{"BOWEP.shell.parent": ""})
-	write("saves/Game.pure.zip", 5)
-	write("saves/Game-CDRIVE.sav", 5)
-	write("saves/Gamer.pure.zip", 5) // another game's
+	// Saves are in a folder of the game's own, named by its content hash.
+	folder, err := install.SaveFolder(filepath.Join(src, "roms", "dos", "Game.dosz"), filepath.Join(src, "saves"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saves, _ := filepath.Rel(src, folder)
+	write(saves+"/Game.pure.zip", 5)
+	write(saves+"/Game-CDRIVE.sav", 5)
+	write(saves+"/Gamer.pure.zip", 5) // another game's
 
 	from := config.Default()
 	from.Paths.System = filepath.Join(src, "bios")
@@ -63,7 +70,7 @@ func TestPortable(t *testing.T) {
 		filepath.Base(exe), "config.toml",
 		"roms/dos/Game.dosz",
 		"roms/win3x/BOWEP.shell", "roms/win3x/SkiFree.dosz",
-		"saves/Game-CDRIVE.sav", "saves/Game.pure.zip",
+		filepath.ToSlash(saves) + "/Game-CDRIVE.sav", filepath.ToSlash(saves) + "/Game.pure.zip",
 		"system/GeneralUser.sf2", "system/MT32_CONTROL.ROM",
 		"system/dosbox_pure/Win31.dosz", "system/dosbox_pure/Win98.img",
 	}
