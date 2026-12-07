@@ -282,6 +282,7 @@ func Run(cfg Config) error {
 	core.getSystemInfo(&info)
 	h.status.core = "DOSBox Pure " + goString(info.LibraryVersion)
 	h.status.system = cfg.System
+	h.status.machine = machineText(cfg.Content, cfg.Options)
 	registerCallbacks()
 	watchReset(cfg.OnLog)
 	progressReset()

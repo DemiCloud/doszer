@@ -1,0 +1,41 @@
+package libretro
+
+import (
+	"archive/zip"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestMachineText(t *testing.T) {
+	dir := t.TempDir()
+	mk := func(name, yml string) string {
+		p := filepath.Join(dir, name)
+		f, _ := os.Create(p)
+		zw := zip.NewWriter(f)
+		if yml != "" {
+			w, _ := zw.Create("DOS.YML")
+			w.Write([]byte(yml))
+		}
+		zw.Close()
+		f.Close()
+		return p
+	}
+	tests := []struct {
+		name    string
+		content string
+		opts    map[string]string
+		want    string
+	}{
+		{"defaults", "x.iso", nil, "Auto · 16 MB"},
+		{"options", "x.iso", map[string]string{"dosbox_pure_cpu_type": "pentium_mmx", "dosbox_pure_memory_size": "64"}, "Pentium MMX · 64 MB"},
+		{"no extended", "x.iso", map[string]string{"dosbox_pure_memory_size": "none"}, "Auto · 0 MB"},
+		{"dos.yml wins", mk("a.dosz", "cpu_type: generic_pentium\r\nmem_size: 65536\r\n"), map[string]string{"dosbox_pure_memory_size": "8"}, "Pentium · 64 MB"},
+		{"no dos.yml", mk("b.dosz", ""), map[string]string{"dosbox_pure_memory_size": "8"}, "Auto · 8 MB"},
+	}
+	for _, tc := range tests {
+		if got := machineText(tc.content, tc.opts); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

@@ -33,26 +33,29 @@ type MachineKey struct {
 	kind   machineKind
 	min    int64
 	values []string
+	// Default is what DOSBox Pure uses when the key is unset (its core
+	// option's default, core_options.h); "" when it depends or is not fixed.
+	Default string
 }
 
 var MachineKeys = []MachineKey{
-	{Name: "cpu_type", kind: kindEnum, values: []string{"auto", "generic_386", "generic_486", "generic_pentium", "generic_pentium_mmx"}},
+	{Name: "cpu_type", kind: kindEnum, Default: "auto", values: []string{"auto", "generic_386", "generic_486", "generic_pentium", "generic_pentium_mmx"}},
 	{Name: "cpu_cycles", kind: kindInt, min: 100},
 	{Name: "cpu_hz", kind: kindInt, min: 500},
 	{Name: "cpu_year", kind: kindInt, min: 1970},
 	{Name: "cpu_max_cycles", kind: kindInt, min: 100},
 	{Name: "cpu_max_hz", kind: kindInt, min: 500},
 	{Name: "cpu_max_year", kind: kindInt, min: 1970},
-	{Name: "mem_size", kind: kindIntKB},
-	{Name: "mem_xms", kind: kindBool},
-	{Name: "mem_ems", kind: kindBool},
+	{Name: "mem_size", kind: kindIntKB, Default: "16384"},
+	{Name: "mem_xms", kind: kindBool, Default: "true"},
+	{Name: "mem_ems", kind: kindBool, Default: "true"},
 	{Name: "mem_umb", kind: kindBool},
 	{Name: "mem_doslimit", kind: kindInt, min: 1},
-	{Name: "video_card", kind: kindEnum, values: []string{"generic_svga", "generic_hercules", "generic_cga", "generic_ega", "generic_vga", "generic_tandy", "generic_pcjr", "tandy", "pcjr", "svga_s3_trio", "svga_tseng_et3000", "svga_tseng_et4000", "svga_paradise_pvga1a"}},
-	{Name: "video_memory", kind: kindIntKB},
-	{Name: "video_voodoo", kind: kindEnum, values: []string{"v1_8mb", "v1_4mb", "none"}},
+	{Name: "video_card", kind: kindEnum, Default: "generic_svga", values: []string{"generic_svga", "generic_hercules", "generic_cga", "generic_ega", "generic_vga", "generic_tandy", "generic_pcjr", "tandy", "pcjr", "svga_s3_trio", "svga_tseng_et3000", "svga_tseng_et4000", "svga_paradise_pvga1a"}},
+	{Name: "video_memory", kind: kindIntKB, Default: "2048"},
+	{Name: "video_voodoo", kind: kindEnum, Default: "v1_8mb", values: []string{"v1_8mb", "v1_4mb", "none"}},
 	{Name: "video_cga_composite", kind: kindBool},
-	{Name: "sound_card", kind: kindEnum, values: []string{"sb16", "sb1", "sb2", "sbpro1", "sbpro2", "gameblaster", "none"}},
+	{Name: "sound_card", kind: kindEnum, Default: "sb16", values: []string{"sb16", "sb1", "sb2", "sbpro1", "sbpro2", "gameblaster", "none"}},
 	{Name: "sound_port", kind: kindHex},
 	{Name: "sound_irq", kind: kindInt},
 	{Name: "sound_dma", kind: kindInt},
@@ -60,7 +63,7 @@ var MachineKeys = []MachineKey{
 	{Name: "sound_midi", kind: kindBoolOrStr},
 	{Name: "sound_mt32", kind: kindBoolOrStr},
 	{Name: "sound_sc55", kind: kindBoolOrStr},
-	{Name: "sound_gus", kind: kindBool},
+	{Name: "sound_gus", kind: kindBool, Default: "false"},
 	{Name: "sound_tandy", kind: kindBool},
 	{Name: "volume_sb", kind: kindInt},
 	{Name: "volume_midi", kind: kindInt},
@@ -231,4 +234,16 @@ func MachineValue(key, val string) (any, error) {
 		return v, nil
 	}
 	return nil, fmt.Errorf("%s: not a [machine] key", key)
+}
+
+// DefaultLines returns the DOS.YML lines of the keys mc leaves unset that
+// have a fixed DOSBox Pure default, in MachineKeys' order.
+func (mc Machine) DefaultLines() []string {
+	var lines []string
+	for _, k := range MachineKeys {
+		if _, ok := mc[k.Name]; !ok && k.Default != "" {
+			lines = append(lines, k.Name+": "+k.Default)
+		}
+	}
+	return lines
 }

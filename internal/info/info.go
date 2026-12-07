@@ -584,8 +584,8 @@ func Print(w io.Writer, r *Report) {
 	if len(extra) > 0 {
 		line("Gamepad", "%s", strings.Join(extra, ", "))
 	}
-	if m != nil && len(m.Machine.YMLLines()) > 0 {
-		line("Machine", "%s", strings.Join(m.Machine.YMLLines(), ", "))
+	if m != nil {
+		machineLines(line, "Machine", m.Machine)
 	}
 	if r.Icon != "" {
 		line("Icon", "%s", r.Icon)
@@ -596,9 +596,7 @@ func Print(w io.Writer, r *Report) {
 			name += " " + r.Runtime.Version
 		}
 		line("Provides", "%s (%s)", strings.Join(r.Runtime.Provides, ", "), name)
-		if l := r.Runtime.Machine.YMLLines(); len(l) > 0 {
-			line("Runtime machine", "%s", strings.Join(l, ", "))
-		}
+		machineLines(line, "Runtime machine", r.Runtime.Machine)
 	}
 
 	if m != nil && strings.TrimSpace(m.Notes) != "" {
@@ -613,6 +611,15 @@ func Print(w io.Writer, r *Report) {
 			fmt.Fprintf(w, "  %s\n", l)
 		}
 	}
+}
+
+// machineLines prints the settings mc sets, then the DOSBox Pure defaults
+// of the others, marked as such.
+func machineLines(line func(string, string, ...any), label string, mc manifest.Machine) {
+	if l := mc.YMLLines(); len(l) > 0 {
+		line(label, "%s", strings.Join(l, ", "))
+	}
+	line(label+" (default)", "%s", strings.Join(mc.DefaultLines(), ", "))
 }
 
 // bootLines describes the boot model (§4): the model on one line, what it
@@ -692,6 +699,7 @@ type Data struct {
 	Gamepad        []string     `json:"gamepad,omitempty" yaml:"gamepad,omitempty" toml:"gamepad,omitempty"`
 	Icon           string       `json:"icon,omitempty" yaml:"icon,omitempty" toml:"icon,omitempty"`
 	Machine        []string     `json:"machine,omitempty" yaml:"machine,omitempty" toml:"machine,omitempty"`                         // [machine] as DOS.YML lines
+	MachineDefault []string     `json:"machine_default,omitempty" yaml:"machine_default,omitempty" toml:"machine_default,omitempty"` // DOSBox Pure's defaults of the keys [machine] leaves unset
 	RuntimeMachine []string     `json:"runtime_machine,omitempty" yaml:"runtime_machine,omitempty" toml:"runtime_machine,omitempty"` // the runtime's [machine] (RUNTIME.TOML)
 	Provides       []string     `json:"provides,omitempty" yaml:"provides,omitempty" toml:"provides,omitempty"`                      // what a shell declares (RUNTIME.TOML)
 	Notes          string       `json:"notes,omitempty" yaml:"notes,omitempty" toml:"notes,omitempty"`
@@ -750,7 +758,7 @@ func (r *Report) Data() Data {
 	}
 	if m := r.Manifest; m != nil {
 		d.Manifest, d.Name, d.Notes = true, m.Name, strings.TrimSpace(m.Notes)
-		d.Machine = m.Machine.YMLLines()
+		d.Machine, d.MachineDefault = m.Machine.YMLLines(), m.Machine.DefaultLines()
 		b := m.Boot
 		d.Exec, d.Shell, d.OSImage, d.Disc = b.Exec, b.Shell, b.OS, b.Disc
 		switch {

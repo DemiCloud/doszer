@@ -465,11 +465,13 @@ func (a *app) infoBody(rp *reporter, d *infoDialog) {
 		if lines := m.Machine.YMLLines(); len(lines) > 0 {
 			rp.row("Machine", strings.Join(lines, ", "), colText)
 		}
+		rp.row("Machine (default)", strings.Join(m.Machine.DefaultLines(), ", "), colMuted)
 	}
 	if r.Runtime != nil {
 		if lines := r.Runtime.Machine.YMLLines(); len(lines) > 0 {
 			rp.row("Runtime machine", strings.Join(lines, ", "), colText)
 		}
+		rp.row("Runtime machine (default)", strings.Join(r.Runtime.Machine.DefaultLines(), ", "), colMuted)
 	}
 	var pad []string
 	if r.Padmap {

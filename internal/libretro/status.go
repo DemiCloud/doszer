@@ -19,7 +19,7 @@ import (
 
 // The status bar along the window's bottom, hidden in fullscreen: the
 // session's state, speed, disc and mouse on the left, the game's
-// resolution and the core on the right. Each field has a fixed width, so
+// CPU and RAM, resolution and the core on the right. Each field has a fixed width, so
 // nothing moves as values change. Sizes are logical pixels.
 const (
 	barHeight = 22
@@ -53,8 +53,9 @@ type barTexture struct {
 
 // statusBar is the bar's state: what it shows, and its rendered text.
 type statusBar struct {
-	core   string // DOSBox Pure's name and version
-	system string // what boots, from Config.System
+	core    string // DOSBox Pure's name and version
+	system  string // what boots, from Config.System
+	machine string // CPU and RAM (machineText)
 
 	runs      int       // frames run since since
 	since     time.Time // start of the current measurement
@@ -113,6 +114,9 @@ func (h *host) fields() (left, right []barField) {
 	left = append(left, mouse, barField{fmt.Sprintf("%.0f, %.0f", math.Floor(h.posX), math.Floor(h.posY)), "-0000, -0000", barMuted})
 	if h.status.system != "" {
 		right = append(right, barField{"Runtime: " + h.status.system, "", barMuted})
+	}
+	if h.status.machine != "" {
+		right = append(right, barField{h.status.machine, "", barMuted})
 	}
 	if h.texW > 0 {
 		right = append(right, barField{fmt.Sprintf("%d×%d", h.texW, h.texH), "", barMuted})
