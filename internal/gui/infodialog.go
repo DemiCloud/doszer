@@ -481,19 +481,11 @@ func (a *app) infoBody(rp *reporter, d *infoDialog) {
 
 	if m != nil {
 		rp.heading("VM Settings")
-		for _, s := range m.Machine.Settings() {
-			col := colText
-			if s.Source != "Manual" {
-				col = colMuted
-			}
-			rp.row(s.Label, s.Value+" ["+s.Source+"]", col)
-		}
+		rp.settings(m.Machine.Settings())
 	}
 	if r.Runtime != nil {
 		rp.heading("Runtime VM Settings")
-		for _, s := range r.Runtime.Machine.Settings() {
-			rp.row(s.Label, s.Value+" ["+s.Source+"]", colText)
-		}
+		rp.settings(r.Runtime.Machine.Settings())
 	}
 
 	if len(r.Discs) > 0 {

@@ -618,8 +618,13 @@ func Print(w io.Writer, r *Report) {
 // machineLines prints one line per VM setting, resolved, with where the
 // value comes from.
 func machineLines(w io.Writer, mc manifest.Machine) {
-	for _, s := range mc.Settings() {
-		fmt.Fprintf(w, "  %-18s %s [%s]\n", s.Label, s.Value, s.Source)
+	list := mc.Settings()
+	vw := 0
+	for _, s := range list {
+		vw = max(vw, len(s.Value))
+	}
+	for _, s := range list {
+		fmt.Fprintf(w, "  %-18s %-*s [%s]\n", s.Label, vw, s.Value, s.Source)
 	}
 }
 

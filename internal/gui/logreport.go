@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/runlog"
 )
 
@@ -66,6 +67,30 @@ func (rp *reporter) heading(s string) {
 func (rp *reporter) row(label, value string, c rgba) {
 	rp.a.stext(rp.region, sepLine, label, rp.x, rp.y, 13, false, colMuted)
 	rp.text(sepColumn, value, rp.x+rp.labelW(), rp.w-rp.labelW(), 13, false, c)
+}
+
+// settings draws VM settings in three columns (label, value, where the
+// value comes from), each as wide as its longest entry; defaults and
+// autodetected values are muted.
+func (rp *reporter) settings(list []manifest.MachineSetting) {
+	a := rp.a
+	var lw, vw int32
+	for _, s := range list {
+		lw = max(lw, a.textWidth(s.Label, 13, false))
+		vw = max(vw, a.textWidth(s.Value, 13, false))
+	}
+	gap := a.px(16)
+	vx, sx := rp.x+lw+gap, rp.x+lw+vw+2*gap
+	for _, s := range list {
+		c := colText
+		if s.Source != "Manual" {
+			c = colMuted
+		}
+		a.stext(rp.region, sepLine, s.Label, rp.x, rp.y, 13, false, colMuted)
+		a.stext(rp.region, sepColumn, s.Value, vx, rp.y, 13, false, c)
+		a.stext(rp.region, sepColumn, "["+s.Source+"]", sx, rp.y, 13, false, colMuted)
+		rp.y += rp.lh
+	}
 }
 
 // note draws a muted line under the last row's value: why it was chosen.
