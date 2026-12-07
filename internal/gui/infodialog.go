@@ -442,6 +442,15 @@ func (a *app) infoBody(rp *reporter, d *infoDialog) {
 	rp.heading("Runs on")
 	label, _ := kindLabel(g)
 	rp.row("Boots", label, colText)
+	if g.Static != "" {
+		rp.row("Runtime", g.Static+", in the archive", colText)
+	} else if g.Boot != "" {
+		for _, f := range a.files {
+			if f.Shell && f.Runtime != nil && strings.EqualFold(f.Name, g.Boot) {
+				rp.row("Runtime", f.Runtime.Label()+", linked", colText)
+			}
+		}
+	}
 	if len(r.Parents) > 0 {
 		var chain []string
 		for _, pa := range r.Parents {

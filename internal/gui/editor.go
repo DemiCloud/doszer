@@ -53,6 +53,7 @@ type editDialog struct {
 	cpuYear   int      // [machine] cpu_max_year, 0 for none (another speed key is kept)
 	flatten   bool     // layout.flatten: once on, it stays (the files have moved)
 	embed     bool     // repack --embed: the shell's files go into the archive
+	static    string   // the runtime the archive holds ("Name 1.2"), if any
 	dosProgs  []string // the archive's DOS programs and batch files, as DOS paths
 	winProgs  []string // its Windows programs, as paths
 	files     map[string]bool
@@ -110,6 +111,17 @@ func (a *app) openEditorMode(g *library.Game, mode int) {
 	}
 	e.scan()
 	e.fromManifest()
+	// A static archive (§13.2) opens as its runtime's shell, embedded: the
+	// box unchecked links the shell again, a newer shell upgrades it.
+	if g.Static != "" {
+		e.static = g.Static
+		for _, f := range a.files {
+			if f.Shell && !f.missing && f.Runtime != nil && f.Runtime.Label() == g.Static {
+				e.model, e.shell, e.embed = 1, f.Name, true
+				break
+			}
+		}
+	}
 	// The parents it could have: parents (.dosp) beside it that wouldn't
 	// loop, and the one it has.
 	dir := filepath.Dir(g.Path)
@@ -390,7 +402,7 @@ func (a *app) saveEditor() {
 	// WINDOWS.BAT, the icon or flattening (which moves files): then
 	// DOSZ.TOML and DOS.YML decide. Text edits always ask.
 	keeps := func() bool {
-		if e.mode != editSettings || e.bat.changed || e.iconChanged || e.embed || e.flatten != e.m.Layout.Flatten {
+		if e.mode != editSettings || e.bat.changed || e.iconChanged || e.embed || e.static != "" || e.flatten != e.m.Layout.Flatten {
 			return false
 		}
 		m := *e.m
@@ -455,6 +467,9 @@ func (a *app) saveEditor() {
 	args := []string{"repack", "--manifest", tmp.Name()}
 	if e.flatten && !m.Layout.Flatten {
 		args = append(args, "--flatten")
+	}
+	if e.static != "" && m.Boot.Shell != "" {
+		args = append(args, "--shell", m.Boot.Shell) // unembed, or swap with --embed
 	}
 	if e.embed && m.Boot.Shell != "" {
 		args = append(args, "--embed")
@@ -620,6 +635,22 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 	}
 	row("Embed shell", emb != nil)
 	a.checkbox(fx, y, e.embed && emb != nil, "", emb)
+	// The selected shell's version, and the runtime the archive holds now.
+	note := ""
+	for _, f := range a.files {
+		if e.model == 1 && f.Shell && f.Name == e.shell && f.Runtime != nil {
+			note = f.Runtime.Label()
+		}
+	}
+	if e.static != "" {
+		if note != "" {
+			note += ", "
+		}
+		note += "now " + e.static + " (static)"
+	}
+	if note != "" {
+		a.text(note, fx+a.px(40), y+a.px(7), 13, false, colFaint)
+	}
 	y += a.px(48)
 
 	row("Parent", true)

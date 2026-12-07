@@ -80,6 +80,22 @@ func TestRepackUnembedAndSwap(t *testing.T) {
 		t.Errorf("AUTOEXEC.BAT = %q, want the new shell's", c)
 	}
 
+	// Upgrade: the archive's runtime version is gone from the system
+	// directory; the named shell's paths are replaced, changed files too.
+	os.Remove(filepath.Join(sys, "one.dosz"))
+	writeTestShell(t, filepath.Join(sys, "one.dosz"), "Shell One", "1.1", map[string]string{"ONE/RT.EXE": "one new", "AUTOEXEC.BAT": "rem one new\n"})
+	up := filepath.Join(dir, "up.dosz")
+	if _, err := repack.Run(repack.Options{InputPath: settled, OutputPath: up, Shell: "one", Embed: &build.Embed{SystemDir: sys}, SystemDir: sys}); err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	got = readZip(t, up)
+	if rt := readZipFile(t, got["RUNTIME.TOML"]); !strings.Contains(rt, "1.1") {
+		t.Errorf("RUNTIME.TOML = %q, want version 1.1", rt)
+	}
+	if c := readZipFile(t, got["ONE/RT.EXE"]); c != "one new" {
+		t.Errorf("ONE/RT.EXE = %q, want the new one", c)
+	}
+
 	if _, err := repack.Run(repack.Options{InputPath: in, OutputPath: filepath.Join(dir, "x.dosz"), Unembed: true, SystemDir: sys}); err == nil {
 		t.Error("unembedding an archive with no runtime succeeded")
 	}

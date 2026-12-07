@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/build"
 	"github.com/DemiCloud/doszer/internal/manifest"
 	dosruntime "github.com/DemiCloud/doszer/internal/runtime"
+	"github.com/DemiCloud/doszer/internal/status"
 )
 
 // startFiles are what an embedded shell starts (build's startFiles), as
@@ -30,6 +32,7 @@ const maxRuntimeScan = 10000
 // archive's own and stays. An archive with no RUNTIME.TOML only gets the
 // shell named.
 func dropRuntime(entries map[string]build.Entry, m *manifest.Manifest, shell, systemDir string) error {
+	named := shell != ""
 	var rtKey string
 	for k := range entries {
 		if strings.EqualFold(k, "RUNTIME.TOML") {
@@ -55,6 +58,19 @@ func dropRuntime(entries map[string]build.Entry, m *manifest.Manifest, shell, sy
 		return fmt.Errorf("the archive contains %s: finding its files needs a system directory (set paths.system or pass --system-dir)", rt.Label())
 	}
 	found, err := findShell(systemDir, rt)
+	// Replacing the runtime (an upgrade) when its own version is gone from
+	// the system directory: the files at the replacement's paths go, changed
+	// or not, as the replacement brings its own.
+	byPath := false
+	if err != nil && shell != "" {
+		cand := filepath.Join(systemDir, filepath.FromSlash(shell)+".dosz")
+		if filepath.IsLocal(filepath.FromSlash(shell)) {
+			if _, serr := os.Stat(cand); serr == nil {
+				found, err, byPath = cand, nil, true
+				status.Step("%s is not in the system directory: replacing the files at %s's paths", rt.Label(), shell)
+			}
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -87,9 +103,11 @@ func dropRuntime(entries map[string]build.Entry, m *manifest.Manifest, shell, sy
 		if !ok {
 			continue
 		}
-		same, err := sameFile(entries[k], f)
-		if err != nil {
-			return fmt.Errorf("%s: %w", p, err)
+		same := byPath
+		if !same {
+			if same, err = sameFile(entries[k], f); err != nil {
+				return fmt.Errorf("%s: %w", p, err)
+			}
 		}
 		if same {
 			delete(entries, k)
@@ -97,11 +115,15 @@ func dropRuntime(entries map[string]build.Entry, m *manifest.Manifest, shell, sy
 	}
 	delete(entries, rtKey)
 
-	m.Boot.Shell = shell
 	for _, s := range startFiles {
 		if strings.EqualFold(m.Boot.Exec, `C:\`+s) {
 			m.Boot.Exec = "" // what embedding set in place of the shell (§13.2)
 		}
+	}
+	// The shell is named unless the manifest boots something else (an
+	// edited manifest's OS image or program), or the caller named one.
+	if named || (m.Boot.Exec == "" && m.Boot.OS == "" && m.Boot.Shell == "") {
+		m.Boot.Shell = shell
 	}
 	return nil
 }

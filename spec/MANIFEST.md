@@ -893,7 +893,10 @@ as §6.6 leaves it),
 identifying the shell by the `name` and `version` of that manifest, and
 sets `shell` again in place of the `exec` that embedding wrote. It MUST NOT
 remove a file that differs from the shell's, which is the archive's own,
-and MUST fail if it cannot find the runtime to compare with.
+and MUST fail if it cannot find the runtime to compare with. Replacing the
+runtime with another (an upgrade) MAY instead remove the files at the
+replacement's paths whether they differ or not, since the replacement
+brings its own.
 
 An implementation MAY let a user embed a runtime whose manifest lacks
 `redistributable = true` (e.g. an operating system the user installed), only
