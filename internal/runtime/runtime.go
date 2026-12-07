@@ -34,6 +34,14 @@ type Runtime struct {
 	Machine manifest.Machine `json:"machine,omitempty" yaml:"machine,omitempty" toml:"machine,omitempty"`
 }
 
+// Label is the runtime as shown: its name and, if it has one, its version.
+func (r *Runtime) Label() string {
+	if r.Version == "" {
+		return r.Name
+	}
+	return r.Name + " " + r.Version
+}
+
 var tagRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 
 // standard maps the defined tags (§13) to what a program needs. Win32

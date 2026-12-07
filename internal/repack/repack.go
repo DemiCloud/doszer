@@ -42,6 +42,8 @@ type Options struct {
 	Add          map[string]string // files to add or replace: path in the archive -> file on disk (an icon, a tool)
 	Remove       []string          // files to leave out (case-insensitive paths), before Add and [[file]]
 
+	Unembed    bool              // take out the runtime the archive contains and name its shell again (§13.2)
+	Shell      string            // name this shell (as boot.shell has it), replacing the runtime the archive contains; with Embed, embed it
 	Embed      *build.Embed      // include the shell the manifest names (spec §13.2)
 	SystemDir  string            // where the manifest's shell or OS image is looked up, for its runtime's [machine] (§13.3)
 	Provenance *build.Provenance // recorded in the archive comment, if set (§8.4)
@@ -123,6 +125,12 @@ func Run(opts Options) (*build.Result, error) {
 			if em, err := manifest.Parse(own, defaultName); err == nil {
 				applied = &em.Layout
 			}
+		}
+	}
+
+	if opts.Unembed || opts.Shell != "" {
+		if err := dropRuntime(entries, m, opts.Shell, opts.SystemDir); err != nil {
+			return nil, fmt.Errorf("%s: %w", opts.InputPath, err)
 		}
 	}
 

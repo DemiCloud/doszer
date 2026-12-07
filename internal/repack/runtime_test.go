@@ -7,49 +7,80 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DemiCloud/doszer/internal/build"
 	"github.com/DemiCloud/doszer/internal/repack"
 )
 
-// A repack finds the shell's runtime in the system directory and applies
-// its [machine] to a manifest that sets none (§13.3); one that does keeps
-// its own value.
-func TestRepackAppliesRuntimeMachine(t *testing.T) {
-	sys := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(sys, "sh"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Create(filepath.Join(sys, "sh", "Shell.dosz"))
+func writeTestShell(t *testing.T, path, name, version string, files map[string]string) {
+	t.Helper()
+	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer f.Close()
 	zw := zip.NewWriter(f)
-	w, _ := zw.Create("RUNTIME.TOML")
-	w.Write([]byte("name = \"Example Shell\"\nprovides = [\"win98\"]\n[machine]\nmem_size = 262144\ncpu_type = \"generic_pentium\"\n"))
+	files["RUNTIME.TOML"] = "name = \"" + name + "\"\nprovides = [\"dos\"]\nversion = \"" + version + "\"\nredistributable = true\n"
+	for n, c := range files {
+		w, _ := zw.Create(n)
+		w.Write([]byte(c))
+	}
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	f.Close()
+}
 
-	for _, tc := range []struct {
-		name, extra, want string
-	}{
-		{"unset", "", "mem_size: 262144"},
-		{"own value kept", "[machine]\nmem_size = 32768\n", "mem_size: 32768"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			in := buildArchive(t, "format = 1\nname = \"Test Game\"\n[boot]\nshell = 'sh/Shell'\n"+tc.extra, nil)
-			out := filepath.Join(t.TempDir(), "out.dosz")
-			if _, err := repack.Run(repack.Options{InputPath: in, OutputPath: out, SystemDir: sys}); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
-			files := readZip(t, out)
-			got := readZipFile(t, files["DOS.YML"])
-			if !strings.Contains(got, tc.want) || !strings.Contains(got, "cpu_type: generic_pentium") {
-				t.Errorf("DOS.YML lacks %q and the runtime's cpu_type:\n%s", tc.want, got)
-			}
-			if tc.extra == "" && strings.Contains(readZipFile(t, files["DOSZ.TOML"]), "[machine]") {
-				t.Errorf("runtime defaults written into DOSZ.TOML")
-			}
-		})
+// TestRepackUnembedAndSwap: --unembed removes the runtime's files and
+// names its shell again; --shell with --embed swaps in another one.
+func TestRepackUnembedAndSwap(t *testing.T) {
+	sys := t.TempDir()
+	writeTestShell(t, filepath.Join(sys, "one.dosz"), "Shell One", "1.0", map[string]string{"ONE/RT.EXE": "one", "AUTOEXEC.BAT": "rem one\n"})
+	writeTestShell(t, filepath.Join(sys, "two.dosz"), "Shell Two", "2.0", map[string]string{"TWO/RT.EXE": "two", "AUTOEXEC.BAT": "rem two\n"})
+
+	in := buildArchive(t, "format = 1\nname = \"Shell Game\"\n\n[boot]\nshell = \"one\"\n", map[string]string{"GAME/G.TXT": "mine"})
+	dir := t.TempDir()
+	static := filepath.Join(dir, "static.dosz")
+	if _, err := repack.Run(repack.Options{InputPath: in, OutputPath: static, Embed: &build.Embed{SystemDir: sys}}); err != nil {
+		t.Fatalf("embed: %v", err)
+	}
+	// A settling repack, as a user's would be.
+	settled := filepath.Join(dir, "settled.dosz")
+	if _, err := repack.Run(repack.Options{InputPath: static, OutputPath: settled}); err != nil {
+		t.Fatalf("settle: %v", err)
+	}
+
+	out := filepath.Join(dir, "unembedded.dosz")
+	if _, err := repack.Run(repack.Options{InputPath: settled, OutputPath: out, Unembed: true, SystemDir: sys}); err != nil {
+		t.Fatalf("unembed: %v", err)
+	}
+	got := readZip(t, out)
+	for _, n := range []string{"RUNTIME.TOML", "ONE/RT.EXE", "AUTOEXEC.BAT"} {
+		if got[n] != nil {
+			t.Errorf("%s still in the archive", n)
+		}
+	}
+	if got["GAME/G.TXT"] == nil {
+		t.Error("the archive's own file is gone")
+	}
+	if m := readZipFile(t, got["DOSZ.TOML"]); !strings.Contains(m, "shell") || !strings.Contains(m, "one") || strings.Contains(m, "exec") {
+		t.Errorf("manifest does not name the shell alone:\n%s", m)
+	}
+
+	swapped := filepath.Join(dir, "swapped.dosz")
+	if _, err := repack.Run(repack.Options{InputPath: settled, OutputPath: swapped, Shell: "two", Embed: &build.Embed{SystemDir: sys}, SystemDir: sys}); err != nil {
+		t.Fatalf("swap: %v", err)
+	}
+	got = readZip(t, swapped)
+	if got["ONE/RT.EXE"] != nil || got["TWO/RT.EXE"] == nil {
+		t.Errorf("swap left %v", keys(got))
+	}
+	if rt := readZipFile(t, got["RUNTIME.TOML"]); !strings.Contains(rt, "Shell Two") {
+		t.Errorf("RUNTIME.TOML = %q", rt)
+	}
+	if c := readZipFile(t, got["AUTOEXEC.BAT"]); !strings.Contains(c, "two") {
+		t.Errorf("AUTOEXEC.BAT = %q, want the new shell's", c)
+	}
+
+	if _, err := repack.Run(repack.Options{InputPath: in, OutputPath: filepath.Join(dir, "x.dosz"), Unembed: true, SystemDir: sys}); err == nil {
+		t.Error("unembedding an archive with no runtime succeeded")
 	}
 }

@@ -887,6 +887,14 @@ root `RUNTIME.TOML` and no `shell` therefore says "this archive contains a
 runtime, and it is this version": an implementation SHOULD show the
 runtime's `name` and `version` for it.
 
+An implementation MAY reverse embedding: it removes the root `RUNTIME.TOML`
+and the files that the archive has as the runtime's shell does (a text file
+as §6.6 leaves it),
+identifying the shell by the `name` and `version` of that manifest, and
+sets `shell` again in place of the `exec` that embedding wrote. It MUST NOT
+remove a file that differs from the shell's, which is the archive's own,
+and MUST fail if it cannot find the runtime to compare with.
+
 An implementation MAY let a user embed a runtime whose manifest lacks
 `redistributable = true` (e.g. an operating system the user installed), only
 on an explicit request, and MUST then say so in the archive comment (§8.4)

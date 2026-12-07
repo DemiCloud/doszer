@@ -1818,6 +1818,8 @@ func runRepack(args []string) error {
 	flatten := fs.Bool("flatten", false, "")
 	embed := fs.Bool("embed", false, "")
 	embedPrivate := fs.Bool("embed-private", false, "")
+	unembed := fs.Bool("unembed", false, "")
+	shell := fs.String("shell", "", "")
 	const help = `doszer repack - rebuild an archive from its embedded manifest
 
 Usage: doszer repack [options] INPUT.dosz [OUTPUT.dosz]
@@ -1826,7 +1828,9 @@ Options:
       --add PATH=FILE     add FILE to the archive as PATH, replacing any (repeatable)
   -n, --dry-run           print the rebuild plan without writing an archive
 ` + flagEmbed + flagFlatten + `      --manifest FILE     use this manifest instead of the archive's embedded one
-` + flagOggQuality + flagStrict + flagNoLog + flagFormatText + flagHelp
+` + flagOggQuality + `      --shell NAME        use this shell instead of the runtime the archive contains
+` + flagStrict + `      --unembed           take out the runtime the archive contains, naming its shell
+` + flagNoLog + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
 		return err
 	}
@@ -1844,6 +1848,8 @@ Options:
 		OggQuality:   flagOr(fs, "ogg-quality", *oggQuality, cfg.Build.OggQuality),
 		Embed:        embedOption(*embed, *embedPrivate, cfg.Paths.System),
 		SystemDir:    stringOr(cfg.Paths.System, config.FindSystemDir().Path),
+		Unembed:      *unembed,
+		Shell:        strings.TrimSuffix(strings.ReplaceAll(*shell, `\`, "/"), ".dosz"),
 	}
 	for _, a := range *add {
 		p, f, ok := strings.Cut(a, "=")

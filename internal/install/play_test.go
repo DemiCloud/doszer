@@ -379,12 +379,15 @@ func TestPlayRuntime(t *testing.T) {
 }
 
 func TestBootSystem(t *testing.T) {
+	if got := bootSystem("", "Cork 1.2"); got != "Cork 1.2 (static)" {
+		t.Errorf("bootSystem static = %q", got)
+	}
 	for boot, want := range map[string]string{
 		"":                       "No runtime",
 		"O*Windows 98 (games)":   "Windows 98 (games)",
 		"S*sub/Windows 3.1.dosz": "Windows 3.1",
 	} {
-		if got := bootSystem(boot); got != want {
+		if got := bootSystem(boot, ""); got != want {
 			t.Errorf("bootSystem(%q) = %q, want %q", boot, got, want)
 		}
 	}

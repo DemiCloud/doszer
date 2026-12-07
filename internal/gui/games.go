@@ -562,6 +562,9 @@ func (a *app) chip(g *library.Game, x, y int32) {
 
 func kindLabel(g *library.Game) (string, rgba) {
 	if g.Kind == library.KindDOS {
+		if g.Static != "" {
+			return g.Static + " (static)", colOS
+		}
 		return "No runtime", colDOS
 	}
 	return g.System, colOS

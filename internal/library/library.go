@@ -22,6 +22,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
 	"github.com/DemiCloud/doszer/internal/puredos"
+	dosruntime "github.com/DemiCloud/doszer/internal/runtime"
 )
 
 // Kind is how an archive boots, for showing.
@@ -42,6 +43,7 @@ type Game struct {
 	Name       string        // the manifest's, else the file name without extension
 	Kind       Kind          //
 	System     string        // the shell or OS image it boots, without directories ("Windows 98"), or ""
+	Static     string        // the runtime the archive contains (root RUNTIME.TOML, spec §13.2), "Name Version", or ""
 	Boot       string        // the same as boot.shell or boot.os has it ("dosbox_pure/Windows 98"), or ""
 	Size       int64         //
 	Modified   time.Time     //
@@ -208,7 +210,16 @@ func read(dir, p string, dat *puredos.DB) Game {
 			if data, err := small(f, 4<<20); err == nil {
 				g.Icon = data
 			}
+		case strings.EqualFold(f.Name, "RUNTIME.TOML"):
+			if data, err := small(f, 64<<10); err == nil {
+				if r, err := dosruntime.Parse(data); err == nil {
+					g.Static = r.Label()
+				}
+			}
 		}
+	}
+	if g.Boot != "" {
+		g.Static = "" // it names a runtime: a stray RUNTIME.TOML is just a file
 	}
 	// No disc for Redump to vouch for: its files may match a Pure DOS DAT
 	// set, read from the central directory.

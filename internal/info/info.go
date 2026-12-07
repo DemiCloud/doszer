@@ -598,11 +598,7 @@ func Print(w io.Writer, r *Report) {
 		machineLines(w, m.Machine.SettingsWith(r.YMLMachine))
 	}
 	if r.Runtime != nil {
-		name := r.Runtime.Name
-		if r.Runtime.Version != "" {
-			name += " " + r.Runtime.Version
-		}
-		line("Provides", "%s (%s)", strings.Join(r.Runtime.Provides, ", "), name)
+		line("Provides", "%s (%s)", strings.Join(r.Runtime.Provides, ", "), r.Runtime.Label())
 		fmt.Fprintln(w, "Runtime VM Settings:")
 		machineLines(w, r.Runtime.Machine.Settings())
 	}

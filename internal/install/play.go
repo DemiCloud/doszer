@@ -12,6 +12,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/interrupt"
 	"github.com/DemiCloud/doszer/internal/manifest"
+	dosruntime "github.com/DemiCloud/doszer/internal/runtime"
 	"github.com/DemiCloud/doszer/internal/zipw"
 )
 
@@ -38,7 +39,7 @@ func Play(archive, systemDir, saveDir string, fresh bool, options map[string]str
 		return Env{}, err
 	}
 	name := strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
-	boot, title, err := readArchive(abs, name)
+	boot, title, static, err := readArchive(abs, name)
 	if err != nil {
 		return Env{}, err
 	}
@@ -89,7 +90,7 @@ func Play(archive, systemDir, saveDir string, fresh bool, options map[string]str
 		Content:     abs,
 		Dir:         dir,
 		Title:       "Doszer (" + title + ")",
-		System:      bootSystem(boot),
+		System:      bootSystem(boot, static),
 		CoreOptions: coreOpts,
 		State:       state,
 	}
@@ -285,11 +286,12 @@ func sessionOptions(extra map[string]string) (map[string]string, error) {
 // readArchive returns the first line of archive's AUTOBOOT.DBP (what
 // DOSBox Pure starts: dosbox_pure_run.h, ReadAutoBoot), or "" if it has
 // none, and the game's name from its embedded manifest, else fallback.
-// It also checks that archive is a ZIP at all.
-func readArchive(archive, fallback string) (boot, name string, err error) {
+// static is the runtime the archive contains (its root RUNTIME.TOML,
+// "Name Version"), or "". It also checks that archive is a ZIP at all.
+func readArchive(archive, fallback string) (boot, name, static string, err error) {
 	zr, err := zip.OpenReader(archive)
 	if err != nil {
-		return "", "", fmt.Errorf("%s: %w", archive, err)
+		return "", "", "", fmt.Errorf("%s: %w", archive, err)
 	}
 	defer zr.Close()
 	name = fallback
@@ -298,10 +300,16 @@ func readArchive(archive, fallback string) (boot, name string, err error) {
 		case strings.EqualFold(f.Name, "AUTOBOOT.DBP"):
 			data, err := readSmall(f)
 			if err != nil {
-				return "", "", fmt.Errorf("%s: AUTOBOOT.DBP: %w", archive, err)
+				return "", "", "", fmt.Errorf("%s: AUTOBOOT.DBP: %w", archive, err)
 			}
 			line, _, _ := strings.Cut(string(data), "\n")
 			boot = strings.TrimRight(line, "\r")
+		case strings.EqualFold(f.Name, "RUNTIME.TOML"):
+			if data, err := readSmall(f); err == nil {
+				if r, err := dosruntime.Parse(data); err == nil {
+					static = r.Label()
+				}
+			}
 		case f.Name == manifest.FileName:
 			// Only for the title: a manifest that doesn't parse leaves
 			// the fallback.
@@ -312,7 +320,7 @@ func readArchive(archive, fallback string) (boot, name string, err error) {
 			}
 		}
 	}
-	return boot, name, nil
+	return boot, name, static, nil
 }
 
 // readSmall reads an archive entry of at most 1 MiB.
@@ -326,10 +334,15 @@ func readSmall(f *zip.File) ([]byte, error) {
 }
 
 // bootSystem is what boot ("O*name", "S*name") starts, as the status bar
-// names it: the shell or image's name, "No runtime" for neither.
-func bootSystem(boot string) string {
+// names it: the shell or image's name; for neither, the runtime the
+// archive contains (static, "Name Version") marked "static", else
+// "No runtime".
+func bootSystem(boot, static string) string {
 	if kind, p, ok := strings.Cut(boot, "*"); ok && (kind == "O" || kind == "S") {
 		return strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
+	}
+	if static != "" {
+		return static + " (static)"
 	}
 	return "No runtime"
 }
