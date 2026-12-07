@@ -43,9 +43,10 @@ type Report struct {
 	Programs                 int
 	Need                     platform.Need // what the programs need (platform.Needs)
 	Discs                    []Disc
-	Padmap, DOSYML, Frontend bool         // PADMAP.DBP, DOS.YML, FRONTEND.DBP present
-	Icon                     string       // DOSZ.ICO's image sizes
-	Runtime                  *rtm.Runtime // RUNTIME.TOML (a shell's declaration), nil: none or invalid
+	Padmap, DOSYML, Frontend bool             // PADMAP.DBP, DOS.YML, FRONTEND.DBP present
+	YMLMachine               manifest.Machine // the machine keys DOS.YML sets (a runtime's defaults too)
+	Icon                     string           // DOSZ.ICO's image sizes
+	Runtime                  *rtm.Runtime     // RUNTIME.TOML (a shell's declaration), nil: none or invalid
 
 	Source bool // a source directory (ReadSource): no hashes, compression or parents
 
@@ -149,6 +150,11 @@ func ReadWith(p string, dat *puredos.DB) (*Report, error) {
 	r.Need = platform.Needs(progs)
 	_, r.Padmap = byName["PADMAP.DBP"]
 	_, r.DOSYML = byName["DOS.YML"]
+	if e := byName["DOS.YML"]; e != nil && e.UncompressedSize64 <= maxRead {
+		if data, err := readAll(e); err == nil {
+			r.YMLMachine = manifest.MachineFromYML(data)
+		}
+	}
 	_, r.Frontend = byName["FRONTEND.DBP"]
 	if e := byName["DOSZ.ICO"]; e != nil && e.UncompressedSize64 <= maxRead {
 		if data, err := readAll(e); err == nil && len(data) <= maxRead {
@@ -589,7 +595,7 @@ func Print(w io.Writer, r *Report) {
 	}
 	if m != nil {
 		fmt.Fprintln(w, "VM Settings:")
-		machineLines(w, m.Machine)
+		machineLines(w, m.Machine.SettingsWith(r.YMLMachine))
 	}
 	if r.Runtime != nil {
 		name := r.Runtime.Name
@@ -598,7 +604,7 @@ func Print(w io.Writer, r *Report) {
 		}
 		line("Provides", "%s (%s)", strings.Join(r.Runtime.Provides, ", "), name)
 		fmt.Fprintln(w, "Runtime VM Settings:")
-		machineLines(w, r.Runtime.Machine)
+		machineLines(w, r.Runtime.Machine.Settings())
 	}
 
 	if m != nil && strings.TrimSpace(m.Notes) != "" {
@@ -617,8 +623,7 @@ func Print(w io.Writer, r *Report) {
 
 // machineLines prints one line per VM setting, resolved, with where the
 // value comes from.
-func machineLines(w io.Writer, mc manifest.Machine) {
-	list := mc.Settings()
+func machineLines(w io.Writer, list []manifest.MachineSetting) {
 	vw := 0
 	for _, s := range list {
 		vw = max(vw, len(s.Value))

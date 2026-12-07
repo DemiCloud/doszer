@@ -236,6 +236,22 @@ func MachineValue(key, val string) (any, error) {
 	return nil, fmt.Errorf("%s: not a [machine] key", key)
 }
 
+// MachineFromYML reads the [machine] keys out of DOS.YML's text; lines that
+// are not a valid key and value are skipped.
+func MachineFromYML(data []byte) Machine {
+	mc := Machine{}
+	for _, l := range strings.Split(strings.ReplaceAll(string(data), "\r", ""), "\n") {
+		k, v, ok := strings.Cut(l, ":")
+		if !ok {
+			continue
+		}
+		if val, err := MachineValue(strings.TrimSpace(k), strings.TrimSpace(v)); err == nil {
+			mc[strings.TrimSpace(k)] = val
+		}
+	}
+	return mc
+}
+
 // DefaultLines returns the DOS.YML lines of the keys mc leaves unset that
 // have a fixed DOSBox Pure default, in MachineKeys' order.
 func (mc Machine) DefaultLines() []string {
@@ -278,22 +294,29 @@ var machineCPU = map[string]string{
 // (Manual) and every unset key with a fixed DOSBox Pure default (Default),
 // in MachineKeys' order, with values spelled out (cpu_type auto is what it
 // resolves to, sizes in MB). mc must have been validated.
-func (mc Machine) Settings() []MachineSetting {
+func (mc Machine) Settings() []MachineSetting { return mc.SettingsWith(nil) }
+
+// SettingsWith is Settings with the keys of yml (an archive's DOS.YML,
+// MachineFromYML) that mc leaves unset shown as "DOS.YML": what a runtime's
+// [machine] put there (§13.3).
+func (mc Machine) SettingsWith(yml Machine) []MachineSetting {
 	var out []MachineSetting
 	for _, k := range MachineKeys {
 		v, set := mc[k.Name]
+		src := "Manual"
+		if !set {
+			v, set = yml[k.Name]
+			src = "DOS.YML"
+		}
 		var s string
 		switch {
 		case set:
 			s = machineString(v)
 		case k.Default != "":
 			s = k.Default
+			src = "Default"
 		default:
 			continue
-		}
-		src := "Default"
-		if set {
-			src = "Manual"
 		}
 		switch k.Name {
 		case "cpu_type":

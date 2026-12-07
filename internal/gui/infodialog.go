@@ -481,7 +481,7 @@ func (a *app) infoBody(rp *reporter, d *infoDialog) {
 
 	if m != nil {
 		rp.heading("VM Settings")
-		rp.settings(m.Machine.Settings())
+		rp.settings(m.Machine.SettingsWith(r.YMLMachine))
 	}
 	if r.Runtime != nil {
 		rp.heading("Runtime VM Settings")
