@@ -18,7 +18,8 @@ var cpuNames = map[string]string{
 
 // machineText is the CPU and RAM of the run for the status bar: the core
 // options, with the DOS.YML at the root of the content archive over them
-// (DOSBox Pure applies it at startup). A parent's DOS.YML is not read.
+// (DOSBox Pure applies it at startup); parents' DOS.YML come first, the
+// child's over them.
 func machineText(content string, opts map[string]string) string {
 	cpu, mem := opts["dosbox_pure_cpu_type"], opts["dosbox_pure_memory_size"]
 	if cpu == "" {
@@ -32,7 +33,7 @@ func machineText(content string, opts map[string]string) string {
 		memMB = n
 	}
 	if strings.EqualFold(filepath.Ext(content), ".dosz") {
-		for _, l := range dosYML(content) {
+		for _, l := range dosYMLChain(content) {
 			k, v, ok := strings.Cut(l, ":")
 			v = strings.TrimSpace(v)
 			switch {
@@ -52,6 +53,36 @@ func machineText(content string, opts map[string]string) string {
 	}
 	ram := strconv.Itoa(memMB) + " MB"
 	return name + " · " + ram
+}
+
+// dosYMLChain is the DOS.YML lines of the archive at path and of its parents
+// (zero-byte root `<name>.parent` entries, resolved in the archive's
+// directory, drive_zip.cpp zipDriveImpl), the oldest parent's first.
+func dosYMLChain(path string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for depth := 0; path != "" && depth < 16 && !seen[path]; depth++ {
+		seen[path] = true
+		out = append(dosYML(path), out...)
+		path = parentOf(path)
+	}
+	return out
+}
+
+// parentOf is the parent archive of the one at path, or "".
+func parentOf(path string) string {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return ""
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		name, ok := strings.CutSuffix(f.Name, ".parent")
+		if ok && f.UncompressedSize64 == 0 && name != "" && !strings.ContainsAny(name, `/\`) {
+			return filepath.Join(filepath.Dir(path), name)
+		}
+	}
+	return ""
 }
 
 // dosYML is the lines of DOS.YML in the root of the archive at path; none

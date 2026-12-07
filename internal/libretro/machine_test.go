@@ -21,12 +21,28 @@ func TestMachineText(t *testing.T) {
 		f.Close()
 		return p
 	}
+	child := func(name, parent, yml string) string {
+		p := filepath.Join(dir, name)
+		f, _ := os.Create(p)
+		zw := zip.NewWriter(f)
+		zw.Create(parent + ".parent")
+		if yml != "" {
+			w, _ := zw.Create("DOS.YML")
+			w.Write([]byte(yml))
+		}
+		zw.Close()
+		f.Close()
+		return p
+	}
+	mk("rt.dosz", "cpu_type: generic_pentium\nmem_size: 65536\n")
 	tests := []struct {
 		name    string
 		content string
 		opts    map[string]string
 		want    string
 	}{
+		{"parent defaults", child("c.dosz", "rt.dosz", ""), nil, "Pentium · 64 MB"},
+		{"child over parent", child("d.dosz", "rt.dosz", "mem_size: 32768\n"), nil, "Pentium · 32 MB"},
 		{"defaults", "x.iso", nil, "Auto · 16 MB"},
 		{"options", "x.iso", map[string]string{"dosbox_pure_cpu_type": "pentium_mmx", "dosbox_pure_memory_size": "64"}, "Pentium MMX · 64 MB"},
 		{"no extended", "x.iso", map[string]string{"dosbox_pure_memory_size": "none"}, "Auto · 0 MB"},
