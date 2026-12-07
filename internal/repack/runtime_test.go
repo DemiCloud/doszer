@@ -33,8 +33,8 @@ func TestRepackAppliesRuntimeMachine(t *testing.T) {
 	for _, tc := range []struct {
 		name, extra, want string
 	}{
-		{"unset", "", "mem_size = 262144"},
-		{"own value kept", "[machine]\nmem_size = 32768\n", "mem_size = 32768"},
+		{"unset", "", "mem_size: 262144"},
+		{"own value kept", "[machine]\nmem_size = 32768\n", "mem_size: 32768"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := buildArchive(t, "format = 1\nname = \"Test Game\"\n[boot]\nshell = 'sh/Shell'\n"+tc.extra, nil)
@@ -42,9 +42,13 @@ func TestRepackAppliesRuntimeMachine(t *testing.T) {
 			if _, err := repack.Run(repack.Options{InputPath: in, OutputPath: out, SystemDir: sys}); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
-			got := readZipFile(t, readZip(t, out)["DOSZ.TOML"])
-			if !strings.Contains(got, tc.want) {
-				t.Errorf("DOSZ.TOML lacks %q:\n%s", tc.want, got)
+			files := readZip(t, out)
+			got := readZipFile(t, files["DOS.YML"])
+			if !strings.Contains(got, tc.want) || !strings.Contains(got, "cpu_type: generic_pentium") {
+				t.Errorf("DOS.YML lacks %q and the runtime's cpu_type:\n%s", tc.want, got)
+			}
+			if tc.extra == "" && strings.Contains(readZipFile(t, files["DOSZ.TOML"]), "[machine]") {
+				t.Errorf("runtime defaults written into DOSZ.TOML")
 			}
 		})
 	}

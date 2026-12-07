@@ -853,10 +853,11 @@ table makes the runtime manifest invalid.
 An implementation that builds an archive whose runtime (the `shell` or `os`
 it names, or the one it embeds, §13.2) has such a table SHOULD treat the
 table's keys as if the archive's own `[machine]` set them, except that a key
-the archive's own `[machine]` sets wins. The result is part of the manifest
-the archive embeds (§8.3), so `DOS.YML` (§6.8.3) still follows from that
-manifest alone, and a rebuild from it does not read the runtime again. A
-build that cannot find the runtime applies nothing.
+the archive's own `[machine]` sets wins. The result applies to `DOS.YML`
+(§6.8.3) only: the manifest the archive embeds (§8.3) keeps just the
+archive's own `[machine]`, so a rebuild from it reads the runtime again and
+follows a changed runtime. A build that cannot find the runtime applies
+nothing.
 
 ### 13.2 Embedded runtimes
 

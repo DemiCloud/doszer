@@ -340,8 +340,10 @@ func runPipeline(fs *fileSet, m *manifest.Manifest, opts Options, pathWarnings, 
 	if rtm == nil {
 		rtm = findRuntime(opts.SystemDir, m)
 	}
-	applyRuntimeMachine(m, rtm)
 	if err := addRuntimeFiles(fs, m, effectiveName); err != nil {
+		return nil, err
+	}
+	if err := addRuntimeMachine(fs, m, rtm); err != nil {
 		return nil, err
 	}
 

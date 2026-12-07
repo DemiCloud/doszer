@@ -3,6 +3,7 @@ package build
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/DemiCloud/doszer/internal/manifest"
@@ -36,6 +37,30 @@ func TestApplyRuntimeMachine(t *testing.T) {
 	}
 	if len(rt.Machine) != 2 || rt.Machine["mem_size"] != int64(65536) {
 		t.Errorf("runtime changed: %v", rt.Machine)
+	}
+}
+
+func TestAddRuntimeMachine(t *testing.T) {
+	rt := &dosruntime.Runtime{Machine: manifest.Machine{"mem_size": int64(65536), "cpu_type": "generic_pentium"}}
+	fs := newFileSet()
+	fs.set("DOS.YML", dataEntry([]byte("cpu_type: generic_pentium_mmx\r\n"), Epoch))
+	m := &manifest.Manifest{Machine: manifest.Machine{"mem_size": int64(8192)}}
+	if err := addRuntimeMachine(fs, m, rt); err != nil {
+		t.Fatal(err)
+	}
+	e, _ := fs.get("DOS.YML")
+	b, _ := e.peek()
+	got := string(b)
+	for _, want := range []string{"cpu_type: generic_pentium\r\n", "mem_size: 8192\r\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("DOS.YML lacks %q: %q", want, got)
+		}
+	}
+	if strings.Contains(got, "mmx") {
+		t.Errorf("stale cpu_type kept: %q", got)
+	}
+	if len(m.Machine) != 1 || m.Machine["mem_size"] != int64(8192) {
+		t.Errorf("manifest machine changed: %v", m.Machine)
 	}
 }
 

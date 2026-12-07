@@ -231,3 +231,26 @@ func applyRuntimeMachine(m *manifest.Manifest, rt *dosruntime.Runtime) {
 	}
 	m.Machine = merged
 }
+
+// addRuntimeMachine renders the runtime's [machine] defaults into DOS.YML
+// (§13.3). The embedded manifest keeps only the game's own [machine], so a
+// repack picks up a changed runtime.
+func addRuntimeMachine(fs *fileSet, m *manifest.Manifest, rt *dosruntime.Runtime) error {
+	if rt == nil || len(rt.Machine) == 0 {
+		return nil
+	}
+	merged := *m
+	applyRuntimeMachine(&merged, rt)
+	var existing []byte
+	if e, ok := fs.get("DOS.YML"); ok {
+		b, err := e.peek()
+		if err != nil {
+			return fmt.Errorf("DOS.YML: %w", err)
+		}
+		existing = b
+	}
+	if data := BuildDOSYML(&merged, existing); data != nil {
+		fs.set("DOS.YML", dataEntry(data, Epoch))
+	}
+	return nil
+}
