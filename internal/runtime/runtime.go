@@ -14,6 +14,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
 )
 
@@ -29,6 +30,8 @@ type Runtime struct {
 	Version string `json:"version,omitempty" yaml:"version,omitempty" toml:"version,omitempty"`
 	// Redistributable: the terms allow it in an archive given to others (§13.2).
 	Redistributable bool `json:"redistributable,omitempty" yaml:"redistributable,omitempty" toml:"redistributable,omitempty"`
+	// Machine is the settings the runtime needs, as [machine] (§13.3).
+	Machine manifest.Machine `json:"machine,omitempty" yaml:"machine,omitempty" toml:"machine,omitempty"`
 }
 
 var tagRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
@@ -64,6 +67,9 @@ func Parse(data []byte) (*Runtime, error) {
 			errs = append(errs, fmt.Errorf("provides: %q twice", t))
 		}
 		seen[t] = true
+	}
+	if err := r.Machine.Validate(); err != nil {
+		errs = append(errs, err)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, fmt.Errorf("runtime manifest: %w", err)

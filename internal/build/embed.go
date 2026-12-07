@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -183,4 +184,50 @@ func archiveRuntime(fs *fileSet) *dosruntime.Runtime {
 		return nil
 	}
 	return r
+}
+
+// findRuntime is the runtime manifest of the shell or OS image m boots in
+// systemDir; nil when there is none or it cannot be read.
+func findRuntime(systemDir string, m *manifest.Manifest) *dosruntime.Runtime {
+	if systemDir == "" {
+		return nil
+	}
+	var cands []string
+	shell := m.Boot.Shell != ""
+	if shell {
+		cands = []string{m.Boot.Shell + ".dosz"}
+	} else if m.Boot.OS != "" {
+		for _, ext := range []string{".vhd", ".img", ".VHD", ".IMG"} {
+			cands = append(cands, m.Boot.OS+ext)
+		}
+	}
+	for _, c := range cands {
+		rel := filepath.FromSlash(c)
+		if !filepath.IsLocal(rel) {
+			return nil
+		}
+		p := filepath.Join(systemDir, rel)
+		if _, err := os.Stat(p); err != nil {
+			continue
+		}
+		rt, _ := dosruntime.Read(p, shell)
+		return rt
+	}
+	return nil
+}
+
+// applyRuntimeMachine sets the runtime's [machine] keys on m unless m sets
+// them itself (§13.3).
+func applyRuntimeMachine(m *manifest.Manifest, rt *dosruntime.Runtime) {
+	if rt == nil || len(rt.Machine) == 0 {
+		return
+	}
+	merged := manifest.Machine{}
+	for k, v := range rt.Machine {
+		merged[k] = v
+	}
+	for k, v := range m.Machine {
+		merged[k] = v
+	}
+	m.Machine = merged
 }

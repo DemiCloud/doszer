@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -86,6 +87,11 @@ func (mc Machine) Sets(key string) bool {
 	}
 	_, ok := mc[key]
 	return ok
+}
+
+// Validate checks [machine]'s values (§11), all errors together.
+func (mc Machine) Validate() error {
+	return errors.Join(mc.validate()...)
 }
 
 // validate checks [machine]'s values (§11).

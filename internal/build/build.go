@@ -43,6 +43,10 @@ type Options struct {
 	// Embed, if set, includes the shell the manifest names in the archive (§13.2).
 	Embed *Embed
 
+	// SystemDir, if set, is where the manifest's shell or OS image is looked
+	// up for the runtime's [machine] defaults (§13.3).
+	SystemDir string
+
 	// BeforeRename, if set, is called once the archive is written and
 	// before it is renamed into place: Repack's caller closes its input
 	// archive there, which Windows can't replace while it is open.
@@ -332,6 +336,11 @@ func runPipeline(fs *fileSet, m *manifest.Manifest, opts Options, pathWarnings, 
 	if err := addIcon(fs, m, fs.mediaIcon); err != nil {
 		return nil, err
 	}
+	rtm := res.Embedded
+	if rtm == nil {
+		rtm = findRuntime(opts.SystemDir, m)
+	}
+	applyRuntimeMachine(m, rtm)
 	if err := addRuntimeFiles(fs, m, effectiveName); err != nil {
 		return nil, err
 	}

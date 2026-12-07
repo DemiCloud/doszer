@@ -31,6 +31,8 @@ func TestParse(t *testing.T) {
 		{"duplicate", "name = \"X\"\nprovides = [\"win98\", \"win98\"]\n", "twice"},
 		{"all errors", "provides = [\"A\"]\n", "name is required"},
 		{"not toml", "name = ", "runtime manifest"},
+		{"machine", "name = \"X\"\nprovides = [\"win98\"]\n[machine]\nmem_size = 65536\n", ""},
+		{"machine bad", "name = \"X\"\nprovides = [\"win98\"]\n[machine]\nmem_size = 1000\n", "machine.mem_size"},
 	}
 	for _, tc := range tests {
 		_, err := Parse([]byte(tc.in))

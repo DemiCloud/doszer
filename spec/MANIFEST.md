@@ -795,6 +795,7 @@ The names are matched case-insensitively. A runtime manifest is never named
 | `license` | string | OPTIONAL. Under what terms the runtime is distributed. |
 | `version` | string | OPTIONAL. Which release of the runtime this is, e.g. `0.3.1` or, for Windows, the build `4.10.2222`. Compared for equality only. |
 | `redistributable` | boolean | OPTIONAL, `false` when absent. Whether the runtime's terms allow it to be included in an archive that is given to others (§13.2). |
+| `machine` | table | OPTIONAL. Machine settings the runtime needs, with the keys and values of §5.12; see §13.3. |
 
 A tag is lower case, begins with a letter or digit, and holds only letters,
 digits, `.`, `_` and `-`; the same tag MUST NOT appear twice. A key not
@@ -841,6 +842,21 @@ system itself, in this order: for Windows 95, 98 and Me the version resource
 of `KERNEL32.DLL` in the system directory (the build, e.g. `4.10.2222`), and
 for Windows 3.x the version resource of `KRNL386.EXE`; it SHOULD ask rather
 than guess when none is found.
+
+### 13.3 Machine settings
+
+A runtime that needs a machine other than the frontend's default (a Windows
+runtime that wants more memory than DOS programs do) MAY declare it in a
+`[machine]` table, with the keys and value rules of §5.12; an invalid
+table makes the runtime manifest invalid.
+
+An implementation that builds an archive whose runtime (the `shell` or `os`
+it names, or the one it embeds, §13.2) has such a table SHOULD treat the
+table's keys as if the archive's own `[machine]` set them, except that a key
+the archive's own `[machine]` sets wins. The result is part of the manifest
+the archive embeds (§8.3), so `DOS.YML` (§6.8.3) still follows from that
+manifest alone, and a rebuild from it does not read the runtime again. A
+build that cannot find the runtime applies nothing.
 
 ### 13.2 Embedded runtimes
 

@@ -656,6 +656,10 @@ Options:
 		Flatten:    *flatten,
 		OggQuality: flagOr(fs, "ogg-quality", *oggQuality, cfg.Build.OggQuality),
 		Embed:      embedOption(*embed, *embedPrivate, cfg.Paths.System),
+		SystemDir:  cfg.Paths.System,
+	}
+	if opts.SystemDir == "" {
+		opts.SystemDir = config.FindSystemDir().Path
 	}
 	if fs.NArg() == 2 {
 		opts.OutputPath = fs.Arg(1)
