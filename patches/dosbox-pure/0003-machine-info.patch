@@ -1,0 +1,19 @@
+diff --git a/dosbox_pure_libretro.cpp b/dosbox_pure_libretro.cpp
+index 77d2ea8..ef80581 100644
+--- a/dosbox_pure_libretro.cpp
++++ b/dosbox_pure_libretro.cpp
+@@ -3845,6 +3845,14 @@ void retro_deinit(void)
+ // Unused features
+ void *retro_get_memory_data(unsigned id) { (void)id; return NULL; }
+ size_t retro_get_memory_size(unsigned id) { (void)id; return 0; }
++
++// doszer: what the emulated machine actually is, for the host's status bar
++// (read only; the core behaves the same without it). Returns "cpu=<arch> pages=<4K pages> cycles=<n|auto>".
++extern Bitu CPU_ArchitectureType; extern Bit32s CPU_CycleMax; extern bool CPU_CycleAutoAdjust; extern Bitu MEM_TotalPages(void);
++extern "C" RETRO_API int doszer_machine(char* buf, size_t len)
++{
++	return snprintf(buf, len, "cpu=%x pages=%u cycles=%d%s", (unsigned)CPU_ArchitectureType, (unsigned)MEM_TotalPages(), (int)CPU_CycleMax, CPU_CycleAutoAdjust ? " auto" : "");
++}
+ void retro_cheat_reset(void) { }
+ void retro_cheat_set(unsigned index, bool enabled, const char *code) { (void)index; (void)enabled; (void)code; }
+ bool retro_load_game_special(unsigned type, const struct retro_game_info *info, size_t num) { return false; }

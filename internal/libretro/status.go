@@ -115,8 +115,8 @@ func (h *host) fields() (left, right []barField) {
 	if h.status.system != "" {
 		right = append(right, barField{"Runtime: " + h.status.system, "", barMuted})
 	}
-	if h.status.machine != "" {
-		right = append(right, barField{h.status.machine, "", barMuted})
+	if m := h.machineField(); m != "" {
+		right = append(right, barField{m, "", barMuted})
 	}
 	if h.texW > 0 {
 		right = append(right, barField{fmt.Sprintf("%d×%d", h.texW, h.texH), "", barMuted})

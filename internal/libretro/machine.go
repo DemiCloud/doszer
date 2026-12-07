@@ -79,3 +79,60 @@ func dosYML(path string) []string {
 	}
 	return nil
 }
+
+// archNames are the labels of the core's CPU architecture values
+// (include/cpu.h CPU_ARCHTYPE_*).
+var archNames = map[int]string{0x30: "386", 0x35: "386", 0x40: "486", 0x45: "486", 0x50: "Pentium", 0x55: "Pentium MMX"}
+
+// actualMachine parses the core's doszer_machine text ("cpu=45 pages=4096
+// cycles=3000 auto") into the CPU label and RAM in MB.
+func actualMachine(s string) (cpu string, mb int, ok bool) {
+	var arch, pages int
+	for _, f := range strings.Fields(s) {
+		k, v, _ := strings.Cut(f, "=")
+		switch k {
+		case "cpu":
+			n, err := strconv.ParseInt(v, 16, 32)
+			if err != nil {
+				return "", 0, false
+			}
+			arch = int(n)
+		case "pages":
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				return "", 0, false
+			}
+			pages = n
+		}
+	}
+	cpu, found := archNames[arch]
+	if !found {
+		cpu = "CPU " + strconv.FormatInt(int64(arch), 16)
+	}
+	return cpu, pages / 256, true
+}
+
+// machineField is the status bar's CPU and RAM: what the core reports when
+// it can (a patched core), marked when it differs from the configuration;
+// otherwise the configuration.
+func (h *host) machineField() string {
+	if core.machineInfo == nil {
+		return h.status.machine
+	}
+	var buf [96]byte
+	if core.machineInfo(&buf[0], uintptr(len(buf))) <= 0 {
+		return h.status.machine
+	}
+	cpu, mb, ok := actualMachine(goString(&buf[0]))
+	if !ok {
+		return h.status.machine
+	}
+	got := cpu + " · " + strconv.Itoa(mb) + " MB"
+	cfgCPU, cfgRAM, _ := strings.Cut(h.status.machine, " · ")
+	cpuDiff := cfgCPU != "Auto" && cfgCPU != cpu
+	ramDiff := cfgRAM != strconv.Itoa(mb)+" MB" && !(cfgRAM == "0 MB" && mb <= 1)
+	if cpuDiff || ramDiff {
+		return got + " ≠ " + h.status.machine
+	}
+	return got
+}

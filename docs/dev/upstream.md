@@ -55,3 +55,4 @@ same in RetroArch's stock core.
 |---|---|---|
 | `0001-diagnostics.patch` | With option `diag=true` only: reboot logging and a ring of real-mode events dumped on reboot | not proposed (issue 7) |
 | `0002-dynrec-diagnostics.patch` | Dynamic cores (dynrec and dyn_x86, the one on x86-64): ring of the last 16 blocks entered, a Windows crash report in the core log (guest CS:EIP, fault block state), options `diag_flush` (drop the cache after each TLB clear) and `diag_nolink` (no direct links), option `diag_ivt` (page-0 handler logging guest CS:EIP of writes below 0x400), guest debug port 0xE9 with `diag=true` | not proposed (issue 5, 7) |
+| `0003-machine-info.patch` | Exported `doszer_machine`: CPU architecture, RAM pages and cycles the core is actually running; the player status bar shows them and flags a mismatch with the configuration | not proposed (no libretro API for machine values) |

@@ -167,6 +167,7 @@ var core struct {
 	serializeSize       func() uintptr                     // optional: nil if the core lacks it
 	serialize           func(unsafe.Pointer, uintptr) bool // optional
 	unserialize         func(unsafe.Pointer, uintptr) bool // optional
+	machineInfo         func(*byte, uintptr) int32         // optional: doszer_machine, patch 0003
 }
 
 // systemInfo is struct retro_system_info.
@@ -541,6 +542,7 @@ func loadCore(path string) error {
 		{&core.serializeSize, "retro_serialize_size"},
 		{&core.serialize, "retro_serialize"},
 		{&core.unserialize, "retro_unserialize"},
+		{&core.machineInfo, "doszer_machine"},
 	} {
 		if p, err := dl.Sym(handle, f.name); err == nil {
 			purego.RegisterFunc(f.ptr, p)
