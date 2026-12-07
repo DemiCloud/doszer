@@ -281,7 +281,7 @@ func TestReadRuntime(t *testing.T) {
 	}
 	var out bytes.Buffer
 	Print(&out, r)
-	if !strings.Contains(out.String(), "Runtime machine") || !strings.Contains(out.String(), "mem_size: 65536") {
+	if !strings.Contains(out.String(), "Runtime VM Settings") || !strings.Contains(out.String(), "64 MB [Manual]") {
 		t.Errorf("output lacks the runtime's machine:\n%s", out.String())
 	}
 }

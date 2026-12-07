@@ -247,3 +247,91 @@ func (mc Machine) DefaultLines() []string {
 	}
 	return lines
 }
+
+// MachineSetting is one resolved VM setting for display.
+type MachineSetting struct {
+	Label, Value string
+	// Source is "Manual" (set in [machine]), "Auto" (cpu_type auto) or
+	// "Default" (DOSBox Pure's default for an unset key).
+	Source string
+}
+
+var machineLabels = map[string]string{
+	"cpu_type": "CPU Type", "cpu_cycles": "CPU Cycles", "cpu_hz": "CPU Speed", "cpu_year": "CPU Year",
+	"cpu_max_cycles": "CPU Max Cycles", "cpu_max_hz": "CPU Max Speed", "cpu_max_year": "CPU Max Year",
+	"mem_size": "Memory", "mem_xms": "XMS", "mem_ems": "EMS", "mem_umb": "UMB", "mem_doslimit": "DOS Memory Limit",
+	"video_card": "Video Card", "video_memory": "Video Memory", "video_voodoo": "3dfx Voodoo", "video_cga_composite": "CGA Composite",
+	"sound_card": "Sound Card", "sound_port": "Sound Port", "sound_irq": "Sound IRQ", "sound_dma": "Sound DMA", "sound_hdma": "Sound High DMA",
+	"sound_midi": "MIDI", "sound_mt32": "MT-32", "sound_sc55": "SC-55", "sound_gus": "Gravis Ultrasound", "sound_tandy": "Tandy Sound",
+	"volume_sb": "Volume SB", "volume_midi": "Volume MIDI", "volume_adlib": "Volume AdLib", "volume_speaker": "Volume Speaker",
+	"volume_cdrom": "Volume CD", "volume_other": "Volume Other",
+}
+
+var machineCPU = map[string]string{
+	"generic_386": "386", "generic_486": "486", "generic_pentium": "Pentium", "generic_pentium_mmx": "Pentium MMX",
+	// auto sets DOSBox's mixed architecture, which CPUID reports as a 486DX
+	// (src/cpu/cpu.cpp, CPU_ARCHTYPE_MIXED, CPU_CPUID).
+	"auto": "486DX (mixed)",
+}
+
+// Settings returns the VM settings as they will be: every key mc sets
+// (Manual) and every unset key with a fixed DOSBox Pure default (Default),
+// in MachineKeys' order, with values spelled out (cpu_type auto is what it
+// resolves to, sizes in MB). mc must have been validated.
+func (mc Machine) Settings() []MachineSetting {
+	var out []MachineSetting
+	for _, k := range MachineKeys {
+		v, set := mc[k.Name]
+		var s string
+		switch {
+		case set:
+			s = machineString(v)
+		case k.Default != "":
+			s = k.Default
+		default:
+			continue
+		}
+		src := "Default"
+		if set {
+			src = "Manual"
+		}
+		switch k.Name {
+		case "cpu_type":
+			if s == "auto" {
+				src = "Auto"
+			}
+			s = machineCPU[s]
+		case "mem_size", "video_memory":
+			if kb, err := strconv.Atoi(s); err == nil {
+				s = fmt.Sprintf("%d MB", kb/1024)
+			}
+		case "video_voodoo":
+			s = map[string]string{"v1_8mb": "Voodoo 1, 8 MB", "v1_4mb": "Voodoo 1, 4 MB", "none": "None"}[s]
+		case "sound_card":
+			s = strings.ToUpper(s)
+			if s == "NONE" {
+				s = "None"
+			}
+		case "video_card":
+			s = strings.NewReplacer("generic_", "", "svga_", "", "_", " ").Replace(s)
+		}
+		switch s {
+		case "true":
+			s = "On"
+		case "false":
+			s = "Off"
+		}
+		out = append(out, MachineSetting{machineLabels[k.Name], s, src})
+	}
+	return out
+}
+
+func machineString(v any) string {
+	switch x := v.(type) {
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case bool:
+		return strconv.FormatBool(x)
+	}
+	return fmt.Sprint(v)
+}

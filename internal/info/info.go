@@ -584,11 +584,12 @@ func Print(w io.Writer, r *Report) {
 	if len(extra) > 0 {
 		line("Gamepad", "%s", strings.Join(extra, ", "))
 	}
-	if m != nil {
-		machineLines(line, "Machine", m.Machine)
-	}
 	if r.Icon != "" {
 		line("Icon", "%s", r.Icon)
+	}
+	if m != nil {
+		fmt.Fprintln(w, "VM Settings:")
+		machineLines(w, m.Machine)
 	}
 	if r.Runtime != nil {
 		name := r.Runtime.Name
@@ -596,7 +597,8 @@ func Print(w io.Writer, r *Report) {
 			name += " " + r.Runtime.Version
 		}
 		line("Provides", "%s (%s)", strings.Join(r.Runtime.Provides, ", "), name)
-		machineLines(line, "Runtime machine", r.Runtime.Machine)
+		fmt.Fprintln(w, "Runtime VM Settings:")
+		machineLines(w, r.Runtime.Machine)
 	}
 
 	if m != nil && strings.TrimSpace(m.Notes) != "" {
@@ -613,13 +615,12 @@ func Print(w io.Writer, r *Report) {
 	}
 }
 
-// machineLines prints the settings mc sets, then the DOSBox Pure defaults
-// of the others, marked as such.
-func machineLines(line func(string, string, ...any), label string, mc manifest.Machine) {
-	if l := mc.YMLLines(); len(l) > 0 {
-		line(label, "%s", strings.Join(l, ", "))
+// machineLines prints one line per VM setting, resolved, with where the
+// value comes from.
+func machineLines(w io.Writer, mc manifest.Machine) {
+	for _, s := range mc.Settings() {
+		fmt.Fprintf(w, "  %-18s %s [%s]\n", s.Label, s.Value, s.Source)
 	}
-	line(label+" (default)", "%s", strings.Join(mc.DefaultLines(), ", "))
 }
 
 // bootLines describes the boot model (§4): the model on one line, what it

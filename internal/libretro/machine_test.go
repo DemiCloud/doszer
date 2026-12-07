@@ -47,7 +47,7 @@ func TestActualMachine(t *testing.T) {
 	}{
 		{"cpu=45 pages=4096 cycles=3000 auto", "486", 16},
 		{"cpu=55 pages=16384 cycles=-1", "Pentium MMX", 64},
-		{"cpu=ff pages=256 cycles=1", "CPU ff", 1},
+		{"cpu=ff pages=256 cycles=1", "Auto", 1},
 	} {
 		cpu, mb, ok := actualMachine(c.in)
 		if !ok || cpu != c.cpu || mb != c.mb {

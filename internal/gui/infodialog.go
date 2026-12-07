@@ -461,18 +461,6 @@ func (a *app) infoBody(rp *reporter, d *infoDialog) {
 	if m != nil && m.Boot.Exec != "" {
 		rp.row("Starts", m.Boot.Exec, colText)
 	}
-	if m != nil {
-		if lines := m.Machine.YMLLines(); len(lines) > 0 {
-			rp.row("Machine", strings.Join(lines, ", "), colText)
-		}
-		rp.row("Machine (default)", strings.Join(m.Machine.DefaultLines(), ", "), colMuted)
-	}
-	if r.Runtime != nil {
-		if lines := r.Runtime.Machine.YMLLines(); len(lines) > 0 {
-			rp.row("Runtime machine", strings.Join(lines, ", "), colText)
-		}
-		rp.row("Runtime machine (default)", strings.Join(r.Runtime.Machine.DefaultLines(), ", "), colMuted)
-	}
 	var pad []string
 	if r.Padmap {
 		pad = append(pad, "PADMAP.DBP")
@@ -489,6 +477,23 @@ func (a *app) infoBody(rp *reporter, d *infoDialog) {
 	}
 	if r.Icon != "" {
 		rp.row("Icon", r.Icon, colText)
+	}
+
+	if m != nil {
+		rp.heading("VM Settings")
+		for _, s := range m.Machine.Settings() {
+			col := colText
+			if s.Source != "Manual" {
+				col = colMuted
+			}
+			rp.row(s.Label, s.Value+" ["+s.Source+"]", col)
+		}
+	}
+	if r.Runtime != nil {
+		rp.heading("Runtime VM Settings")
+		for _, s := range r.Runtime.Machine.Settings() {
+			rp.row(s.Label, s.Value+" ["+s.Source+"]", colText)
+		}
 	}
 
 	if len(r.Discs) > 0 {
