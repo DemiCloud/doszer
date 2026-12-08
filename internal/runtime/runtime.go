@@ -32,7 +32,19 @@ type Runtime struct {
 	Redistributable bool `json:"redistributable,omitempty" yaml:"redistributable,omitempty" toml:"redistributable,omitempty"`
 	// Machine is the settings the runtime needs, as [machine] (§13.3).
 	Machine manifest.Machine `json:"machine,omitempty" yaml:"machine,omitempty" toml:"machine,omitempty"`
+	// Files are the files an archive embedded from the runtime (§13.2);
+	// never in a shell's own manifest.
+	Files []File `json:"files,omitempty" yaml:"files,omitempty" toml:"files,omitempty"`
 }
+
+// File is one embedded file: where it is, and what it was when embedded.
+type File struct {
+	Path  string `json:"path" yaml:"path" toml:"path"`
+	Size  uint64 `json:"size" yaml:"size" toml:"size"`
+	CRC32 string `json:"crc32" yaml:"crc32" toml:"crc32"`
+}
+
+var crcRE = regexp.MustCompile(`^[0-9a-f]{8}$`)
 
 // Label is the runtime as shown: its name and, if it has one, its version.
 func (r *Runtime) Label() string {
@@ -75,6 +87,13 @@ func Parse(data []byte) (*Runtime, error) {
 			errs = append(errs, fmt.Errorf("provides: %q twice", t))
 		}
 		seen[t] = true
+	}
+	for _, f := range r.Files {
+		if err := manifest.CheckPath(f.Path); err != nil {
+			errs = append(errs, fmt.Errorf("files: %w", err))
+		} else if !crcRE.MatchString(f.CRC32) {
+			errs = append(errs, fmt.Errorf("files: %s: crc32 is not eight lower case hexadecimal digits", f.Path))
+		}
 	}
 	if err := r.Machine.Validate(); err != nil {
 		errs = append(errs, err)

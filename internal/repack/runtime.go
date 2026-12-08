@@ -2,9 +2,8 @@ package repack
 
 import (
 	"archive/zip"
-	"bytes"
 	"fmt"
-	"io"
+	"hash/crc32"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -27,9 +26,9 @@ const maxRuntimeScan = 10000
 // dropRuntime takes the runtime an archive contains (spec §13.2) out of
 // entries and makes m name a shell again: shell if given, else the one in
 // systemDir whose runtime manifest has the same name and version as the
-// archive's RUNTIME.TOML. Of the files at the shell's paths it removes
-// those the archive still has as the shell has them; a changed file is the
-// archive's own and stays. An archive with no RUNTIME.TOML only gets the
+// archive's RUNTIME.TOML. It removes the files RUNTIME.TOML lists that the
+// archive still has as listed; a changed or unlisted file is the archive's
+// own and stays. An archive with no RUNTIME.TOML only gets the
 // shell named.
 func dropRuntime(entries map[string]build.Entry, m *manifest.Manifest, shell, systemDir string) error {
 	named := shell != ""
@@ -82,35 +81,40 @@ func dropRuntime(entries map[string]build.Entry, m *manifest.Manifest, shell, sy
 		shell = strings.TrimSuffix(filepath.ToSlash(rel), filepath.Ext(rel))
 	}
 
-	zr, err := zip.OpenReader(found)
-	if err != nil {
-		return fmt.Errorf("%s: %w", found, err)
-	}
-	defer zr.Close()
 	byLower := make(map[string]string, len(entries))
 	for k := range entries {
 		byLower[strings.ToLower(k)] = k
 	}
-	for _, f := range zr.File {
-		if strings.HasSuffix(f.Name, "/") || strings.HasSuffix(f.Name, `\`) {
-			continue
-		}
-		p, err := entryPath(f.Name)
-		if err != nil {
-			continue
-		}
-		k, ok := byLower[strings.ToLower(p)]
+	// The files the archive embedded go, if still as they were; a changed
+	// file is the archive's own (§13.2).
+	for _, f := range rt.Files {
+		k, ok := byLower[strings.ToLower(f.Path)]
 		if !ok {
 			continue
 		}
-		same := byPath
-		if !same {
-			if same, err = sameFile(entries[k], f); err != nil {
-				return fmt.Errorf("%s: %w", p, err)
-			}
+		size, crc, err := entrySum(entries[k])
+		if err != nil {
+			return fmt.Errorf("%s: %w", f.Path, err)
 		}
-		if same {
+		if size == f.Size && fmt.Sprintf("%08x", crc) == f.CRC32 {
 			delete(entries, k)
+		}
+	}
+	if byPath {
+		zr, err := zip.OpenReader(found)
+		if err != nil {
+			return fmt.Errorf("%s: %w", found, err)
+		}
+		defer zr.Close()
+		for _, f := range zr.File {
+			if strings.HasSuffix(f.Name, "/") || strings.HasSuffix(f.Name, `\`) {
+				continue
+			}
+			if p, err := entryPath(f.Name); err == nil {
+				if k, ok := byLower[strings.ToLower(p)]; ok {
+					delete(entries, k)
+				}
+			}
 		}
 	}
 	delete(entries, rtKey)
@@ -162,30 +166,10 @@ func entryData(e build.Entry) ([]byte, error) {
 	return e.Source.Decompressed()
 }
 
-// sameFile reports whether e is f as a shell has it: the same bytes, or
-// the same text once §6.6 has normalized it.
-func sameFile(e build.Entry, f *zip.File) (bool, error) {
-	if e.Source != nil && e.Source.UncompressedSize == f.UncompressedSize64 && e.Source.CRC32 == f.CRC32 {
-		return true, nil
+// entrySum is the size and CRC-32 of e's content.
+func entrySum(e build.Entry) (uint64, uint32, error) {
+	if e.Source != nil {
+		return e.Source.UncompressedSize, e.Source.CRC32, nil
 	}
-	if f.UncompressedSize64 > 16<<20 {
-		return false, nil // not a text file doszer would have normalized
-	}
-	got, err := entryData(e)
-	if err != nil {
-		return false, err
-	}
-	rc, err := f.Open()
-	if err != nil {
-		return false, err
-	}
-	defer rc.Close()
-	want, err := io.ReadAll(io.LimitReader(rc, int64(len(got))+1<<20))
-	if err != nil {
-		return false, err
-	}
-	if bytes.Equal(got, want) {
-		return true, nil
-	}
-	return build.IsTextFile(f.Name, want) && bytes.Equal(got, build.NormalizeCRLF(want)), nil
+	return uint64(len(e.Data)), crc32.ChecksumIEEE(e.Data), nil
 }

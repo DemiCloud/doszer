@@ -93,7 +93,7 @@ func TestEmbedShell(t *testing.T) {
 				t.Errorf("Embedded = %+v", res.Embedded)
 			}
 			z := readZip(t, out)
-			if got := readZipFile(t, z["RUNTIME.TOML"]); got != shellRuntime && !tc.allow {
+			if got := readZipFile(t, z["RUNTIME.TOML"]); !strings.HasPrefix(got, shellRuntime) && !tc.allow {
 				t.Errorf("RUNTIME.TOML = %q", got)
 			}
 			if got := readZipFile(t, z["EXAMPLE/RT.EXE"]); got != "the game's own" {

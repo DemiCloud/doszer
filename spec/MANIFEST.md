@@ -874,8 +874,13 @@ Embedding is never the default. It:
    the same path (§2). The shell's `DOSZ.TOML` and `DOSZ.ICO` are not added.
    A shell file at another path the build writes itself (`AUTOBOOT.DBP`,
    `DOS.YML`, `PADMAP.DBP`, a parent marker) is an error;
-3. writes the shell's runtime manifest unchanged as `RUNTIME.TOML` in the
-   archive's root, which records the runtime and its `version`;
+3. writes the shell's runtime manifest as `RUNTIME.TOML` in the archive's
+   root, which records the runtime and its `version`, with one `[[files]]`
+   table appended for each file step 2 added, in path order. A `[[files]]`
+   table has `path` (the file's path in the archive, §2), `size` (its size
+   in bytes) and `crc32` (the CRC-32 of its content, as eight lower-case
+   hexadecimal digits). A shell's own runtime manifest MUST NOT have
+   `files`;
 4. gives the archive the plain model (§4): the manifest the archive embeds
    (§8.3) has `exec` set to the first of `WINDOWS.BAT`, `AUTOEXEC.BAT` and
    `WINDOWS\WIN.COM` that the archive contains (as the shell model would
@@ -888,15 +893,14 @@ runtime, and it is this version": an implementation SHOULD show the
 runtime's `name` and `version` for it.
 
 An implementation MAY reverse embedding: it removes the root `RUNTIME.TOML`
-and the files that the archive has as the runtime's shell does (a text file
-as §6.6 leaves it),
-identifying the shell by the `name` and `version` of that manifest, and
-sets `shell` again in place of the `exec` that embedding wrote. It MUST NOT
-remove a file that differs from the shell's, which is the archive's own,
-and MUST fail if it cannot find the runtime to compare with. Replacing the
-runtime with another (an upgrade) MAY instead remove the files at the
-replacement's paths whether they differ or not, since the replacement
-brings its own.
+and the files its `[[files]]` tables list, and sets `shell` again in place
+of the `exec` that embedding wrote, naming the shell whose runtime manifest
+has the `name` and `version` of the one removed. It MUST NOT remove a file
+whose size or CRC-32 differs from its table, which is the archive's own, and
+MUST NOT remove a file no table lists. It MUST fail if it cannot name a
+shell. Replacing the runtime with another (an upgrade) MAY instead remove
+the files at the replacement's paths whether they differ or not, since the
+replacement brings its own.
 
 An implementation MAY let a user embed a runtime whose manifest lacks
 `redistributable = true` (e.g. an operating system the user installed), only

@@ -29,7 +29,44 @@ func writeTestShell(t *testing.T, path, name, version string, files map[string]s
 	}
 }
 
-// TestRepackUnembedAndSwap: --unembed removes the runtime's files and
+// TestRepackUnembedKeepsChangedFiles: only the files RUNTIME.TOML lists, as
+// listed, go; a changed file and an unlisted one stay.
+func TestRepackUnembedKeepsChangedFiles(t *testing.T) {
+	sys := t.TempDir()
+	writeTestShell(t, filepath.Join(sys, "one.dosz"), "Shell One", "1.0", map[string]string{"ONE/RT.EXE": "one", "ONE/CFG.INI": "cfg", "AUTOEXEC.BAT": "rem\r\n"})
+	in := buildArchive(t, "format = 1\nname = \"Shell Game\"\n\n[boot]\nshell = \"one\"\n", map[string]string{"GAME/G.TXT": "mine", "ONE/GAME.INI": "not listed"})
+	dir := t.TempDir()
+	static := filepath.Join(dir, "static.dosz")
+	if _, err := repack.Run(repack.Options{InputPath: in, OutputPath: static, Embed: &build.Embed{SystemDir: sys}}); err != nil {
+		t.Fatal(err)
+	}
+	if rt := readZipFile(t, readZip(t, static)["RUNTIME.TOML"]); !strings.Contains(rt, `path = "ONE/CFG.INI"`) || strings.Contains(rt, "GAME.INI") {
+		t.Errorf("RUNTIME.TOML = %q", rt)
+	}
+	edited := filepath.Join(dir, "cfg.ini")
+	if err := os.WriteFile(edited, []byte("changed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mid := filepath.Join(dir, "mid.dosz")
+	if _, err := repack.Run(repack.Options{InputPath: static, OutputPath: mid, Add: map[string]string{"ONE/CFG.INI": edited}}); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out.dosz")
+	if _, err := repack.Run(repack.Options{InputPath: mid, OutputPath: out, Unembed: true, SystemDir: sys}); err != nil {
+		t.Fatal(err)
+	}
+	got := readZip(t, out)
+	if got["ONE/RT.EXE"] != nil || got["RUNTIME.TOML"] != nil {
+		t.Errorf("left %v", keys(got))
+	}
+	for _, n := range []string{"ONE/CFG.INI", "ONE/GAME.INI", "GAME/G.TXT"} {
+		if got[n] == nil {
+			t.Errorf("%s was removed", n)
+		}
+	}
+}
+
+// TestRepackUnembedAndSwap:--unembed removes the runtime's files and
 // names its shell again; --shell with --embed swaps in another one.
 func TestRepackUnembedAndSwap(t *testing.T) {
 	sys := t.TempDir()

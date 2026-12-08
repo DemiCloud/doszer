@@ -2,12 +2,16 @@ package build
 
 import (
 	"archive/zip"
+	"bytes"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/manifest"
@@ -26,6 +30,7 @@ type Embed struct {
 const (
 	maxEmbedEntries = 100000
 	maxEmbedBytes   = 2 << 30
+	maxEmbedText    = 16 << 20 // larger files are not read for text normalization
 )
 
 // startFiles are what a shell starts, in the order DOSBox Pure looks
@@ -71,8 +76,10 @@ func addShell(fs *fileSet, zr *zip.ReadCloser, e *Embed) (*dosruntime.Runtime, e
 	var total uint64
 	var errs []error
 	type add struct {
-		p string
-		e *fileEntry
+		p    string
+		e    *fileEntry
+		size uint64
+		crc  uint32
 	}
 	var adds []add
 	for _, f := range zr.File {
@@ -115,7 +122,20 @@ func addShell(fs *fileSet, zr *zip.ReadCloser, e *Embed) (*dosruntime.Runtime, e
 		if _, ok := fs.get(p); ok {
 			continue // the archive's own file wins (§13.2)
 		}
-		adds = append(adds, add{p, sourceEntry(zipSource(f), Epoch)})
+		a := add{p, sourceEntry(zipSource(f), Epoch), f.UncompressedSize64, f.CRC32}
+		// A text file a later rebuild normalizes (§6.6) is listed as that
+		// leaves it, so the list stays true of the rebuilt archive.
+		if f.UncompressedSize64 <= maxEmbedText {
+			data, err := zipSource(f).Decompressed()
+			if err != nil {
+				return nil, fmt.Errorf("embed %s: %s: %w", e.Shell, p, err)
+			}
+			if IsTextFile(p, data) {
+				data = NormalizeCRLF(data)
+				a.size, a.crc = uint64(len(data)), crc32.ChecksumIEEE(data)
+			}
+		}
+		adds = append(adds, a)
 	}
 	if rtData == nil {
 		return nil, fmt.Errorf("embed %s: no RUNTIME.TOML: a runtime that is not declared redistributable cannot be embedded", e.Shell)
@@ -130,10 +150,22 @@ func addShell(fs *fileSet, zr *zip.ReadCloser, e *Embed) (*dosruntime.Runtime, e
 	if err := errors.Join(errs...); err != nil {
 		return nil, fmt.Errorf("embed %s: %w", e.Shell, err)
 	}
+	if len(rt.Files) > 0 {
+		return nil, fmt.Errorf("embed %s: RUNTIME.TOML has files, which only an archive's does", e.Shell)
+	}
+	// The files added are listed, so that unembedding removes them and
+	// nothing else (§13.2).
+	sort.Slice(adds, func(i, j int) bool { return adds[i].p < adds[j].p })
+	var list bytes.Buffer
+	list.Write(rtData)
+	if !bytes.HasSuffix(rtData, []byte("\n")) {
+		list.WriteByte('\n')
+	}
 	for _, a := range adds {
 		fs.set(a.p, a.e)
+		fmt.Fprintf(&list, "\n[[files]]\npath = %s\nsize = %d\ncrc32 = '%08x'\n", strconv.Quote(a.p), a.size, a.crc)
 	}
-	fs.set("RUNTIME.TOML", dataEntry(rtData, Epoch))
+	fs.set("RUNTIME.TOML", dataEntry(list.Bytes(), Epoch))
 	return rt, nil
 }
 
