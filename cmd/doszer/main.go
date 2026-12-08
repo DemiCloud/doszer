@@ -1821,6 +1821,7 @@ func runRepack(args []string) error {
 	embedPrivate := fs.Bool("embed-private", false, "")
 	unembed := fs.Bool("unembed", false, "")
 	shell := fs.String("shell", "", "")
+	remove := fs.StringArray("remove", nil, "")
 	const help = `doszer repack - rebuild an archive from its embedded manifest
 
 Usage: doszer repack [options] INPUT.dosz [OUTPUT.dosz]
@@ -1829,7 +1830,8 @@ Options:
       --add PATH=FILE     add FILE to the archive as PATH, replacing any (repeatable)
   -n, --dry-run           print the rebuild plan without writing an archive
 ` + flagEmbed + flagFlatten + `      --manifest FILE     use this manifest instead of the archive's embedded one
-` + flagOggQuality + `      --shell NAME        use this shell instead of the runtime the archive contains
+` + flagOggQuality + `      --remove PATH       leave out a file or folder of the archive (repeatable)
+      --shell NAME        use this shell instead of the runtime the archive contains
 ` + flagStrict + `      --unembed           take out the runtime the archive contains, naming its shell
 ` + flagNoLog + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
@@ -1850,6 +1852,7 @@ Options:
 		Embed:        embedOption(*embed, *embedPrivate, cfg.Paths.System),
 		SystemDir:    stringOr(cfg.Paths.System, config.FindSystemDir().Path),
 		Unembed:      *unembed,
+		Remove:       *remove,
 		Shell:        strings.TrimSuffix(strings.ReplaceAll(*shell, `\`, "/"), ".dosz"),
 	}
 	for _, a := range *add {

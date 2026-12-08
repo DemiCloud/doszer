@@ -135,8 +135,10 @@ func Run(opts Options) (*build.Result, error) {
 	}
 
 	for _, p := range opts.Remove {
+		p = strings.TrimSuffix(strings.ReplaceAll(p, `\`, "/"), "/")
 		for q := range entries {
-			if strings.EqualFold(q, p) {
+			// A file, or everything under a folder.
+			if strings.EqualFold(q, p) || (len(q) > len(p) && q[len(p)] == '/' && strings.EqualFold(q[:len(p)], p)) {
 				delete(entries, q)
 			}
 		}

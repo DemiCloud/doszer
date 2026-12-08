@@ -100,6 +100,36 @@ func TestRepackReproducesContent(t *testing.T) {
 	}
 }
 
+func TestRepackRemoveFileOrFolder(t *testing.T) {
+	for _, tc := range []struct {
+		remove []string
+		gone   []string
+	}{
+		{[]string{"cork"}, []string{"CORK/LOADER.BIN", "CORK/DPMI.COM"}},
+		{[]string{`CORK\`}, []string{"CORK/LOADER.BIN", "CORK/DPMI.COM"}},
+		{[]string{"cork/loader.bin"}, []string{"CORK/LOADER.BIN"}},
+		{[]string{"COR"}, nil}, // a prefix of a name is not a folder
+	} {
+		in := buildArchive(t, plainManifest, map[string]string{"GAME.EXE": "x", "CORK/LOADER.BIN": "a", "CORK/DPMI.COM": "b"})
+		out := filepath.Join(t.TempDir(), "out.dosz")
+		if _, err := repack.Run(repack.Options{InputPath: in, OutputPath: out, Remove: tc.remove}); err != nil {
+			t.Fatalf("%v: %v", tc.remove, err)
+		}
+		got := readZip(t, out)
+		if got["GAME.EXE"] == nil {
+			t.Errorf("%v: GAME.EXE removed", tc.remove)
+		}
+		for _, g := range tc.gone {
+			if got[g] != nil {
+				t.Errorf("%v: %s still present", tc.remove, g)
+			}
+		}
+		if tc.gone == nil && got["CORK/LOADER.BIN"] == nil {
+			t.Errorf("%v: removed a non-match", tc.remove)
+		}
+	}
+}
+
 func TestRepackDefaultOutputPath(t *testing.T) {
 	in := buildArchive(t, plainManifest, map[string]string{"GAME.EXE": "x"})
 
