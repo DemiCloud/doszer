@@ -345,6 +345,37 @@ A string MUST NOT contain a space or a control character.
 > Wikidata records the others for many games (MobyGames game ID P11688,
 > PCGamingWiki ID P6337, IGDB game ID P5794).
 
+### 5.14 `[install]`
+
+How to run the game's installer without anyone at the keyboard, for an
+implementation that captures the installed files (an installer's output
+is then a source tree, which §5 describes). The table is OPTIONAL and has
+no effect on the archive's contents or runtime files (§6.8).
+
+| Key | Type | Meaning |
+|---|---|---|
+| `exec` | string | REQUIRED. DOS path of the installer program, as the guest sees it while the installer runs (§4), e.g. `D:\INSTALL.EXE`. MAY include arguments after a space. |
+| `input` | string | Keys to type from startup, with the grammar and commands of §5.3, to answer the installer's questions. |
+| `timeout` | integer | Seconds of real time the installation MAY take: 1 to 3600, 600 when absent. |
+
+An implementation that runs an installation from this table MUST start the
+guest with `exec` as its startup program, type `input` as `[boot]` `input`
+does (§5.3), and end the session when the program `exec` started ends (under
+the shell and OS image models, as §12's start script does: the program is
+run from it, and the guest then shuts down). It then takes the changes the
+session made to the guest's drives as the installation's result. If the
+session has not ended `timeout` seconds after it started, the
+implementation MUST end it, MUST NOT use any change it made, and MUST
+report the failure.
+
+`input` is typed once, from startup; waiting for the installer is written
+in it with `(wait:N)` and `(waitmodechange)`. It cannot react to what the
+installer shows.
+
+> A manifest for an unattended installation needs the installer's
+> keystrokes, found by trying: the same `input` is not portable to a
+> different version of the installer.
+
 ## 6. Processing model
 
 An implementation MUST produce output equivalent (§9) to performing the
@@ -720,6 +751,7 @@ An implementation MUST reject a manifest that violates any of the following:
 | `[icon]` has a `path`; `[icon]` `media`, if set, refers to an existing `id`; `index` is not negative. |
 | Every `[machine]` value has §5.12's type and is one it allows; at most one CPU speed key is set. |
 | Every `[ids]` value has §5.13's type and form. |
+| `[install]`, if present, has a non-empty `exec` with no control character (U+0000 to U+001F, U+007F); `input`, if set, is a sequence of characters and commands §5.3 defines; `timeout`, if set, is an integer from 1 to 3600. |
 
 An implementation MUST reject an archive build that would contain, under the
 shell model, `WINDOWS/WIN.INI`, `WINDOWS/SYSTEM.INI`, `WINDOWS/PROGMAN.INI` or
@@ -936,3 +968,59 @@ The manifest keeps long names: `[layout]` rules, `[[file]]` paths and the
 other keys of §5 are written and applied to the long names, before this
 step. A path that DOS itself reads (`exec`, a batch file) is read under its
 short name and so SHOULD already be 8.3.
+
+### 13.5 Install recipes
+
+A runtime manifest MAY say how the runtime is made, so that an
+implementation can rebuild it from install media the user owns. It does so
+in one of two ways, and MUST NOT do both: an `[install]` recipe with its
+media, or an `[image]` table for a runtime that is distributed ready made.
+This section is a model of a recipe; what each step runs on is left to the
+implementation, and the keys below are the whole of what is normative.
+
+`[image]` has `sha1`, the SHA-1 of the image file as 40 lower-case
+hexadecimal digits. An implementation MUST NOT accept an image whose
+SHA-1 differs.
+
+`[[source.media]]` entries identify the media a recipe installs from. They
+have `id` (unique among them) and `label` as in §5.6, and a `files` array
+of tables with `path` (a path on the medium, §2) and `sha1` (the SHA-1 of
+that file's content, 40 lower-case hexadecimal digits), at least one. Two
+rips of one disc differ as images, so the hashes are of files and not of
+tracks (§7.2). A medium matches when every listed file is present with its
+hash; an implementation MUST NOT use media that do not match. `tracks` as
+in §5.6 MAY be given and MUST then be honoured as §7.3 says. Several
+entries with the same `label` are alternative rips of one medium, and any
+one of them suffices.
+
+`[[install.ask]]` entries name values the user supplies when the recipe
+runs: `name` (REQUIRED, a tag as §13), `label` (OPTIONAL, for display),
+`secret` (boolean, `false` when absent). `[[install.step]]` entries are
+executed in order, each with `do` naming its kind; an unknown kind makes the
+recipe invalid:
+
+| `do` | Keys | Effect |
+|---|---|---|
+| `boot` | `media`, `floppy` (OPTIONAL) | Start the machine from a boot floppy: the image at `floppy` on the medium `media`, or the medium's El Torito image. Its start script is rewritten so that it runs what the later steps need. |
+| `copy` | `media`, `from`, `to` | Copy the directory `from` of the medium to `to` on C:. |
+| `answers` | `file`, `format`, `set` | Write an answers file at `file` on C: of a format the implementation defines (`msbatch` for Microsoft's batch setup), from `set`, a table of values; a value of the form `${name}` is replaced by the asked value `name`. |
+| `setup` | `command`, `args` | Run the setup program `command` (a path on C:) with the arguments `args`, an array of strings. |
+| `shutdown` | | Arrange that the session ends when the installation does. |
+
+A step that names a `media` which no `[[source.media]]` entry has, or a
+`${name}` that no `[[install.ask]]` has, makes the recipe invalid. A
+recipe MUST NOT contain a value for an ask: an asked value is never part
+of a recipe.
+
+An implementation MUST NOT write an asked value whose ask has `secret =
+true` (a product key) to a log, to the runtime manifest of the result, or
+to any file that is not removed when the installation ends, other than the
+answers file it must give the setup program; it MUST remove that file
+from the result when it is a part of the runtime's image.
+
+The result is a runtime image with a runtime manifest (§13) that has a
+`[provenance]` table: `recipe`, the SHA-1 of the recipe's text as 40
+lower-case hexadecimal digits, and `media`, the `id`s and file hashes of
+the media that matched, as `[[provenance.media]]` entries with `id` and
+`files` as above. The provenance MUST NOT hold asked values, and an
+implementation MUST NOT read meaning into it other than to offer a rebuild.
