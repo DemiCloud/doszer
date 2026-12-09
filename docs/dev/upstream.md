@@ -8,7 +8,7 @@ in a release we pin. Evidence lives in `docs/dev/dosbox-pure.md`.
 | # | Issue | Kind | Status |
 |---|---|---|---|
 | 1 | Dynamic (thin-provisioned) VHDs lose writes under `bootos_ramdisk=diff` | bug | to file |
-| 2 | Dynamic VHD: a block sector whose bitmap bit is clear reads as zeros even if the file holds bytes | check, maybe bug | to verify, then file |
+| 2 | Read-only dynamic VHD: `SeeBlock` toggles the block's "seen" flag with `^=` once per sector that has a clear bit and non-zero bytes, so two such sectors set it again | bug (corner case) | to file |
 | 3 | Differencing VHDs unsupported (a parent name is rejected) | feature | to file |
 | 4 | No long-name API for DOS sessions: guests can't read or create long file names | feature | to file |
 | 5 | Dynrec core crash: native 0xC000001D with bytes `DE DE DE C0` in the code cache, always the same (from Cork) | bug | needs a reproducer |
@@ -26,8 +26,15 @@ in a release we pin. Evidence lives in `docs/dev/dosbox-pure.md`.
    sectors and directory/FAT sectors were corrupted. doszer refuses dynamic
    VHDs for `install` meanwhile. Fix: compare against the sector the VHD
    returns (through `sparseVhd`).
-2. **Clear bitmap bit reads as zeros.** `sparseVhd::Init` / `SeeBlock`. Check
-   against the VHD spec and a real image before filing.
+2. **Read-only dynamic VHD, "seen" flag.** Reading zeros for a sector whose
+   bitmap bit is clear is correct (VHD spec), and writable images are
+   normalised (bits set, garbage zeroed). But in `sparseVhd::SeeBlock`
+   (`src/ints/bios_disk.cpp`) a read-only open does
+   `seen_blocks[...] ^= bit` for each clear-bit sector holding non-zero bytes:
+   with two of them the flag is set again, the block counts as confirmed, and
+   `ReadSector` returns the file bytes for them instead of zeros. Fix: clear
+   the bit (`&= ~`) instead of toggling. Needs a crafted image to reproduce;
+   found by reading the source, not seen live.
 3. **Differencing VHDs.** `sparseVhd::Init` rejects a parent name. Needed for
    thin base images shared by several games.
 4. **Long names.** Only 8.3 names reach DOS programs; long names appear only
