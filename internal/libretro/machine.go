@@ -145,6 +145,13 @@ func actualMachine(s string) (cpu string, mb int, ok bool) {
 	return cpu, pages / 256, true
 }
 
+// ramMatches reports whether the configured RAM label ("16 MB") is what the
+// core runs. Memory "none" (0 MB) runs 16 MB with XMS and EMS off
+// (dosbox_pure_libretro.cpp, memsize is "16" when memory_size is not above 0).
+func ramMatches(cfg string, mb int) bool {
+	return cfg == strconv.Itoa(mb)+" MB" || (cfg == "0 MB" && mb == 16)
+}
+
 // machineField is the status bar's CPU and RAM: what the core reports when
 // it can (a patched core), marked when it differs from the configuration;
 // otherwise the configuration.
@@ -163,8 +170,7 @@ func (h *host) machineField() string {
 	got := cpu + " · " + strconv.Itoa(mb) + " MB"
 	cfgCPU, cfgRAM, _ := strings.Cut(h.status.machine, " · ")
 	cpuDiff := cfgCPU != "Auto" && cfgCPU != cpu
-	ramDiff := cfgRAM != strconv.Itoa(mb)+" MB" && !(cfgRAM == "0 MB" && mb <= 1)
-	if cpuDiff || ramDiff {
+	if cpuDiff || !ramMatches(cfgRAM, mb) {
 		return got + " ≠ " + h.status.machine
 	}
 	return got

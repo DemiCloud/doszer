@@ -56,6 +56,24 @@ func TestMachineText(t *testing.T) {
 	}
 }
 
+func TestRAMMatches(t *testing.T) {
+	for _, c := range []struct {
+		cfg  string
+		mb   int
+		want bool
+	}{
+		{"16 MB", 16, true},
+		{"32 MB", 16, false},
+		{"0 MB", 16, true},
+		{"0 MB", 1, false},
+		{"0 MB", 64, false},
+	} {
+		if got := ramMatches(c.cfg, c.mb); got != c.want {
+			t.Errorf("ramMatches(%q, %d) = %v", c.cfg, c.mb, got)
+		}
+	}
+}
+
 func TestActualMachine(t *testing.T) {
 	for _, c := range []struct {
 		in, cpu string
