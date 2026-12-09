@@ -99,6 +99,9 @@ type Result struct {
 
 	Embedded *dosruntime.Runtime // The runtime Embed included, if any.
 
+	LongNames        int    // Files renamed to 8.3 names, listed in the name map (§13.4).
+	LongNamesRuntime string // The runtime that reads the map, as shown.
+
 	Entries []string // Final, sorted archive entry paths.
 
 	OutputPath string // Where the archive was (or would be) written.
@@ -246,6 +249,15 @@ func runPipeline(fs *fileSet, m *manifest.Manifest, opts Options, pathWarnings, 
 		res.Collected = append(res.Collected, CollectedFile{Path: p, Size: n, Modified: e.modified})
 	}
 
+	// A runtime that reads long names through a map (§13.4) gets the files
+	// under their long names for the rules below, and a fresh map after.
+	longRT := earlyRuntime(fs, m, opts)
+	if wantsCorkNames(longRT) {
+		if err := restoreLongNames(fs); err != nil {
+			return nil, err
+		}
+	}
+
 	status.Step("Applying the manifest")
 	res.Trimmed, res.TrimWarnings = trim(fs, m.Layout.Trim)
 	if a := opts.Applied; a != nil {
@@ -327,6 +339,14 @@ func runPipeline(fs *fileSet, m *manifest.Manifest, opts Options, pathWarnings, 
 		}
 		defer closeShell()
 		res.Embedded = rt
+	}
+
+	if wantsCorkNames(longRT) {
+		n, err := packLongNames(fs, archiveRuntime(fs))
+		if err != nil {
+			return nil, err
+		}
+		res.LongNames, res.LongNamesRuntime = n, longRT.Label()
 	}
 
 	if err := ValidateArchiveContent(fs.paths(), m.Model()); err != nil {

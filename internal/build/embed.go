@@ -37,6 +37,19 @@ const (
 // (docs/dev/dosbox-pure.md, "Shell startup").
 var startFiles = []string{"WINDOWS.BAT", "AUTOEXEC.BAT", "WINDOWS/WIN.COM"}
 
+// shellPath is the archive e embeds: e.Shell, or the manifest's shell in
+// e.SystemDir.
+func shellPath(m *manifest.Manifest, e *Embed) (string, error) {
+	if e.Shell != "" {
+		return e.Shell, nil
+	}
+	rel := filepath.FromSlash(m.Boot.Shell) + ".dosz"
+	if e.SystemDir == "" || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("embed: shell %q: no system directory to find it in", m.Boot.Shell)
+	}
+	return filepath.Join(e.SystemDir, rel), nil
+}
+
 // embedShell adds the files of the shell archive e.Shell to fs and makes
 // m the plain model starting the shell's start file (§13.2). The returned
 // function closes the shell archive and must run after the output is
@@ -45,13 +58,11 @@ func embedShell(fs *fileSet, m *manifest.Manifest, e *Embed) (*dosruntime.Runtim
 	if m.Boot.Shell == "" {
 		return nil, nil, errors.New("embed: the manifest names no shell")
 	}
-	if e.Shell == "" {
-		rel := filepath.FromSlash(m.Boot.Shell) + ".dosz"
-		if e.SystemDir == "" || !filepath.IsLocal(rel) {
-			return nil, nil, fmt.Errorf("embed: shell %q: no system directory to find it in", m.Boot.Shell)
-		}
-		e = &Embed{Shell: filepath.Join(e.SystemDir, rel), AllowPrivate: e.AllowPrivate}
+	shell, err := shellPath(m, e)
+	if err != nil {
+		return nil, nil, err
 	}
+	e = &Embed{Shell: shell, AllowPrivate: e.AllowPrivate}
 	zr, err := zip.OpenReader(e.Shell)
 	if err != nil {
 		return nil, nil, fmt.Errorf("embed %s: %w", e.Shell, err)

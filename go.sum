@@ -1,3 +1,5 @@
+github.com/DemiCloud/cork-pack v0.1.1-0.20261209065943-cf3b517136cb h1:ZsollgTY2PP9GrJlqLxj/UlM30HPmaUs2BadKJ0Yf2s=
+github.com/DemiCloud/cork-pack v0.1.1-0.20261209065943-cf3b517136cb/go.mod h1:RBD2zPuXvURZ0m7qwqEzO5UHqrc42ipRKbJT9EsNgDQ=
 github.com/ebitengine/purego v0.10.0 h1:QIw4xfpWT6GWTzaW5XEKy3HXoqrJGx1ijYHzTF0/ISU=
 github.com/ebitengine/purego v0.10.0/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
 github.com/pelletier/go-toml/v2 v2.4.3 h1:GTRvJQutkOSftxIFD5xw9aepkYNuPWmVJpffdDPYVpY=

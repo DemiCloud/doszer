@@ -67,6 +67,8 @@ checked, edited and rebuilt byte for byte.
   Cork) into the game's archive; opt-in, on build and repack. Such archives
   show as "(static)" with the runtime's version; `repack --unembed` or
   `--shell` undoes or swaps it.
+- **Long names for Cork**: a runtime that declares `longnames = "cork-1"` gets
+  the game's files under 8.3 names plus `CORK/NAMES.MAP`, on build and repack.
 - **Game-ready Windows**: `prepare` turns your Windows 3.1 install or
   Windows 98 image into one that starts the game, closes when it quits,
   skips Explorer and AutoRun, and has a black desktop.

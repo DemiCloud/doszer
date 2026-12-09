@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -92,6 +93,9 @@ func recordBuild(res *build.Result) {
 		if len(rw.Files) > 0 {
 			b.Rewrites = append(b.Rewrites, rw)
 		}
+	}
+	if res.LongNames > 0 {
+		runlog.Decide("long names", fmt.Sprintf("%d files renamed to 8.3 names, listed in CORK/NAMES.MAP", res.LongNames), res.LongNamesRuntime+" reads long names through a name map")
 	}
 	for _, c := range res.Converted {
 		b.Converted = append(b.Converted, runlog.Conversion{Cue: c.Cue, Files: c.Files})

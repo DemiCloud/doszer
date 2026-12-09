@@ -759,6 +759,10 @@ func printBuildPlan(res *build.Result, dryRun bool) {
 			}
 		}
 
+		if res.LongNames > 0 {
+			fmt.Fprintf(stdout, "Long names: %d file(s) renamed to 8.3 names for %s\n", res.LongNames, res.LongNamesRuntime)
+		}
+
 		for _, c := range res.Converted {
 			fmt.Fprintf(stdout, "Media converts %s to:\n", c.Cue)
 			for _, p := range c.Files {

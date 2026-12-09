@@ -32,6 +32,9 @@ type Runtime struct {
 	Redistributable bool `json:"redistributable,omitempty" yaml:"redistributable,omitempty" toml:"redistributable,omitempty"`
 	// Machine is the settings the runtime needs, as [machine] (§13.3).
 	Machine manifest.Machine `json:"machine,omitempty" yaml:"machine,omitempty" toml:"machine,omitempty"`
+	// LongNames is how the runtime reads long file names (§13.4); a value
+	// not defined there is carried and ignored.
+	LongNames string `json:"longnames,omitempty" yaml:"longnames,omitempty" toml:"longnames,omitempty"`
 	// Files are the files an archive embedded from the runtime (§13.2);
 	// never in a shell's own manifest.
 	Files []File `json:"files,omitempty" yaml:"files,omitempty" toml:"files,omitempty"`
@@ -45,6 +48,9 @@ type File struct {
 }
 
 var crcRE = regexp.MustCompile(`^[0-9a-f]{8}$`)
+
+// CorkNames is the LongNames value for Cork's name map (§13.4).
+const CorkNames = "cork-1"
 
 // Label is the runtime as shown: its name and, if it has one, its version.
 func (r *Runtime) Label() string {

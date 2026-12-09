@@ -796,6 +796,7 @@ The names are matched case-insensitively. A runtime manifest is never named
 | `version` | string | OPTIONAL. Which release of the runtime this is, e.g. `0.3.1` or, for Windows, the build `4.10.2222`. Compared for equality only. |
 | `redistributable` | boolean | OPTIONAL, `false` when absent. Whether the runtime's terms allow it to be included in an archive that is given to others (§13.2). |
 | `machine` | table | OPTIONAL. Machine settings the runtime needs, with the keys and values of §5.12; see §13.3. |
+| `longnames` | string | OPTIONAL. How the runtime reads long file names, which its DOS cannot show; see §13.4. |
 
 A tag is lower case, begins with a letter or digit, and holds only letters,
 digits, `.`, `_` and `-`; the same tag MUST NOT appear twice. A key not
@@ -907,3 +908,31 @@ An implementation MAY let a user embed a runtime whose manifest lacks
 on an explicit request, and MUST then say so in the archive comment (§8.4)
 so that the archive is not mistaken for one that can be distributed. It MUST
 NOT do so by default.
+
+### 13.4 Long names
+
+A runtime whose DOS has no long file name API cannot show a program a name
+that is not 8.3. It MAY declare in `longnames` how it finds such names. The
+defined value is `cork-1`: the runtime reads the name map
+`CORK\NAMES.MAP` in the root of C:, in the format of version 1 of the Cork
+long-name specification, which defines the map, the short names and the
+collision rule. A value not defined here MUST be ignored.
+
+An implementation that builds an archive whose runtime (the `shell` it
+names, or the one it embeds, §13.2) declares `cork-1` and which supports it
+SHOULD, after §6.7 and before §13.2 adds the runtime's files:
+
+1. restore long names: when the content has `CORK\NAMES.MAP`, replace every
+   path the map lists, or lies under one it lists, by its long path, and
+   remove the map, so that a rebuild of an archive built here follows the
+   steps below again and gives the same archive;
+2. give every file but the root files of §6.8 and the root `RUNTIME.TOML`
+   short names as the Cork specification says, taking the files in path
+   order (§8.2) so that the same content always gets the same names;
+3. write the map as `CORK\NAMES.MAP`, and fail if step 1 cannot read the
+   map the content has.
+
+The manifest keeps long names: `[layout]` rules, `[[file]]` paths and the
+other keys of §5 are written and applied to the long names, before this
+step. A path that DOS itself reads (`exec`, a batch file) is read under its
+short name and so SHOULD already be 8.3.
