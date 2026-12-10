@@ -347,31 +347,71 @@ A string MUST NOT contain a space or a control character.
 
 ### 5.14 `[install]`
 
-How to run the game's installer without anyone at the keyboard, for an
-implementation that captures the installed files (an installer's output
-is then a source tree, which §5 describes). The table is OPTIONAL and has
-no effect on the archive's contents or runtime files (§6.8).
+How to run the game's installer without anyone at the keyboard, so that
+anyone holding the media can reproduce the same files. The table is
+OPTIONAL and has no effect on the archive's contents or runtime files
+(§6.8).
 
 | Key | Type | Meaning |
 |---|---|---|
 | `exec` | string | REQUIRED. DOS path of the installer program, as the guest sees it while the installer runs (§4), e.g. `D:\INSTALL.EXE`. MAY include arguments after a space. |
 | `input` | string | Keys to type from startup, with the grammar and commands of §5.3, to answer the installer's questions. |
 | `timeout` | integer | Seconds of real time the installation MAY take: 1 to 3600, 600 when absent. |
+| `media` | array of strings | `id`s of `[[source.media]]` (§5.6) the installer needs, in the order the guest sees them (the first as the first disc or disk drive's medium). |
+| `expect` | string | SHA-256 of the installation's result (below), 64 lower-case hexadecimal digits. |
 
-An implementation that runs an installation from this table MUST start the
-guest with `exec` as its startup program, type `input` as `[boot]` `input`
-does (§5.3), and end the session when the program `exec` started ends (under
-the shell and OS image models, as §12's start script does: the program is
-run from it, and the guest then shuts down). It then takes the changes the
-session made to the guest's drives as the installation's result. If the
-session has not ended `timeout` seconds after it started, the
-implementation MUST end it, MUST NOT use any change it made, and MUST
-report the failure.
+**Running.** An implementation that runs an installation from this table
+MUST start the guest with `exec` as its startup program, with every medium
+of `media` available to it, type `input` as `[boot]` `input` does (§5.3),
+and end the session when the program `exec` started ends (under the shell
+and OS image models, as §12's start script does: the program is run from
+it, and the guest then shuts down). It then takes the changes the session
+made to the guest's drives as the installation's result. If the session
+has not ended `timeout` seconds after it started, the implementation MUST
+end it, MUST NOT use any change it made, and MUST report the failure.
+
+An implementation MUST NOT ask anything of whoever runs it during the
+installation. A medium in `media` that is not found, or whose files do not
+match its `[[source.media]]` identification (§7), is an error and the
+installation MUST NOT start.
 
 `input` is typed once, from startup; waiting for the installer is written
 in it with `(wait:N)` and `(waitmodechange)`. It cannot react to what the
-installer shows.
+installer shows, and it has no command that changes the medium in a drive:
+an installer that asks for a second disc is not covered by this table
+unless it finds every medium at once (e.g. as several drives).
 
+**Result and `expect`.** The result is the set of files the session added
+or modified that are collected into the game's files (§6.1), each with its
+path in upper case, `/` as separator, and its content. Its
+hash is the SHA-256 of the text made of one line per file, in the order of
+the paths compared bytewise, of the form
+`<path> <SHA-256 of the content as 64 lower-case hexadecimal digits>` and a
+line feed. File dates, times, attributes and sizes are not part of it,
+and an implementation MUST give the files that reach an archive the dates
+§8 requires, not the emulated clock's. Files the installer writes that
+depend on when or how the installation ran (logs, temporary files,
+registry or configuration files holding a date or a name) are not
+normalised by the implementation: the manifest MUST remove them with
+`[layout]` `trim` (§5.4), which the hash is taken after. A value the user
+would supply (a name, a serial number) MUST be a fixed value in `input`:
+the result then does not depend on who runs the installation.
+
+When `expect` is set, an implementation MUST compare the result's hash to
+it before using the result, and on a mismatch MUST NOT use any of it, MUST
+remove anything it wrote, and MUST report both hashes. Without `expect`
+it SHOULD report the hash, for the author to record.
+
+> The hash covers the captured files, not the archive: an archive's bytes
+> depend on the whole build (compression, `[pack]`, the other files), and a
+> change there would otherwise read as an installer that no longer
+> reproduces. The same archive is then reproduced by §9 from that file set.
+>
+> An implementation SHOULD run the installation with a fixed emulated clock
+> and no host-dependent input, so that two runs give the same files; a
+> guest that reads the time still gets files whose content may differ, and
+> `expect` is what detects that.
+>
 > A manifest for an unattended installation needs the installer's
 > keystrokes, found by trying: the same `input` is not portable to a
 > different version of the installer.
@@ -751,7 +791,7 @@ An implementation MUST reject a manifest that violates any of the following:
 | `[icon]` has a `path`; `[icon]` `media`, if set, refers to an existing `id`; `index` is not negative. |
 | Every `[machine]` value has §5.12's type and is one it allows; at most one CPU speed key is set. |
 | Every `[ids]` value has §5.13's type and form. |
-| `[install]`, if present, has a non-empty `exec` with no control character (U+0000 to U+001F, U+007F); `input`, if set, is a sequence of characters and commands §5.3 defines; `timeout`, if set, is an integer from 1 to 3600. |
+| `[install]`, if present, has a non-empty `exec` with no control character (U+0000 to U+001F, U+007F); `input`, if set, is a sequence of characters and commands §5.3 defines; `timeout`, if set, is an integer from 1 to 3600; `media` lists each `[[source.media]]` `id` at most once and no other; `expect`, if set, is 64 lower-case hexadecimal digits. |
 
 An implementation MUST reject an archive build that would contain, under the
 shell model, `WINDOWS/WIN.INI`, `WINDOWS/SYSTEM.INI`, `WINDOWS/PROGMAN.INI` or
