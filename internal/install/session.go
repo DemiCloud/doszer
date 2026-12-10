@@ -80,6 +80,9 @@ var playOptions = map[string]string{
 	"dosbox_pure_menu_time":         "0",
 }
 
+// installBat is the batch file that runs install.exec under the plain model.
+const installBat = "DOSZINST.BAT"
+
 // sessionExcluded are source files left out of the session's content:
 // the manifest, and files that would change how the session starts
 // (DOSBOX.BAT bypasses AUTOBOOT.DBP).
@@ -134,7 +137,7 @@ func (s *Session) writeContent(source string, m *manifest.Manifest) error {
 	excluded := sessionExcluded
 	if m.Install != nil {
 		// An unattended session writes these itself (writeUnattended).
-		excluded = append(append([]string{}, excluded...), "DOS.YML")
+		excluded = append(append([]string{}, excluded...), "DOS.YML", installBat)
 		if s.Model != manifest.ModelPlain {
 			excluded = append(excluded, "WINDOWS.BAT")
 		}
@@ -175,7 +178,18 @@ func (s *Session) writeContent(source string, m *manifest.Manifest) error {
 			err = addData(zw, "AUTOBOOT.DBP", build.BuildAutoboot(&manifest.Boot{Shell: m.Boot.Shell}))
 		default:
 			if m.Install != nil {
-				err = addData(zw, "AUTOBOOT.DBP", build.BuildAutoboot(&manifest.Boot{Exec: m.Install.Exec}))
+				// AUTOBOOT.DBP's program is kept only if it exists when the
+				// file is read, and a disc image on D: is mounted after that
+				// (dosbox_pure_run.h, ReadAutoBoot: DOS_FileExists;
+				// dosbox_pure_libretro.cpp, retro_load_game: PostInitFirstTime
+				// before DBP_Mount), so install.exec on a disc is run by a
+				// batch file on C:. Without AUTOBOOT.DBP the core would wait
+				// for a key when the program ends instead of closing
+				// (dosbox_pure_osd.h, PUREMENU -FINISH: autoboot.use).
+				err = addData(zw, installBat, []byte("@ECHO OFF\r\n"+m.Install.Exec+"\r\nEXIT\r\n"))
+				if err == nil {
+					err = addData(zw, "AUTOBOOT.DBP", build.BuildAutoboot(&manifest.Boot{Exec: `C:\` + installBat}))
+				}
 			}
 		}
 	}

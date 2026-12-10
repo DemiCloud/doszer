@@ -1,0 +1,36 @@
+# Example: a DOS CD-ROM game whose installer runs unattended ([install],
+# specification 5.14).
+#
+# The source directory beside this manifest holds only the game disc:
+#   *.bin, *.cue             the CD, dumped from the disc
+# `doszer install` runs the installer from it, checks the result against
+# install.expect and extracts the installed files into the source.
+
+format = 1
+name   = 'Hocus Pocus'
+notes  = """
+DOS version (Moonlite, 1994), on DOSBox Pure's own DOS.
+
+The installer asks one question: the drive to install to. install.input
+waits for its screen, types the drive letter and Enter; it then copies
+the game to C:\\HOCUS by itself and ends. The (wait:4000) is emulated
+time and is long enough for the screen to be up.
+"""
+
+[boot]
+exec = 'C:\HOCUS\HOCUS.EXE'
+
+[install]
+exec    = 'D:\INSTALL.EXE'
+input   = '(wait:4000)c(enter)'
+media   = ['disc1']
+timeout = 120
+# The files the installer copies; recorded with `doszer install`.
+expect  = '7bfcf2e2b44529d2d5453651931dc872362aa7c744b48d29ea48175b4af283ca'
+
+[[source.media]]
+id     = 'disc1'
+label  = 'Hocus Pocus'
+tracks = [
+  { type = "data", sha1 = "a5c6afb640443627e15ade0d578b99f239ca4d47", redump_sha1 = "7c6fd6f0a82a9e17678ea9146a91433e1c4200b2" },
+]

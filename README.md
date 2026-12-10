@@ -42,7 +42,8 @@ checked, edited and rebuilt byte for byte.
   image (`.img`, ImageDisk `.imd`), game ZIP or folder onto the window - or use Build > Import a
   disc - and doszer dumps, writes the manifest, runs the game's
   installer, picks the start program and builds the archive.
-- **Unattended installs** (experimental): an `[install]` table in `DOSZ.TOML`
+- **Unattended installs** (experimental; verified on one DOS installer, see
+  `examples/hocus-pocus`): an `[install]` table in `DOSZ.TOML`
   types the installer's keystrokes headlessly and checks the result against a
   hash.
 - **Dump real CDs** with the embedded [redumper](https://github.com/superg/redumper)
