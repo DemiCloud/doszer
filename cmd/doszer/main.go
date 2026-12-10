@@ -1738,6 +1738,9 @@ func printInstallReport(rep *install.Report, dryRun bool) {
 		fmt.Fprintf(stdout, "No files changed on %s (a file saved with the same content doesn't count): nothing to extract.\n", rep.Drive)
 		fmt.Fprintln(stdout, "A game that comes installed needs no install: build it as it is.")
 	}
+	if rep.Hash != "" {
+		fmt.Fprintf(stdout, "install.expect = %q\n", rep.Hash)
+	}
 	if x := rep.Extracted; x != nil {
 		verb := "Extracted"
 		if dryRun {

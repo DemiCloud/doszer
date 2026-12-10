@@ -7,6 +7,7 @@ package install
 import (
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -185,7 +186,7 @@ func runBuiltin(e Env, s *Session) error {
 	if s.AllowDrop {
 		dropped = &s.Dropped
 	}
-	return libretro.Run(libretro.Config{
+	cfg := libretro.Config{
 		Core:      core,
 		SDL:       sdlLibs,
 		Content:   s.Content,
@@ -196,7 +197,21 @@ func runBuiltin(e Env, s *Session) error {
 		System:    s.System,
 		Dropped:   dropped,
 		State:     s.State,
-	})
+	}
+	closed := false
+	if s.Timeout > 0 {
+		cfg.Hidden = true
+		cfg.Frames = math.MaxInt32 // unpaced; Timeout limits it
+		cfg.Timeout = s.Timeout
+		cfg.Closed = &closed
+	}
+	if err := libretro.Run(cfg); err != nil {
+		return err
+	}
+	if s.Timeout > 0 && !closed {
+		return fmt.Errorf("the installer didn't finish within %v (install.timeout)", s.Timeout)
+	}
+	return nil
 }
 
 // Well-known names of a Windows 3.x shell and a Windows 9x image, in the

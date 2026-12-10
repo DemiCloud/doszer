@@ -44,6 +44,9 @@ type Options struct {
 
 	session bool   // extracting what a session just wrote (Extract's modifiedOK)
 	name    string // the game's name, for pickDir
+
+	install *manifest.Install // [install]: the session is unattended and its result is hashed (§5.14)
+	trim    []string          // layout.trim, for an unattended result
 }
 
 // sessionOS is the OS image an OS image session boots, and a -CDRIVE.sav
@@ -108,9 +111,13 @@ type Report struct {
 	DirWhy    string   // why Dir was chosen, when install chose it
 	Changes   []Change // changes on that drive
 	Extracted *Extracted
-	Other     []Change // changes on another drive (C: in the OS image model), reported only
-	Skipped   []string // source files left out of the session
-	Kept      []string // save files left in place
+
+	// Hash is an unattended installation's result hash (§5.14), to record
+	// as install.expect.
+	Hash    string
+	Other   []Change // changes on another drive (C: in the OS image model), reported only
+	Skipped []string // source files left out of the session
+	Kept    []string // save files left in place
 
 	// Plain model only: the programs the install added that could start
 	// the game (StartPrograms, as DOS paths), and the one set as
@@ -171,6 +178,9 @@ func Run(opts Options) (*Report, error) {
 		return nil, err
 	}
 	opts.name = m.Name
+	if m.Install != nil && opts.From == "" {
+		opts.install, opts.trim = m.Install, m.Layout.Trim
+	}
 	switch d := strings.ToUpper(strings.TrimSuffix(opts.Drive, ":")); d {
 	case "":
 	case "C", "D":
@@ -245,7 +255,11 @@ func runSession(opts Options, m *manifest.Manifest) (*Report, error) {
 		return nil, err
 	}
 	defer s.Close()
-	status.Step("DOSBox Pure is running: install the game, then close its window")
+	if m.Install != nil {
+		status.Step("Running the installer unattended (up to %v)", m.Install.Limit())
+	} else {
+		status.Step("DOSBox Pure is running: install the game, then close its window")
+	}
 	if err := launch(env, s); err != nil {
 		return nil, err
 	}
@@ -479,6 +493,17 @@ func extract(rep *Report, src fs.FS, opts Options) error {
 		}
 	}
 	var err error
+	if opts.install != nil {
+		// Unattended (§5.14): the result is the captured files, checked
+		// against install.expect before anything is written.
+		captured := Captured(rep.Changes, rep.Dir, opts.trim)
+		if rep.Hash, err = CaptureHash(src, captured); err != nil {
+			return err
+		}
+		if want := opts.install.Expect; want != "" && want != rep.Hash {
+			return fmt.Errorf("the installation's result doesn't match install.expect: got %s, want %s (%d files; nothing was written)", rep.Hash, want, len(captured))
+		}
+	}
 	rep.Extracted, err = Extract(src, rep.Changes, rep.Dir, opts.Source, opts.Force, opts.session, opts.DryRun)
 	return err
 }

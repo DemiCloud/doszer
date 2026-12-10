@@ -12,6 +12,10 @@ func matchGlob(pattern, path string) bool {
 	return matchSegments(strings.Split(pattern, "/"), strings.Split(path, "/"))
 }
 
+// MatchGlob is matchGlob for callers outside the build (an installation's
+// trim, spec §5.14).
+func MatchGlob(pattern, path string) bool { return matchGlob(pattern, path) }
+
 func matchSegments(pat, path []string) bool {
 	if len(pat) == 0 {
 		return len(path) == 0

@@ -52,6 +52,7 @@ type Manifest struct {
 	Icon    *Icon      `toml:"icon,omitempty"`
 	Machine Machine    `toml:"machine,omitempty"`
 	IDs     IDs        `toml:"ids,omitempty"`
+	Install *Install   `toml:"install,omitempty"`
 }
 
 // Boot selects the boot model and startup behaviour (spec §5.3).
@@ -519,6 +520,13 @@ func (m *Manifest) validate() []error {
 		}
 		if ic.Index < 0 {
 			add("icon.index: must not be negative")
+		}
+	}
+
+	// [install]
+	if in := m.Install; in != nil {
+		for _, err := range in.validate(ids) {
+			add("%v", err)
 		}
 	}
 

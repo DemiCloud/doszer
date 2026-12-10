@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/DemiCloud/doszer/internal/build"
 	"github.com/DemiCloud/doszer/internal/interrupt"
@@ -42,6 +43,11 @@ type Session struct {
 
 	// State is a save state to resume from (libretro.Config.State).
 	State string
+
+	// Timeout, if set, makes the session unattended (spec §5.14): it runs
+	// hidden, unpaced, and fails if the guest hasn't ended it by itself
+	// within Timeout of real time.
+	Timeout time.Duration
 }
 
 // coreOptions are the core options an install session runs with:
@@ -107,6 +113,10 @@ func Prepare(source string, m *manifest.Manifest) (*Session, error) {
 		CoreOptions: coreOptions,
 	}
 	s.Content = filepath.Join(dir, s.Name+".dosz")
+	if m.Install != nil {
+		s.Timeout = m.Install.Limit()
+		s.Title = "Doszer (installing " + m.Name + " unattended)"
+	}
 	if err := s.writeContent(abs, m); err != nil {
 		s.Close()
 		return nil, err
@@ -121,6 +131,14 @@ func (s *Session) writeContent(source string, m *manifest.Manifest) error {
 	}
 	zw := zipw.New(f)
 
+	excluded := sessionExcluded
+	if m.Install != nil {
+		// An unattended session writes these itself (writeUnattended).
+		excluded = append(append([]string{}, excluded...), "DOS.YML")
+		if s.Model != manifest.ModelPlain {
+			excluded = append(excluded, "WINDOWS.BAT")
+		}
+	}
 	var paths []string
 	err = filepath.WalkDir(source, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -131,7 +149,7 @@ func (s *Session) writeContent(source string, m *manifest.Manifest) error {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		for _, x := range sessionExcluded {
+		for _, x := range excluded {
 			if strings.EqualFold(rel, x) {
 				if x != manifest.FileName {
 					s.Skipped = append(s.Skipped, rel)
@@ -155,7 +173,14 @@ func (s *Session) writeContent(source string, m *manifest.Manifest) error {
 			err = addData(zw, "AUTOBOOT.DBP", build.BuildAutoboot(&manifest.Boot{OS: m.Boot.OS}))
 		case manifest.ModelShell:
 			err = addData(zw, "AUTOBOOT.DBP", build.BuildAutoboot(&manifest.Boot{Shell: m.Boot.Shell}))
+		default:
+			if m.Install != nil {
+				err = addData(zw, "AUTOBOOT.DBP", build.BuildAutoboot(&manifest.Boot{Exec: m.Install.Exec}))
+			}
 		}
+	}
+	if err == nil && m.Install != nil {
+		err = writeUnattended(zw, source, m)
 	}
 	if err == nil {
 		err = zw.Close()
@@ -164,6 +189,29 @@ func (s *Session) writeContent(source string, m *manifest.Manifest) error {
 		err = cerr
 	}
 	return err
+}
+
+// writeUnattended adds what makes the session run [install] by itself
+// (spec §5.14): a DOS.YML whose run_input types install.input over the
+// source's own DOS.YML lines, and, under the shell and OS image models,
+// the WINDOWS.BAT that runs install.exec (§12).
+func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error {
+	im := *m
+	im.Boot.Input = m.Install.Input
+	var existing []byte
+	if b, err := os.ReadFile(filepath.Join(source, "DOS.YML")); err == nil {
+		existing = b
+	}
+	if data := build.BuildDOSYML(&im, existing); data != nil {
+		if err := addData(zw, "DOS.YML", data); err != nil {
+			return err
+		}
+	}
+	if m.Model() != manifest.ModelPlain {
+		bat := "@ECHO OFF\r\n" + m.Install.Exec + " >NUL\r\n"
+		return addData(zw, "WINDOWS.BAT", []byte(bat))
+	}
+	return nil
 }
 
 func addFile(zw *zipw.Writer, source, rel string) error {

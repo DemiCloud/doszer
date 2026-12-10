@@ -325,15 +325,20 @@ func MSBatch(p Params) ([]byte, error) {
 // the batch file at C:\MSBATCH.INF (an earlier step writes it) and switches
 // that skip the prompts.
 //
-// Relied on: Windows 98's own startup disk uses OAKCDROM.SYS /D:MSCD001
-// and MSCDEX /D:MSCD001, and SETUP's documented switches /IW (skip the
-// license check), /IE (skip the Startup disk), /IS (skip ScanDisk), /ID
-// (skip the disk space check), with the batch file as its first argument.
+// Read from the 98 SE CD's own boot floppy: it carries HIMEM.SYS,
+// OAKCDROM.SYS and MSCDEX.EXE and uses /D:OEMCD001; it has no XCOPY, so the
+// copy runs the CD's TOOLS\OLDMSDOS\XCOPY.EXE. SETUP's documented switches
+// are /IW (skip the license check), /IE (skip the Startup disk), /IS (skip
+// ScanDisk), /ID (skip the disk space check), batch file first.
 //
-// UNVERIFIED until probed with real media: that the floppy carries
-// OAKCDROM.SYS and MSCDEX.EXE, that the CD's drive letter is cdDrive
-// (default D), that XCOPY from the floppy's DOS handles /E /I /Y, and that
-// C: is already partitioned and formatted when the script runs.
+// UNVERIFIED, and BLOCKED in DOSBox Pure: the CD's floppy image cannot be
+// booted from a file. Its boot sector loads JO.SYS (2 KB, no IO.SYS or
+// MSDOS.SYS on the floppy), a stub that expects the El Torito CD boot
+// environment; booted as a plain image it shows a cursor, and renaming the
+// boot sector entry to IO.SYS gives a black screen. Alternatives: boot a
+// real Windows 98 boot floppy image (supplied, not from the CD), or run
+// SETUP from DOSBox Pure's DOS with the CD as D: (untested).
+// Also unverified: that cdDrive is the CD's letter and that C: is ready.
 func BootScripts(cdDrive string) (config, autoexec []byte, err error) {
 	if cdDrive == "" {
 		cdDrive = "D"
@@ -342,15 +347,18 @@ func BootScripts(cdDrive string) (config, autoexec []byte, err error) {
 		return nil, nil, errors.New("boot scripts: CD drive: a letter D to Z")
 	}
 	config = crlf([]string{
-		"DEVICE=A:\\OAKCDROM.SYS /D:MSCD001",
+		"DEVICE=A:\\HIMEM.SYS /TESTMEM:OFF",
+		"DEVICE=A:\\OAKCDROM.SYS /D:OEMCD001",
+		"DOS=HIGH,UMB",
+		"LASTDRIVE=Z",
 		"FILES=30",
 		"BUFFERS=20",
 	})
 	autoexec = crlf([]string{
 		"@ECHO OFF",
 		"PATH=A:\\;C:\\",
-		`MSCDEX.EXE /D:MSCD001`,
-		`XCOPY ` + cdDrive + `:\WIN98 C:\WIN98\ /E /I /Y`,
+		`MSCDEX.EXE /D:OEMCD001 /L:` + cdDrive,
+		cdDrive + `:\TOOLS\OLDMSDOS\XCOPY.EXE ` + cdDrive + `:\WIN98 C:\WIN98\ /E /I /Y`,
 		`C:`,
 		`CD \WIN98`,
 		`SETUP.EXE C:\MSBATCH.INF /IW /IE /IS /ID`,

@@ -414,6 +414,54 @@ func TestRunPlainSession(t *testing.T) {
 	}
 }
 
+func TestRunUnattended(t *testing.T) {
+	const manifestTOML = "format = 1\nname = \"Example Game\"\n[install]\nexec = \"INSTALL\\\\SETUP.EXE /S\"\ninput = \"(enter)\"\ntimeout = 5\n"
+	for _, tc := range []struct {
+		name   string
+		expect string
+		fail   string
+	}{
+		{"no expect reports the hash", "", ""},
+		{"mismatch fails and writes nothing", strings.Repeat("0", 64), "doesn't match install.expect"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			systemDir, saveDir := fakeDOSBoxPure(t)
+			inner := launch
+			launch = func(e Env, s *Session) error {
+				if s.Timeout != 5*time.Second {
+					t.Errorf("timeout %v", s.Timeout)
+				}
+				return inner(e, s)
+			}
+			save := filepath.Join(t.TempDir(), "fixture.pure.zip")
+			os.WriteFile(save, zipBytes(t, map[string]string{"GAME/GAME.EXE": "installed"}), 0o644)
+			t.Setenv("FAKE_SAVE", save)
+			t.Setenv("FAKE_SUFFIX", ".pure.zip")
+			toml := manifestTOML
+			if tc.expect != "" {
+				toml += "expect = \"" + tc.expect + "\"\n"
+			}
+			src := writeSource(t, toml, map[string]string{"INSTALL/SETUP.EXE": "MZ"})
+			rep, err := Run(Options{Source: src, SystemDir: systemDir, SaveDir: saveDir})
+			if tc.fail != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.fail) {
+					t.Fatalf("err %v", err)
+				}
+				if _, err := os.Stat(filepath.Join(src, "GAME/GAME.EXE")); err == nil {
+					t.Fatal("result written despite the mismatch")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rep.Hash) != 64 {
+				t.Fatalf("hash %q", rep.Hash)
+			}
+		})
+	}
+}
+
 func TestRunOSSession(t *testing.T) {
 	systemDir, saveDir := fakeDOSBoxPure(t)
 	writeOSImage(t, saveDir, "Win98.img", make([]byte, 64<<10))

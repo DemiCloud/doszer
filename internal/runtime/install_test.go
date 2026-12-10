@@ -154,7 +154,7 @@ func TestBootScripts(t *testing.T) {
 	if !strings.Contains(string(cfg), "OAKCDROM.SYS") || !strings.HasSuffix(string(cfg), "\r\n") {
 		t.Errorf("config: %q", cfg)
 	}
-	for _, want := range []string{`XCOPY D:\WIN98 C:\WIN98\ /E /I /Y`, `SETUP.EXE C:\MSBATCH.INF /IW /IE /IS /ID`} {
+	for _, want := range []string{`XCOPY.EXE D:\WIN98 C:\WIN98\ /E /I /Y`, `SETUP.EXE C:\MSBATCH.INF /IW /IE /IS /ID`} {
 		if !strings.Contains(string(auto), want) {
 			t.Errorf("autoexec missing %q: %q", want, auto)
 		}
