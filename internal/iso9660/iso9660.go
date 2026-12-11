@@ -32,8 +32,9 @@ type Entry struct {
 
 // Image is an opened ISO 9660 filesystem.
 type Image struct {
-	r    io.ReaderAt
-	root Entry
+	r     io.ReaderAt
+	root  Entry
+	label string
 }
 
 // Open reads the volume descriptors from r and locates the root directory.
@@ -53,7 +54,8 @@ func Open(r io.ReaderAt) (*Image, error) {
 			if err != nil {
 				return nil, fmt.Errorf("root directory record: %w", err)
 			}
-			return &Image{r: r, root: root}, nil
+			label := strings.TrimRight(string(sector[40:72]), " ") // Volume Identifier (ECMA-119 §8.4.4)
+			return &Image{r: r, root: root, label: label}, nil
 		case 255: // Volume Descriptor Set Terminator
 			return nil, fmt.Errorf("no Primary Volume Descriptor found")
 		default:

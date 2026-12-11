@@ -10,7 +10,7 @@ internal/zipw/       deterministic ZIP writer (spec §8)
 internal/icon/       DOSZ.ICO (spec §6.8.4): ICO file or NE/PE icon group to ICO; ICO decoding (PNG, DIB) for the window
 internal/config/     configuration layering (wiki "Configuration": [paths] roms/system/saves, [layout] (games in each ROM folder, or a subfolder per system: where builds go, what the window lists), [defaults], [build], [install.os], [install.templates]; keys dotted), portable mode, default directories (system, saves, ROMs - several) and RetroDECK's
 internal/cue/        CUE parsing, track byte ranges, normalized track hash (§7.2)
-internal/iso9660/    ISO 9660 reader, for [[extract]] (§5.7)
+internal/iso9660/    ISO 9660 reader, for [[extract]] (§5.7); Identity: Cork's media identity (label + folded file listing, sha256)
 internal/padmap/     [[input.pad]] (§5.9): PADMAP.DBP and DOS.YML encoding (§6.8.2, §6.8.3); decoding PADMAP.DBP as DOSBox Pure's mapper saves it, labels from DOS.YML (doszer pad)
 internal/verify/     doszer verify: an archive against its manifest and spec §8/§11
 internal/export/     doszer export: archives into a Layout's folders (Layouts: retrodeck - roms/<system>, ES-DE's names, found from retrodeck.json -, plain - one roms folder; a frontend is one more entry), parents beside, shell/OS image into bios (never replaced); or that layout into a new ZIP (WriteZip); --systems filter
