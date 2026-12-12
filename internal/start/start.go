@@ -267,12 +267,16 @@ func Batch(model manifest.Model, win9x bool, program, registry, display string, 
 	var b strings.Builder
 	b.WriteString("@ECHO OFF\r\n")
 	regedit := `C:\WINDOWS\REGEDIT.EXE`
-	if model == manifest.ModelShell && win9x {
+	cork := model == manifest.ModelShell && win9x
+	if cork {
 		// Cork's START runs only a bare REGEDIT itself (it records the
 		// file, imported at the first registry use); a path would be
 		// run as the game.
 		regedit = "REGEDIT"
 		model = manifest.ModelOS
+		// The shell runs this instead of its AUTOEXEC.BAT, so PATH is
+		// ours to set: START, REGEDIT and RUNDLL are in C:\.
+		b.WriteString("PATH C:\\\r\n")
 	}
 	switch model {
 	case manifest.ModelShell:
@@ -308,7 +312,11 @@ func Batch(model manifest.Model, win9x bool, program, registry, display string, 
 			// for a game that wants 256 colours and warns at more.
 			b.WriteString("START /W RUNDLL DESKCP16.DLL,QUICKRES_RUNDLLENTRY " + display + "\r\n")
 		}
-		b.WriteString("D:\r\n")
+		if !cork {
+			// The archive is D: only on the image; a shell has it as C:,
+			// which Cork's START shows the game as D:.
+			b.WriteString("D:\r\n")
+		}
 		if dir != "." {
 			b.WriteString("CD " + quote(`\`+strings.ReplaceAll(dir, "/", `\`)) + "\r\n")
 		}

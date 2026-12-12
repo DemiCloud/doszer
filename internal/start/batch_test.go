@@ -24,6 +24,11 @@ func TestBatchWin9xShell(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := Batch(tt.model, tt.win9x, "Program Files/Game/game.exe", "Program Files/INSTALL.REG", "640x480x8", false)
+			if tt.model == manifest.ModelShell && tt.win9x {
+				if !strings.Contains(got, "PATH C:\\\r\n") || strings.Contains(got, "\r\nD:\r\n") {
+					t.Errorf("Cork shell wants PATH C:\\ and no D: line, got:\n%s", got)
+				}
+			}
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
