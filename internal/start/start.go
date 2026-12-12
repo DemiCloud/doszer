@@ -266,7 +266,12 @@ func Batch(model manifest.Model, win9x bool, program, registry, display string, 
 	dir, file := path.Dir(program), path.Base(program)
 	var b strings.Builder
 	b.WriteString("@ECHO OFF\r\n")
+	regedit := `C:\WINDOWS\REGEDIT.EXE`
 	if model == manifest.ModelShell && win9x {
+		// Cork's START runs only a bare REGEDIT itself (it records the
+		// file, imported at the first registry use); a path would be
+		// run as the game.
+		regedit = "REGEDIT"
 		model = manifest.ModelOS
 	}
 	switch model {
@@ -292,7 +297,7 @@ func Batch(model manifest.Model, win9x bool, program, registry, display string, 
 			return s
 		}
 		if registry != "" {
-			b.WriteString(`START /W C:\WINDOWS\REGEDIT.EXE /S ` + winPath(registry) + "\r\n")
+			b.WriteString("START /W " + regedit + " /S " + winPath(registry) + "\r\n")
 		}
 		if display != "" {
 			if !displayMode.MatchString(display) {
