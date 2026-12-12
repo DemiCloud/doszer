@@ -17,6 +17,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/flow"
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/manifest"
+	"github.com/DemiCloud/doszer/internal/platform"
 	"github.com/DemiCloud/doszer/internal/runlog"
 	"github.com/DemiCloud/doszer/internal/start"
 )
@@ -36,6 +37,7 @@ func runMake(args []string) error {
 	sets := fs.StringArray("set", nil, "")
 	audio := fs.String("audio", "", "")
 	boot := fs.String("boot", "", "")
+	osImage := fs.String("os", "", "")
 	flatten := fs.Bool("flatten", false, "")
 	inst := fs.Bool("install", false, "")
 	program := fs.String("start", "", "")
@@ -65,6 +67,7 @@ Options:
       --floppy DRIVE      dump the floppy disk in DRIVE
       --from FILE         import a disc or floppy image or a game's archive (repeatable, one per disc)
       --install           run the game's setup in DOSBox Pure first
+      --os PATH           OS image for Windows 9x, in the system directory, without extension
       --set NAME=VALUE    --cork: placeholder value (repeatable)
       --start PROGRAM     program the game starts with (default: asked, else the likely one)
 ` + flagROMDir + flagLayout + flagFolders + flagSystemDir + flagFormatText + flagHelp
@@ -101,21 +104,23 @@ Options:
 		return err
 	}
 	m := &maker{session: runlog.NewSession(time.Now()), format: fsString(fs, "format"), dryRun: *dryRun}
-	o := flow.Options{Drive: *drive, Floppy: *floppy != "", Discs: *discs, Files: *from, Boot: *boot, Audio: *audio, SystemDir: stringOr(*systemDir, cfg.Paths.System)}
+	o := flow.Options{Drive: *drive, Floppy: *floppy != "", Discs: *discs, Files: *from, Boot: *boot, OS: *osImage, Audio: *audio, SystemDir: stringOr(*systemDir, cfg.Paths.System)}
 
 	// Where it comes from: a drive or files (dumped or imported into a
 	// source folder), or a folder built where it is.
 	target := fs.Arg(0)
 	temp := false
+	metaStart := false // program is the manifest's [meta] start
 	if *cork != "" {
 		o.Cork, o.Components, o.Sets = *cork, *components, *sets
 		if *program == "" {
-			// The manifest says what the game starts with.
+			// The manifest says what the game starts with; its case is
+			// matched against the installed tree below.
 			_, st, err := corkinstall.Meta(*cork)
 			if err != nil {
 				return err
 			}
-			*program = st
+			*program, metaStart = st, st != ""
 		}
 	}
 	switch {
@@ -208,6 +213,17 @@ Options:
 			return err
 		}
 	}
+	if o.Cork != "" {
+		if err := checkOS(o.Source, *boot, o.OS, o.SystemDir); err != nil {
+			return err
+		}
+		if metaStart {
+			// Cork's start need not match the tree's case; doszer start does.
+			if *program, err = corkinstall.ResolveStart(o.Source, *program); err != nil {
+				return err
+			}
+		}
+	}
 	if *inst {
 		if err := m.install(o, *dir); err != nil {
 			return err
@@ -232,6 +248,38 @@ Options:
 		fmt.Fprintf(stderr, "Removed the temporary source %s (set paths.sources to keep sources)\n", o.Source)
 	}
 	return nil
+}
+
+// checkOS fails when the replayed tree at source needs an OS image (Win32
+// programs, no DOS version) and init found none, so make doesn't build an
+// archive that can't boot Windows. boot and osImage are --boot and --os.
+func checkOS(source, boot, osImage, systemDir string) error {
+	m, err := manifest.Load(source)
+	if err != nil {
+		return err
+	}
+	if m.Boot.OS != "" || osImage != "" || boot != "" && boot != "os" {
+		return nil
+	}
+	progs, err := platform.Scan(source)
+	if err != nil {
+		return err
+	}
+	need := platform.Needs(progs)
+	if need.Game.Platform != platform.Win32 || need.DOS && boot == "" {
+		return nil
+	}
+	image := "Windows 98"
+	if need.Game.Less(platform.Target{Platform: platform.Win32, Major: 4, Minor: 10}) {
+		image = "Windows 95 or 98"
+	}
+	if systemDir == "" {
+		systemDir = config.FindSystemDir().Path
+	}
+	if systemDir == "" {
+		systemDir = "(none found)"
+	}
+	return fmt.Errorf("the game needs %s and no %s image is in the system directory %s: put one there, or give --os IMAGE (or set defaults.os)", need, image, systemDir)
 }
 
 // printSteps prints a dry run's steps, then note, if any.

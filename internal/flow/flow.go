@@ -41,6 +41,7 @@ type Options struct {
 	Sets       []string // Cork: NAME=VALUE placeholders
 
 	Boot      string // init --boot: dos, shell, os; "" chooses
+	OS        string // init --os: the OS image, without extension
 	Audio     string // init --audio: ogg, wav; "" Ogg Vorbis
 	SystemDir string // --system-dir for init and install
 }
@@ -84,6 +85,9 @@ func Prepare(o Options) []Step {
 		args := []string{"init", "--force", "--name", o.Name}
 		if o.Boot != "" {
 			args = append(args, "--boot", o.Boot)
+		}
+		if o.OS != "" {
+			args = append(args, "--os", o.OS)
 		}
 		if o.Audio != "" && o.Audio != "ogg" {
 			args = append(args, "--audio", o.Audio)

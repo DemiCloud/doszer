@@ -103,6 +103,11 @@ func identityOf(t *testing.T, p string) string {
 func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 
 func writeManifest(t *testing.T, identity, extra string, setup, level []byte) string {
+	return writeManifestTo(t, identity, extra, "Game/setup.exe", setup, level)
+}
+
+// writeManifestTo is writeManifest with the setup file installed at to.
+func writeManifestTo(t *testing.T, identity, extra, to string, setup, level []byte) string {
 	t.Helper()
 	m := fmt.Sprintf(`schema_version = 1
 
@@ -117,7 +122,7 @@ archive = "."
 
 [[file]]
 from = "setup.exe"
-to = "Game/setup.exe"
+to = %q
 size = %d
 sha256 = %q
 
@@ -126,7 +131,7 @@ from = "data/level1.dat"
 to = "Game/Data/LEVEL1.DAT"
 size = %d
 sha256 = %q
-%s`, identity, len(setup), sum(setup), len(level), sum(level), extra)
+%s`, identity, to, len(setup), sum(setup), len(level), sum(level), extra)
 	p := filepath.Join(t.TempDir(), "manifest.toml")
 	if err := os.WriteFile(p, []byte(m), 0o644); err != nil {
 		t.Fatal(err)

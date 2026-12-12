@@ -33,6 +33,8 @@ func TestPrepare(t *testing.T) {
 			"dump --from a.iso src\ninit --force --name Game src"},
 		{"cork", Options{Name: "Game", Source: "src", Cork: "g.toml", Files: []string{"a.cue", "b.iso"}, Components: []string{"full"}, Sets: []string{"k=v"}, Init: true},
 			"replay --disc a.cue --disc b.iso --component full --set k=v g.toml src\ninit --force --name Game src"},
+		{"cork, os image", Options{Name: "Game", Source: "src", Cork: "g.toml", OS: "dosbox_pure/Windows 98", Init: true},
+			"replay g.toml src\ninit --force --name Game --os dosbox_pure/Windows 98 src"},
 		{"cork, discs asked", Options{Name: "Game", Source: "src", Cork: "g.toml", Init: true},
 			"replay g.toml src\ninit --force --name Game src"},
 		{"folder with a manifest", Options{Name: "Game", Source: "dir", Folder: true}, ""},
