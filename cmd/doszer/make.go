@@ -196,7 +196,7 @@ Options:
 			steps = append(steps, flow.Install(o.Source, o.SystemDir, *dir, "")...)
 		}
 		if *program != "" {
-			steps = append(steps, flow.Start(o.Source, *program, *display))
+			steps = append(steps, flow.Start(o.Source, *program, *display, o.SystemDir))
 		}
 		if later {
 			return m.printSteps(steps, *program, *inst || o.Folder, "# build: into its system's folder, once init has chosen the boot model")
@@ -230,7 +230,7 @@ Options:
 		}
 	}
 	if *program != "" || *inst || o.Folder && flow.HasInstalledPrograms(o.Source) {
-		if err := m.chooseStart(o.Source, *program, *display); err != nil {
+		if err := m.chooseStart(o.Source, *program, *display, o.SystemDir); err != nil {
 			return err
 		}
 	}
@@ -258,7 +258,7 @@ func checkOS(source, boot, osImage, systemDir string) error {
 	if err != nil {
 		return err
 	}
-	if m.Boot.OS != "" || osImage != "" || boot != "" && boot != "os" {
+	if m.Boot.OS != "" || m.Boot.Shell != "" || osImage != "" || boot != "" && boot != "os" {
 		return nil
 	}
 	progs, err := platform.Scan(source)
@@ -279,7 +279,7 @@ func checkOS(source, boot, osImage, systemDir string) error {
 	if systemDir == "" {
 		systemDir = "(none found)"
 	}
-	return fmt.Errorf("the game needs %s and no %s image is in the system directory %s: put one there, or give --os IMAGE (or set defaults.os)", need, image, systemDir)
+	return fmt.Errorf("the game needs %s and no %s image or Windows 9x shell (Cork) is in the system directory %s: put one there, or give --os IMAGE (or set defaults.os)", need, image, systemDir)
 }
 
 // printSteps prints a dry run's steps, then note, if any.
@@ -427,9 +427,9 @@ func (m *maker) install(o flow.Options, dir string) error {
 // chooseStart sets the program the game starts with: program, else the
 // one chosen from the candidates (asked, the likely one the default),
 // else the likely one; nothing when the current one is kept.
-func (m *maker) chooseStart(source, program, display string) error {
+func (m *maker) chooseStart(source, program, display, systemDir string) error {
 	if program != "" {
-		return m.run(flow.Start(source, program, display))
+		return m.run(flow.Start(source, program, display, systemDir))
 	}
 	cs, _, err := start.Candidates(source)
 	if err != nil {
@@ -481,5 +481,5 @@ func (m *maker) chooseStart(source, program, display string) error {
 	if cs[choice].Current && display == "" {
 		return nil
 	}
-	return m.run(flow.Start(source, cs[choice].Path, display))
+	return m.run(flow.Start(source, cs[choice].Path, display, systemDir))
 }

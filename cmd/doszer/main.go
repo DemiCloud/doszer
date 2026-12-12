@@ -2389,6 +2389,17 @@ func chooseBoot(o *manifest.TemplateOptions, source, systemDir, boot string, cfg
 			names = install.Win98Names // a Windows 95 image won't do
 		}
 		o.OS, msg = pick("os", cfg.Defaults.OS, false, names)
+		if o.OS == "" && game.Platform == platform.Win32 {
+			// No image: a shell that provides Windows 9x (Cork) stands in
+			// for it, so the player needs no Windows install at all.
+			for _, f := range install.SystemFiles(systemDir) {
+				if f.Shell && f.Runtime.Win9x() && f.Runs(game) {
+					o.Shell, msg = f.Name, "shell = "+f.Name+" (found here; provides Windows 9x, no OS image)"
+					model = "shell"
+					break
+				}
+			}
+		}
 	}
 	fmt.Fprintf(stdout, "%s: %s\n", why, msg)
 	if boot == "" {
@@ -2891,6 +2902,7 @@ func runStart(args []string) error {
 	dryRun := fs.BoolP("dry-run", "n", false, "")
 	display := fs.String("display", "", "")
 	wait := fs.Bool("wait", false, "")
+	systemDir := fs.String("system-dir", "", "")
 	const help = `doszer start - list or set the program a source's game starts with
 
 Usage: doszer start [options] SOURCE [PROGRAM]
@@ -2900,7 +2912,7 @@ Options:
   -n, --dry-run           show the change without writing
   -f, --force             replace an existing WINDOWS.BAT
       --wait              Windows 9x: wait for the program's process to end
-` + flagNoLog + flagFormatData + flagHelp
+` + flagSystemDir + flagNoLog + flagFormatData + flagHelp
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
 		return err
 	}
@@ -2949,7 +2961,11 @@ Options:
 	}
 	nine := false // a shell that provides Windows 9x takes the image's script
 	if m, err := manifest.Load(source); err == nil && m.Boot.Shell != "" {
-		if dir := config.FindSystemDir().Path; dir != "" {
+		dir := *systemDir
+		if dir == "" {
+			dir = config.FindSystemDir().Path
+		}
+		if dir != "" {
 			rt, _ := dosruntime.ReadShell(filepath.Join(dir, filepath.FromSlash(m.Boot.Shell)+".dosz"))
 			nine = rt.Win9x()
 		}

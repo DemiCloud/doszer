@@ -109,6 +109,39 @@ func TestMakeCorkWin32(t *testing.T) {
 			t.Error("no WINDOWS.BAT in the archive")
 		}
 	})
+	t.Run("shell stands in", func(t *testing.T) {
+		sys := t.TempDir()
+		f, err := os.Create(filepath.Join(sys, "cork.dosz"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		zw := zip.NewWriter(f)
+		w, _ := zw.Create("RUNTIME.TOML")
+		w.Write([]byte("name = \"Example Shell\"\nprovides = [\"win98\", \"win95\"]\n"))
+		zw.Close()
+		f.Close()
+		out := filepath.Join(tmp, "shell.dosz")
+		if b, err := makeCork(t, tmp, man, "--from", disc, "--system-dir", sys, "Example Game", out); err != nil {
+			t.Fatalf("%v\n%s", err, b)
+		}
+		zr, err := zip.OpenReader(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer zr.Close()
+		var bat string
+		for _, f := range zr.File {
+			if strings.EqualFold(f.Name, "WINDOWS.BAT") {
+				rc, _ := f.Open()
+				b, _ := io.ReadAll(rc)
+				rc.Close()
+				bat = string(b)
+			}
+		}
+		if !strings.Contains(bat, "game.exe") {
+			t.Errorf("WINDOWS.BAT doesn't start the game:\n%s", bat)
+		}
+	})
 	t.Run("--os", func(t *testing.T) {
 		out := filepath.Join(tmp, "named.dosz")
 		if b, err := makeCork(t, tmp, man, "--from", disc, "--system-dir", empty, "--os", "Windows 98", "Example Game", out); err != nil {

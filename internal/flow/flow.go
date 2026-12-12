@@ -146,8 +146,11 @@ func Extract(source, systemDir string, r *install.Retry, dir string) Step {
 
 // Start sets the program the game starts with; display, for a Windows
 // 9x game, the mode to switch to first (640x480x8).
-func Start(source, program, display string) Step {
+func Start(source, program, display, systemDir string) Step {
 	args := []string{"start", "--force"}
+	if systemDir != "" {
+		args = append(args, "--system-dir", systemDir)
+	}
 	if display != "" {
 		args = append(args, "--display", display)
 	}

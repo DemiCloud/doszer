@@ -466,7 +466,7 @@ func (a *app) addGameFinish(set bool) {
 		if g.windows9x && g.colors256 {
 			display = "640x480x8"
 		}
-		steps = append(steps, flowSteps([]flow.Step{flow.Start(p.src, g.candidates[g.choice].Path, display)})...)
+		steps = append(steps, flowSteps([]flow.Step{flow.Start(p.src, g.candidates[g.choice].Path, display, "")})...)
 	}
 	steps = append(steps, a.buildStep(p))
 	a.add = nil

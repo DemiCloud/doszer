@@ -56,8 +56,11 @@ func TestLaterSteps(t *testing.T) {
 	if got := strings.Join(Extract("src", "", r, "TOOLS").Args, " "); got != "install --from x.pure.zip --content c.dosz --dir TOOLS src" {
 		t.Errorf("extract: %s", got)
 	}
-	if got := strings.Join(Start("src", "GAME/GAME.EXE", "640x480x8").Args, " "); got != "start --force --display 640x480x8 src GAME/GAME.EXE" {
+	if got := strings.Join(Start("src", "GAME/GAME.EXE", "640x480x8", "").Args, " "); got != "start --force --display 640x480x8 src GAME/GAME.EXE" {
 		t.Errorf("start: %s", got)
+	}
+	if got := strings.Join(Start("src", "GAME/GAME.EXE", "", "sys").Args, " "); got != "start --force --system-dir sys src GAME/GAME.EXE" {
+		t.Errorf("start, system dir: %s", got)
 	}
 	if got := strings.Join(Build("src", "out.dosz", true, false).Args, " "); got != "build --flatten src out.dosz" {
 		t.Errorf("build: %s", got)
