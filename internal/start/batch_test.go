@@ -17,7 +17,7 @@ func TestBatchWin9xShell(t *testing.T) {
 		want    []string
 		wantErr bool
 	}{
-		{"shell, 9x", manifest.ModelShell, true, []string{`REGEDIT /S "D:\Program Files\INSTALL.REG"`, "QUICKRES_RUNDLLENTRY 640x480x8", `CD "\Program Files\Game"`, "START /W game.exe"}, false},
+		{"shell, 9x", manifest.ModelShell, true, []string{`START /W C:\WINDOWS\REGEDIT.EXE /S "D:\Program Files\INSTALL.REG"`, "QUICKRES_RUNDLLENTRY 640x480x8", `CD "\Program Files\Game"`, "START /W game.exe"}, false},
 		{"shell, win31", manifest.ModelShell, false, nil, true},
 		{"image", manifest.ModelOS, false, []string{"START /W game.exe"}, false},
 	}

@@ -292,7 +292,7 @@ func Batch(model manifest.Model, win9x bool, program, registry, display string, 
 			return s
 		}
 		if registry != "" {
-			b.WriteString("REGEDIT /S " + winPath(registry) + "\r\n")
+			b.WriteString(`START /W C:\WINDOWS\REGEDIT.EXE /S ` + winPath(registry) + "\r\n")
 		}
 		if display != "" {
 			if !displayMode.MatchString(display) {

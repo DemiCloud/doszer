@@ -193,7 +193,7 @@ func TestEditForm(t *testing.T) {
 	// Choosing the program and 256 colours writes WINDOWS.BAT as start would.
 	e.program, e.colors256 = "SIERRA/ANTARA/ANTARAR.EXE", true
 	a.regenerate()
-	want := "@ECHO OFF\r\nREGEDIT /S D:\\SIERRA\\INSTALL.REG\r\nSTART /W RUNDLL DESKCP16.DLL,QUICKRES_RUNDLLENTRY 640x480x8\r\nD:\r\nCD \\SIERRA\\ANTARA\r\nSTART /W ANTARAR.EXE\r\n"
+	want := "@ECHO OFF\r\nSTART /W C:\\WINDOWS\\REGEDIT.EXE /S D:\\SIERRA\\INSTALL.REG\r\nSTART /W RUNDLL DESKCP16.DLL,QUICKRES_RUNDLLENTRY 640x480x8\r\nD:\r\nCD \\SIERRA\\ANTARA\r\nSTART /W ANTARAR.EXE\r\n"
 	if got := e.bat.text(); got != strings.ReplaceAll(want, "\r", "") && got != want {
 		t.Errorf("WINDOWS.BAT =\n%q", got)
 	}

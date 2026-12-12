@@ -1803,7 +1803,7 @@ func printInstallReport(rep *install.Report, dryRun bool) {
 			verb = "Would write"
 		}
 		fmt.Fprintf(stdout, "%s %d registry value(s) the installer added to %s\n", verb, rep.RegistryValues, rep.Registry)
-		fmt.Fprintf(stdout, "To restore them at startup, WINDOWS.BAT needs: REGEDIT /S %s\n", rep.Registry)
+		fmt.Fprintf(stdout, "To restore them at startup, WINDOWS.BAT needs: START /W C:\\WINDOWS\\REGEDIT.EXE /S %s\n", rep.Registry)
 	}
 	for _, p := range rep.Kept {
 		fmt.Fprintf(stdout, "Save file kept: %s\n", p)

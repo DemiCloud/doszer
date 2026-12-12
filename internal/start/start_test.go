@@ -78,7 +78,7 @@ func TestCandidatesAndSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := "@ECHO OFF\r\nREGEDIT /S \"D:\\Program Files\\Some Game\\INSTALL.REG\"\r\nD:\r\nCD \"\\Program Files\\Some Game\"\r\nSTART /W Game.exe\r\n"
+		want := "@ECHO OFF\r\nSTART /W C:\\WINDOWS\\REGEDIT.EXE /S \"D:\\Program Files\\Some Game\\INSTALL.REG\"\r\nD:\r\nCD \"\\Program Files\\Some Game\"\r\nSTART /W Game.exe\r\n"
 		if res.Batch != want {
 			t.Errorf("WINDOWS.BAT =\n%q\nwant\n%q", res.Batch, want)
 		}
@@ -109,7 +109,7 @@ func TestCandidatesAndSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(res.Batch, "@ECHO OFF\r\nREGEDIT /S D:\\SIERRA\\INSTALL.REG\r\nD:\r\nCD \\SIERRA\\ANTARA\r\n") {
+		if !strings.HasPrefix(res.Batch, "@ECHO OFF\r\nSTART /W C:\\WINDOWS\\REGEDIT.EXE /S D:\\SIERRA\\INSTALL.REG\r\nD:\r\nCD \\SIERRA\\ANTARA\r\n") {
 			t.Errorf("WINDOWS.BAT =\n%q", res.Batch)
 		}
 		// 256 colours first, as the game asks (the example manifest's line).
