@@ -82,20 +82,7 @@ func Prepare(o Options) []Step {
 		}
 	}
 	if o.Init {
-		args := []string{"init", "--force", "--name", o.Name}
-		if o.Boot != "" {
-			args = append(args, "--boot", o.Boot)
-		}
-		if o.OS != "" {
-			args = append(args, "--os", o.OS)
-		}
-		if o.Audio != "" && o.Audio != "ogg" {
-			args = append(args, "--audio", o.Audio)
-		}
-		if o.SystemDir != "" {
-			args = append(args, "--system-dir", o.SystemDir)
-		}
-		steps = append(steps, Step{Args: append(args, o.Source)})
+		steps = append(steps, Init(o))
 	}
 	return steps
 }
@@ -184,4 +171,22 @@ func HasInstalledPrograms(dir string) bool {
 		}
 	}
 	return false
+}
+
+// Init is the init step for o: the manifest for its source.
+func Init(o Options) Step {
+	args := []string{"init", "--force", "--name", o.Name}
+	if o.Boot != "" {
+		args = append(args, "--boot", o.Boot)
+	}
+	if o.OS != "" {
+		args = append(args, "--os", o.OS)
+	}
+	if o.Audio != "" && o.Audio != "ogg" {
+		args = append(args, "--audio", o.Audio)
+	}
+	if o.SystemDir != "" {
+		args = append(args, "--system-dir", o.SystemDir)
+	}
+	return Step{Args: append(args, o.Source)}
 }

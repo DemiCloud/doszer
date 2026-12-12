@@ -214,14 +214,27 @@ Options:
 		}
 	}
 	if o.Cork != "" {
-		if err := checkOS(o.Source, *boot, o.OS, o.SystemDir); err != nil {
-			return err
-		}
 		if metaStart {
 			// Cork's start need not match the tree's case; doszer start does.
 			if *program, err = corkinstall.ResolveStart(o.Source, *program); err != nil {
 				return err
 			}
+		}
+		if *boot == "" && *program != "" && o.OS == "" {
+			// A disc with DOS and Windows programs gets the DOS model from
+			// init; the start program says which one the game runs.
+			if win, err := startsWin32(o.Source, *program); err != nil {
+				return err
+			} else if win {
+				o.Boot = "os"
+				if err := m.run(flow.Init(o)); err != nil {
+					return err
+				}
+				*boot = "os"
+			}
+		}
+		if err := checkOS(o.Source, *boot, o.OS, o.SystemDir); err != nil {
+			return err
 		}
 	}
 	if *inst {
@@ -482,4 +495,26 @@ func (m *maker) chooseStart(source, program, display, systemDir string) error {
 		return nil
 	}
 	return m.run(flow.Start(source, cs[choice].Path, display, systemDir))
+}
+
+// startsWin32 reports whether program, a path in the tree at source, is a
+// Win32 program, and the manifest there has no shell or OS image yet.
+func startsWin32(source, program string) (bool, error) {
+	m, err := manifest.Load(source)
+	if err != nil {
+		return false, err
+	}
+	if m.Boot.Shell != "" || m.Boot.OS != "" {
+		return false, nil
+	}
+	progs, err := platform.Scan(source)
+	if err != nil {
+		return false, err
+	}
+	for _, p := range progs {
+		if strings.EqualFold(p.Path, program) {
+			return p.Target.Platform == platform.Win32, nil
+		}
+	}
+	return false, nil
 }

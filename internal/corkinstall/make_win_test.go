@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -222,5 +223,57 @@ func TestResolveStart(t *testing.T) {
 		if (err == nil) != tt.ok || got != tt.want {
 			t.Errorf("ResolveStart(%q) = %q, %v; want %q (ok %v)", tt.start, got, err, tt.want, tt.ok)
 		}
+	}
+}
+
+// A disc with a DOS and a Windows program: the start program says which
+// the game runs, so a Win32 start gets Windows (the Cork shell), not DOS.
+func TestMakeCorkMixed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the doszer binary")
+	}
+	game := win32EXE()
+	dos := make([]byte, 0x200)
+	copy(dos, "MZ")
+	disc := testISO(t, "EXAMPLE", game, dos)
+	sum := sum(dos)
+	extra := "\n[[file]]\nfrom = \"data/level1.dat\"\nto = \"Game/DOSGAME.EXE\"\nsize = " + strconv.Itoa(len(dos)) + "\nsha256 = \"" + sum + "\"\n" +
+		"\n[meta]\nstart = \"Game/game.exe\"\n"
+	man := writeManifestTo(t, identityOf(t, disc), extra, "Game/game.exe", game, dos)
+
+	tmp := t.TempDir()
+	sys := filepath.Join(tmp, "system")
+	if err := os.Mkdir(sys, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(sys, "cork.dosz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	w, _ := zw.Create("RUNTIME.TOML")
+	w.Write([]byte("name = \"Example Shell\"\nprovides = [\"win98\", \"win95\"]\n"))
+	zw.Close()
+	f.Close()
+	out := filepath.Join(tmp, "mixed.dosz")
+	if b, err := makeCork(t, tmp, man, "--from", disc, "--system-dir", sys, "Example Game", out); err != nil {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	zr, err := zip.OpenReader(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	bat := ""
+	for _, f := range zr.File {
+		if strings.EqualFold(f.Name, "WINDOWS.BAT") {
+			rc, _ := f.Open()
+			b, _ := io.ReadAll(rc)
+			rc.Close()
+			bat = string(b)
+		}
+	}
+	if !strings.Contains(bat, "game.exe") {
+		t.Errorf("a Win32 start under plain DOS: WINDOWS.BAT\n%q", bat)
 	}
 }
