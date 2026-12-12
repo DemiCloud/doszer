@@ -91,6 +91,7 @@ func init() {
 		{"init", "write a commented DOSZ.TOML into a source directory", runInit},
 		{"build", "build an archive from a source directory", runBuild},
 		{"install", "run an installer and extract the result into a source", runInstall},
+		{"replay", "install from discs by a Cork manifest into a new folder", runReplay},
 		{"start", "list or set the program a source's game starts with", runStart},
 		{"run", "play an archive in DOSBox Pure", runRun},
 		{"repack", "rebuild an archive from its embedded manifest", runRepack},

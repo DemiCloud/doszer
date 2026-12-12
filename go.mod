@@ -13,6 +13,8 @@ require go.yaml.in/yaml/v3 v3.0.6
 
 require github.com/DemiCloud/cork-pack v0.1.1-0.20261209065943-cf3b517136cb
 
+require github.com/DemiCloud/cork-install v0.1.1
+
 require (
 	golang.org/x/image v0.36.0
 	golang.org/x/text v0.34.0 // indirect
