@@ -19,7 +19,7 @@ Usage: doszer replay [options] MANIFEST OUT
 
 Options:
       --component NAME    component to install (repeatable; default: the manifest's)
-  -d, --disc FILE         ISO image of the next disc, disc 1 first (repeatable)
+  -d, --disc FILE         ISO or CUE of the next disc, disc 1 first (repeatable)
       --set NAME=VALUE    placeholder value (repeatable)
 ` + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 2, 2); !ok {

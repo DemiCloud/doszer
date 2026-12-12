@@ -196,6 +196,53 @@ value = "C:\\Game"
 	}
 }
 
+// rawCue rewrites an ISO as a MODE1/2352 BIN with a CUE sheet, returning
+// the sheet's path.
+func rawCue(t *testing.T, iso string) string {
+	t.Helper()
+	data, err := os.ReadFile(iso)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw []byte
+	for off := 0; off < len(data); off += sector {
+		frame := make([]byte, 2352)
+		copy(frame[16:], data[off:off+sector])
+		raw = append(raw, frame...)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "disc.bin"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sheet := "FILE \"disc.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n"
+	p := filepath.Join(dir, "disc.cue")
+	if err := os.WriteFile(p, []byte(sheet), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestRunCue(t *testing.T) {
+	setup, level := []byte("setup-bytes\n"), []byte("level one\n")
+	disc := testISO(t, "EXAMPLE", setup, level)
+	cue := rawCue(t, disc)
+	if identityOf(t, cue) != identityOf(t, disc) {
+		t.Fatal("identity differs between BIN and ISO")
+	}
+	man := writeManifest(t, identityOf(t, disc), "", setup, level)
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := Run(Options{Manifest: man, Discs: []string{cue}, Out: out}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(out, "Game", "Data", "LEVEL1.DAT"))
+	if err != nil || !bytes.Equal(got, level) {
+		t.Errorf("LEVEL1.DAT = %q, %v", got, err)
+	}
+	if _, err := Run(Options{Manifest: man, Discs: []string{filepath.Join(t.TempDir(), "x.cue")}, Out: out + "2"}); err == nil {
+		t.Error("missing cue accepted")
+	}
+}
+
 func TestRunOutputExists(t *testing.T) {
 	setup, level := []byte("a"), []byte("b")
 	disc := testISO(t, "EXAMPLE", setup, level)

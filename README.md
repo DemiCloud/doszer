@@ -48,7 +48,7 @@ checked, edited and rebuilt byte for byte.
   hash.
 - **Install from discs without Windows** (`doszer replay`): replays a
   [Cork](https://github.com/DemiCloud/cork-install) install manifest from ISO
-  images into a new folder, checking every disc, file and the result hash.
+  or BIN/CUE images into a new folder, checking every disc, file and the result hash.
 - **Dump real CDs** with the embedded [redumper](https://github.com/superg/redumper)
   (resumable; works under WSL), and **floppies** (bad sectors retried).
   Import BIN/CUE or ISO from any ripper, with read-offset correction.

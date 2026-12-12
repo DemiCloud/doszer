@@ -16,6 +16,7 @@ import (
 	"github.com/DemiCloud/cork-install/manifest"
 
 	"github.com/DemiCloud/doszer/internal/iso9660"
+	"github.com/DemiCloud/doszer/internal/platform"
 )
 
 // Options say what to replay and where to.
@@ -119,20 +120,11 @@ func replayFS(m *manifest.Manifest, fsys []fs.FS, o Options) (rep *Report, err e
 	}, nil
 }
 
-// openISO opens an image of 2048-byte sectors.
+// openISO opens a disc image: an ISO of 2048-byte sectors, or a CUE sheet
+// whose first data track holds the file system.
 func openISO(path string) (*iso9660.Image, func() error, error) {
-	f, err := os.Open(path)
+	img, f, err := platform.OpenImage(path)
 	if err != nil {
-		return nil, nil, err
-	}
-	st, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, nil, err
-	}
-	img, err := iso9660.Open(io.NewSectionReader(f, 0, st.Size()))
-	if err != nil {
-		f.Close()
 		return nil, nil, err
 	}
 	return img, f.Close, nil

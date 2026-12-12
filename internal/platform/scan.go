@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -365,6 +366,20 @@ func openDisc(p string, base int64, sectorSize, dataOff int) (*iso9660.Image, *o
 		return nil, nil, err
 	}
 	return img, f, nil
+}
+
+// OpenImage opens the ISO 9660 file system of one disc image: a CUE sheet's
+// first data track, or else a plain 2048-byte-sector image. The caller
+// closes the returned file.
+func OpenImage(p string) (*iso9660.Image, *os.File, error) {
+	if strings.EqualFold(filepath.Ext(p), ".cue") {
+		bin, base, size, off, ok := cueDataTrack(p)
+		if !ok {
+			return nil, nil, fmt.Errorf("%s: no readable data track", p)
+		}
+		return openDisc(bin, base, size, off)
+	}
+	return openDisc(p, 0, 2048, 0)
 }
 
 // Disc is a disc image in a source directory, its first data track's
