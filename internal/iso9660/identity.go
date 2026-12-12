@@ -68,3 +68,16 @@ func foldASCII(s string) string {
 		return r
 	}, s)
 }
+
+// CheckIdentity reports an error unless the disc's media identity is want
+// (the "sha256:..." form Identity returns, compared without regard to case).
+func (img *Image) CheckIdentity(want string) error {
+	got, err := img.Identity()
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(got, want) {
+		return fmt.Errorf("disc %q is not the expected media: identity %s, want %s", img.label, got, want)
+	}
+	return nil
+}

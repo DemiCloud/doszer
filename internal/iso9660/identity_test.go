@@ -2,6 +2,7 @@ package iso9660
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
 
@@ -64,5 +65,24 @@ func TestIdentity(t *testing.T) {
 	}
 	if other == want {
 		t.Error("the label's case must change the identity")
+	}
+}
+
+func TestCheckIdentity(t *testing.T) {
+	const id = "sha256:11e6d8ac81d07c754cea155988831f80ce9f548096750ad4076c3f7a5052159e"
+	tests := []struct {
+		label, want string
+		ok          bool
+	}{
+		{"EXAMPLE_GAME", id, true},
+		{"EXAMPLE_GAME", strings.ToUpper(id), true},
+		{"EXAMPLE_GAME", "sha256:00", false},
+		{"Example_Game", id, false},
+	}
+	for _, tt := range tests {
+		err := identityImage(t, tt.label).CheckIdentity(tt.want)
+		if (err == nil) != tt.ok {
+			t.Errorf("%s vs %.14s: err = %v, want ok=%v", tt.label, tt.want, err, tt.ok)
+		}
 	}
 }
