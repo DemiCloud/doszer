@@ -243,6 +243,24 @@ func TestRunCue(t *testing.T) {
 	}
 }
 
+func TestRunNextDisc(t *testing.T) {
+	setup, level := []byte("a"), []byte("b")
+	disc := testISO(t, "EXAMPLE", setup, level)
+	man := writeManifest(t, identityOf(t, disc), "", setup, level)
+	var asked []int
+	next := func(n int) (string, error) { asked = append(asked, n); return disc, nil }
+	if _, err := Run(Options{Manifest: man, Out: filepath.Join(t.TempDir(), "out"), NextDisc: next}); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != 1 {
+		t.Errorf("asked for %v", asked)
+	}
+	empty := func(int) (string, error) { return "", nil }
+	if _, err := Run(Options{Manifest: man, Out: filepath.Join(t.TempDir(), "out"), NextDisc: empty}); err == nil || !strings.Contains(err.Error(), "needs 1 disc") {
+		t.Errorf("error = %v", err)
+	}
+}
+
 func TestRunOutputExists(t *testing.T) {
 	setup, level := []byte("a"), []byte("b")
 	disc := testISO(t, "EXAMPLE", setup, level)

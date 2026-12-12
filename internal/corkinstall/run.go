@@ -26,6 +26,11 @@ type Options struct {
 	Out          string            // folder to create; must not exist
 	Components   []string          // nil: the manifest's defaults
 	Placeholders map[string]string // Cork placeholders (--set name=value)
+
+	// NextDisc, when set, supplies the image of disc n (1-based) that the
+	// manifest needs and Discs lacks, e.g. by asking the user. An empty
+	// answer or an error stops the run.
+	NextDisc func(n int) (string, error)
 }
 
 // Report is what a replay wrote.
@@ -58,12 +63,23 @@ func Run(o Options) (rep *Report, err error) {
 	for _, fl := range m.File {
 		need = max(need, fl.Media)
 	}
-	if len(o.Discs) < need {
-		return nil, fmt.Errorf("the manifest needs %d disc(s), %d given", need, len(o.Discs))
+	discs := append([]string(nil), o.Discs...)
+	for len(discs) < need && o.NextDisc != nil {
+		p, err := o.NextDisc(len(discs) + 1)
+		if err != nil {
+			return nil, fmt.Errorf("disc %d: %w", len(discs)+1, err)
+		}
+		if p == "" {
+			break
+		}
+		discs = append(discs, p)
+	}
+	if len(discs) < need {
+		return nil, fmt.Errorf("the manifest needs %d disc(s), %d given", need, len(discs))
 	}
 
-	fsys := make([]fs.FS, len(o.Discs))
-	for i, p := range o.Discs {
+	fsys := make([]fs.FS, len(discs))
+	for i, p := range discs {
 		img, closeFn, err := openISO(p)
 		if err != nil {
 			return nil, fmt.Errorf("disc %d: %w", i+1, err)

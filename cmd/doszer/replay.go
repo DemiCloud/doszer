@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/corkinstall"
@@ -36,6 +38,7 @@ Options:
 		Discs:        *discs,
 		Components:   *components,
 		Placeholders: ph,
+		NextDisc:     askDisc(),
 	})
 	endSteps(err)
 	if err != nil {
@@ -46,6 +49,23 @@ Options:
 	}
 	fmt.Fprintf(stdout, "%d files written to %s (%s)\n", rep.Files, fs.Arg(1), rep.Hash)
 	return nil
+}
+
+// askDisc asks on the terminal for each disc not given with --disc; nil
+// when stdin is not a terminal.
+func askDisc() func(int) (string, error) {
+	if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return nil
+	}
+	in := bufio.NewReader(os.Stdin)
+	return func(n int) (string, error) {
+		fmt.Fprintf(stderr, "Disc %d image (empty to stop): ", n)
+		line, err := in.ReadString('\n')
+		if err != nil && line == "" {
+			return "", nil
+		}
+		return strings.Trim(strings.TrimSpace(line), `"'`), nil
+	}
 }
 
 // parseSets turns NAME=VALUE arguments into a map; a name given twice is
