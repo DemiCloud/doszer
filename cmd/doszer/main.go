@@ -2388,17 +2388,20 @@ func chooseBoot(o *manifest.TemplateOptions, source, systemDir, boot string, cfg
 		if game.Platform == platform.Win32 && !game.Less(win98) {
 			names = install.Win98Names // a Windows 95 image won't do
 		}
-		o.OS, msg = pick("os", cfg.Defaults.OS, false, names)
-		if o.OS == "" && game.Platform == platform.Win32 {
-			// No image: a shell that provides Windows 9x (Cork) stands in
-			// for it, so the player needs no Windows install at all.
+		// A shell that provides Windows 9x (Cork, the free runtime) runs
+		// the game when there is one: no Windows install needed. --os
+		// names an image instead.
+		if game.Platform == platform.Win32 && boot == "" {
 			for _, f := range install.SystemFiles(systemDir) {
 				if f.Shell && f.Runtime.Win9x() && f.Runs(game) {
-					o.Shell, msg = f.Name, "shell = "+f.Name+" (found here; provides Windows 9x, no OS image)"
+					o.Shell, msg = f.Name, "shell = "+f.Name+" (found here; provides Windows 9x, so no OS image)"
 					model = "shell"
 					break
 				}
 			}
+		}
+		if o.Shell == "" {
+			o.OS, msg = pick("os", cfg.Defaults.OS, false, names)
 		}
 	}
 	fmt.Fprintf(stdout, "%s: %s\n", why, msg)

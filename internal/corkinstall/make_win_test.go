@@ -142,6 +142,43 @@ func TestMakeCorkWin32(t *testing.T) {
 			t.Errorf("WINDOWS.BAT doesn't start the game:\n%s", bat)
 		}
 	})
+	t.Run("shell beats image", func(t *testing.T) {
+		sys := t.TempDir()
+		f, err := os.Create(filepath.Join(sys, "cork.dosz"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		zw := zip.NewWriter(f)
+		w, _ := zw.Create("RUNTIME.TOML")
+		w.Write([]byte("name = \"Example Shell\"\nprovides = [\"win98\", \"win95\"]\n"))
+		zw.Close()
+		f.Close()
+		img, err := os.Create(filepath.Join(sys, "Windows 98.vhd"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img.Truncate(8 << 20)
+		img.Close()
+		out := filepath.Join(tmp, "both.dosz")
+		if b, err := makeCork(t, tmp, man, "--from", disc, "--system-dir", sys, "Example Game", out); err != nil {
+			t.Fatalf("%v\n%s", err, b)
+		}
+		zr, err := zip.OpenReader(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer zr.Close()
+		for _, f := range zr.File {
+			if strings.EqualFold(f.Name, "DOSZ.TOML") {
+				rc, _ := f.Open()
+				b, _ := io.ReadAll(rc)
+				rc.Close()
+				if !strings.Contains(string(b), "cork") || strings.Contains(string(b), "Windows 98") {
+					t.Errorf("want the cork shell, not the image:\n%s", b)
+				}
+			}
+		}
+	})
 	t.Run("--os", func(t *testing.T) {
 		out := filepath.Join(tmp, "named.dosz")
 		if b, err := makeCork(t, tmp, man, "--from", disc, "--system-dir", empty, "--os", "Windows 98", "Example Game", out); err != nil {
