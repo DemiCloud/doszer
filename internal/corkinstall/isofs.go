@@ -2,10 +2,12 @@ package corkinstall
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"path"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/DemiCloud/doszer/internal/iso9660"
@@ -30,6 +32,9 @@ func (f isoFS) Open(name string) (fs.File, error) {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 	}
 	if e.IsDir {
+		if err := f.checkLoop(name); err != nil {
+			return nil, &fs.PathError{Op: "open", Path: name, Err: err}
+		}
 		return &isoDir{fs: f, e: e, name: name}, nil
 	}
 	r, err := f.img.OpenFile(e)
@@ -37,6 +42,37 @@ func (f isoFS) Open(name string) (fs.File, error) {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
 	return &isoFile{Reader: r, e: e}, nil
+}
+
+// maxDepth matches iso9660.Walk's limit on directory nesting.
+const maxDepth = 64
+
+// checkLoop refuses a directory that is its own ancestor, or nested deeper
+// than maxDepth: a hostile image can point a subdirectory back at the root,
+// and the extractors walk this FS with no visited set of their own.
+func (f isoFS) checkLoop(name string) error {
+	if name == "" {
+		return nil
+	}
+	parts := strings.Split(name, "/")
+	if len(parts) > maxDepth {
+		return fmt.Errorf("directories more than %d deep", maxDepth)
+	}
+	seen := map[uint32]bool{f.img.Root().LBA: true}
+	for i := range parts {
+		e, err := f.img.Lookup(strings.Join(parts[:i+1], "/"))
+		if err != nil {
+			return err
+		}
+		if !e.IsDir {
+			continue
+		}
+		if seen[e.LBA] {
+			return errors.New("directory loop")
+		}
+		seen[e.LBA] = true
+	}
+	return nil
 }
 
 func (f isoFS) ReadDir(name string) ([]fs.DirEntry, error) {
