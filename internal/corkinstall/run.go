@@ -136,6 +136,23 @@ func replayFS(m *manifest.Manifest, fsys []fs.FS, o Options) (rep *Report, err e
 	}, nil
 }
 
+// Meta reads a Cork manifest's [meta] title and start (either may be
+// empty): the name and start program doszer fills its manifest with.
+func Meta(path string) (title, start string, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", "", err
+	}
+	defer f.Close()
+	m, err := manifest.Parse(f)
+	if err != nil {
+		return "", "", fmt.Errorf("%s: %w", path, err)
+	}
+	title, _ = m.Meta["title"].(string)
+	start, _ = m.Meta["start"].(string)
+	return title, start, nil
+}
+
 // openISO opens a disc image: an ISO of 2048-byte sectors, or a CUE sheet
 // whose first data track holds the file system.
 func openISO(path string) (*iso9660.Image, func() error, error) {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/DemiCloud/doszer/internal/config"
+	"github.com/DemiCloud/doszer/internal/corkinstall"
 	"github.com/DemiCloud/doszer/internal/dump"
 	"github.com/DemiCloud/doszer/internal/flow"
 	"github.com/DemiCloud/doszer/internal/install"
@@ -30,6 +31,9 @@ func runMake(args []string) error {
 	floppy := fs.String("floppy", "", "")
 	discs := fs.Int("discs", 1, "")
 	from := fs.StringArray("from", nil, "")
+	cork := fs.String("cork", "", "")
+	components := fs.StringArray("component", nil, "")
+	sets := fs.StringArray("set", nil, "")
 	audio := fs.String("audio", "", "")
 	boot := fs.String("boot", "", "")
 	flatten := fs.Bool("flatten", false, "")
@@ -44,11 +48,14 @@ func runMake(args []string) error {
 	const help = `doszer make - make an archive from a CD, a floppy disk, a disc image, a game's archive or folder
 
 Usage: doszer make [options] --drive DRIVE | --floppy DRIVE | --from FILE... NAME [OUTPUT.dosz]
+       doszer make [options] --cork MANIFEST [--from DISC...] NAME [OUTPUT.dosz]
        doszer make [options] DIR [OUTPUT.dosz]
 
 Options:
       --audio FMT         CD audio encoding: ogg or wav
       --boot MODEL        boot model: dos, shell or os (default: from the programs)
+      --component NAME    --cork: component to install (repeatable)
+      --cork MANIFEST     install from the discs by a Cork manifest (--from: the discs)
       --dir PATH          install: the folder to extract when several changed
       --discs N           --drive, --floppy: discs or disks to dump, asking for each (default: 1)
       --display MODE      Windows 9x: switch to WxHxBPP first (640x480x8: 256 colours)
@@ -58,13 +65,24 @@ Options:
       --floppy DRIVE      dump the floppy disk in DRIVE
       --from FILE         import a disc or floppy image or a game's archive (repeatable, one per disc)
       --install           run the game's setup in DOSBox Pure first
+      --set NAME=VALUE    --cork: placeholder value (repeatable)
       --start PROGRAM     program the game starts with (default: asked, else the likely one)
 ` + flagROMDir + flagLayout + flagFolders + flagSystemDir + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
 		return err
 	}
 	n := 0
-	for _, set := range []bool{*drive != "", *floppy != "", len(*from) > 0} {
+	if *cork != "" {
+		if *drive != "" || *floppy != "" {
+			return errors.New("--cork takes its discs with --from, not --drive or --floppy")
+		}
+		if *inst {
+			return errors.New("--cork and --install exclude each other")
+		}
+	} else if len(*components) > 0 || len(*sets) > 0 {
+		return errors.New("--component and --set need --cork")
+	}
+	for _, set := range []bool{*drive != "", *floppy != "", len(*from) > 0 && *cork == ""} {
 		if set {
 			n++
 		}
@@ -89,14 +107,25 @@ Options:
 	// source folder), or a folder built where it is.
 	target := fs.Arg(0)
 	temp := false
+	if *cork != "" {
+		o.Cork, o.Components, o.Sets = *cork, *components, *sets
+		if *program == "" {
+			// The manifest says what the game starts with.
+			_, st, err := corkinstall.Meta(*cork)
+			if err != nil {
+				return err
+			}
+			*program = st
+		}
+	}
 	switch {
-	case *drive != "" || len(o.Files) > 0:
+	case *drive != "" || len(o.Files) > 0 || o.Cork != "":
 		o.Name = target
 		name := manifest.SafeName(target)
 		if name == "" {
 			return fmt.Errorf("%q: no name for a folder", target)
 		}
-		if len(o.Files) == 1 && dump.IsArchive(o.Files[0]) {
+		if o.Cork == "" && len(o.Files) == 1 && dump.IsArchive(o.Files[0]) {
 			if k, err := dump.ArchiveKind(o.Files[0]); err == nil && k == dump.ArchiveDoszer {
 				// Already a doszer archive: rebuilt as it is.
 				out, err := makeOutput(fs, cfg, *romDir, name, func() (string, error) { return flow.ArchiveSystem(o.Files[0], o.SystemDir) })

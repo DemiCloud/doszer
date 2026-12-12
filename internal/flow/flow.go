@@ -36,6 +36,10 @@ type Options struct {
 	Folder bool     // or build Source where it is
 	Init   bool     // write a manifest (Source has none)
 
+	Cork       string   // or install from Files by this Cork manifest, into Source
+	Components []string // Cork: components to install
+	Sets       []string // Cork: NAME=VALUE placeholders
+
 	Boot      string // init --boot: dos, shell, os; "" chooses
 	Audio     string // init --audio: ogg, wav; "" Ogg Vorbis
 	SystemDir string // --system-dir for init and install
@@ -48,6 +52,18 @@ func Prepare(o Options) []Step {
 	switch {
 	case o.Folder:
 		// Built where it is: nothing to dump.
+	case o.Cork != "":
+		args := []string{"replay"}
+		for _, f := range o.Files {
+			args = append(args, "--disc", f)
+		}
+		for _, c := range o.Components {
+			args = append(args, "--component", c)
+		}
+		for _, s := range o.Sets {
+			args = append(args, "--set", s)
+		}
+		steps = append(steps, Step{Args: append(args, o.Cork, o.Source)})
 	case len(o.Files) > 0:
 		for _, f := range o.Files {
 			steps = append(steps, Step{Args: []string{"dump", "--from", f, o.Source}})

@@ -31,6 +31,10 @@ func TestPrepare(t *testing.T) {
 			"dump --from a.cue src\ndump --from b.zip src\ninit --force --name Game --boot os --audio wav --system-dir sys src"},
 		{"ogg is the default", Options{Name: "Game", Source: "src", Files: []string{"a.iso"}, Init: true, Audio: "ogg"},
 			"dump --from a.iso src\ninit --force --name Game src"},
+		{"cork", Options{Name: "Game", Source: "src", Cork: "g.toml", Files: []string{"a.cue", "b.iso"}, Components: []string{"full"}, Sets: []string{"k=v"}, Init: true},
+			"replay --disc a.cue --disc b.iso --component full --set k=v g.toml src\ninit --force --name Game src"},
+		{"cork, discs asked", Options{Name: "Game", Source: "src", Cork: "g.toml", Init: true},
+			"replay g.toml src\ninit --force --name Game src"},
 		{"folder with a manifest", Options{Name: "Game", Source: "dir", Folder: true}, ""},
 		{"folder without", Options{Name: "Game", Source: "dir", Folder: true, Init: true}, "init --force --name Game dir"},
 	}
