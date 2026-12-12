@@ -49,7 +49,7 @@ checked, edited and rebuilt byte for byte.
 - **Install from discs without Windows** (`doszer replay`): replays a
   [Cork](https://github.com/DemiCloud/cork-install) install manifest from ISO
   or BIN/CUE images into a new folder, checking every disc, file and the result hash.
-  `doszer make --cork MANIFEST` goes on to the finished archive.
+  `doszer make --cork MANIFEST` goes on to the finished archive. The window's Import a disc takes a manifest as a source.
 - **Dump real CDs** with the embedded [redumper](https://github.com/superg/redumper)
   (resumable; works under WSL), and **floppies** (bad sectors retried).
   Import BIN/CUE or ISO from any ripper, with read-offset correction.

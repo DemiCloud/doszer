@@ -587,6 +587,7 @@ const (
 	fileDisc    = iota // a CUE sheet or a zip of one
 	fileArchive        // a .dosz or .dosp
 	fileIcon           // an ICO file, an image, or a Windows program to take one from
+	fileCork           // a Cork manifest (.toml)
 	filePad            // a gamepad mapping: a manifest, PADMAP.DBP, DOS.YML or an archive holding them
 )
 

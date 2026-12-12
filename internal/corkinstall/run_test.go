@@ -307,3 +307,41 @@ func TestIsoFS(t *testing.T) {
 		t.Errorf("content %q", b)
 	}
 }
+
+func TestDescribe(t *testing.T) {
+	extra := `
+[[component]]
+name = "main"
+default = true
+
+[[component]]
+name = "extras"
+
+[[ini]]
+file = "game/game.ini"
+section = "Video"
+key = "Mode"
+value = "${resolution}"
+
+[placeholder.resolution]
+description = "Screen mode"
+default = "640x480"
+
+[meta]
+title = "Example Game"
+`
+	p := writeManifest(t, "sha256:"+strings.Repeat("0", 64), extra, []byte("a"), []byte("b"))
+	title, comps, phs, err := Describe(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if title != "Example Game" || len(comps) != 2 || comps[0] != (Component{"main", true}) || comps[1].Default {
+		t.Errorf("title %q, components %v", title, comps)
+	}
+	if len(phs) != 1 || phs[0] != (Placeholder{"resolution", "Screen mode", "640x480"}) {
+		t.Errorf("placeholders %v", phs)
+	}
+	if _, _, _, err := Describe(filepath.Join(t.TempDir(), "none.toml")); err == nil {
+		t.Error("a missing manifest was described")
+	}
+}

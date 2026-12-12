@@ -66,3 +66,12 @@ func TestLaterSteps(t *testing.T) {
 		t.Errorf("build: %s", got)
 	}
 }
+
+func TestMakeCork(t *testing.T) {
+	got := strings.Join(MakeCork(Options{Name: "Game", Cork: "m.toml", Files: []string{"d1.iso", "d2.iso"},
+		Components: []string{"main"}, Sets: []string{"a=b"}, SystemDir: "sys"}, "roms").Args, " ")
+	want := "make --format plain --cork m.toml --from d1.iso --from d2.iso --component main --set a=b --system-dir sys --rom-dir roms Game"
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

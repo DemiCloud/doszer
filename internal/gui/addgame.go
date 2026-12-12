@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/config"
+	"github.com/DemiCloud/doszer/internal/corkinstall"
 	"github.com/DemiCloud/doszer/internal/dump"
 	"github.com/DemiCloud/doszer/internal/flow"
 	"github.com/DemiCloud/doszer/internal/install"
@@ -41,6 +42,12 @@ type addGame struct {
 	install     bool // run its setup in DOSBox Pure, then choose the program it starts
 	embed       bool // include the shell's files: build --embed
 	flatten     bool // collapse single-folder chains (C:\VENDOR\GAME to C:\GAME): build --flatten
+
+	// From a Cork manifest: the files are its discs; page 4 asks what it offers.
+	useCork  bool
+	cork     field
+	corkComp []corkComp
+	corkPh   []corkPh
 
 	// Build a folder: game files already on disk, built where they are.
 	useFolder   bool
@@ -73,6 +80,16 @@ type addPlan struct {
 	session    string   // its runs' runlog session, across dialogs
 }
 
+type corkComp struct {
+	name string
+	on   bool
+}
+
+type corkPh struct {
+	corkinstall.Placeholder
+	val field
+}
+
 var bootChoices = []struct{ label, flag string }{
 	{"Auto", ""},
 	{"No runtime", "dos"},
@@ -97,6 +114,7 @@ func (a *app) openAddGame() {
 	go func(ds []drive) { a.driveCh <- driveMedia(ds) }(g.drives)
 	g.files = []*field{{placeholder: "A disc image, a floppy image or a game's archive"}}
 	g.name.placeholder = "The game's name"
+	g.cork.placeholder = "The Cork manifest (.toml)"
 	g.name.onChange = func() { g.named = true }
 	// Where it can go: each ROM folder (its system's subfolder in it, by
 	// the layout, once init has chosen the boot model).
@@ -225,6 +243,10 @@ func (a *app) addGameNext() {
 			}
 		}
 		g.files = files
+		if g.useCork {
+			a.addGameCorkNext()
+			return
+		}
 		if !g.named {
 			g.name.set(suggestName(strings.TrimSpace(files[0].text)))
 		}
@@ -504,6 +526,8 @@ func (a *app) drawAddGame() {
 		title = what + ": which program starts it?"
 	case 3:
 		title = what + ": which folder is the game?"
+	case 4:
+		title = what + ": what to install?"
 	}
 	a.text(title, x+p, ty, 19, true, colText)
 	ty += a.lineHeight(19, true) + a.px(16)
@@ -518,6 +542,8 @@ func (a *app) drawAddGame() {
 		ty = a.addGameStart(g, cx, ty, cw, y+h-p-a.px(48))
 	case 3:
 		ty = a.addGameFolder(g, cx, ty, cw, y+h-p-a.px(48))
+	case 4:
+		ty = a.addGameCork(g, cx, ty, cw, y+h-p-a.px(48))
 	}
 
 	// Buttons.
@@ -533,6 +559,9 @@ func (a *app) drawAddGame() {
 		place("Next", btnAccent, a.addGameNext)
 	case 1:
 		place("Build", btnAccent, a.addGameRun)
+		place("Back", btnNormal, func() { g.page = 0; a.focus = nil })
+	case 4:
+		place("Build", btnAccent, a.addGameCorkRun)
 		place("Back", btnNormal, func() { g.page = 0; a.focus = nil })
 	case 2:
 		if g.windows9x && len(g.candidates) > 0 {
@@ -657,11 +686,29 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 	}
 	y += a.px(8)
 	y = a.heading("From disc image files", x, y)
-	y = a.option(x, y, w, g.useFiles, "Image files", "A disc's .cue (with its .bin files), .iso or a .zip holding one, a floppy image, or a game's .zip; one per disc", func() {
-		g.useFiles = true
+	y = a.option(x, y, w, g.useFiles && !g.useCork, "Image files", "A disc's .cue (with its .bin files), .iso or a .zip holding one, a floppy image, or a game's .zip; one per disc", func() {
+		g.useFiles, g.useCork = true, false
+	})
+	y = a.option(x, y, w, g.useCork, "Cork manifest", "Installs the game from its discs by a Cork manifest; no Windows install needed", func() {
+		g.useFiles, g.useCork = true, true
 	})
 	if !g.useFiles {
 		return y
+	}
+	if g.useCork {
+		bw := int32(0)
+		if canPick() {
+			bw = a.buttonW("Browse…") + a.px(8)
+		}
+		a.drawField(&g.cork, x, y, w-bw)
+		if bw > 0 {
+			a.button("Browse…", x+w-bw+a.px(8), y, btnNormal, func() {
+				if paths := pickFiles("Choose the manifest", fileCork); len(paths) > 0 {
+					g.cork.set(paths[0])
+				}
+			})
+		}
+		y += a.px(38)
 	}
 	for i, f := range g.files {
 		bw := int32(0)
@@ -939,4 +986,108 @@ func (g *addGame) ext() string {
 		return repack.ExtParent
 	}
 	return repack.ExtGame
+}
+
+// addGameCorkNext reads the manifest and moves to what it offers.
+func (a *app) addGameCorkNext() {
+	g := a.add
+	path := strings.TrimSpace(g.cork.text)
+	if path == "" {
+		a.say("Choose the manifest first", true)
+		return
+	}
+	title, comps, phs, err := corkinstall.Describe(path)
+	if err != nil {
+		a.say(err.Error(), true)
+		return
+	}
+	g.corkComp, g.corkPh = nil, nil
+	for _, c := range comps {
+		g.corkComp = append(g.corkComp, corkComp{c.Name, c.Default})
+	}
+	for _, ph := range phs {
+		q := corkPh{Placeholder: ph}
+		q.val.set(ph.Default)
+		g.corkPh = append(g.corkPh, q)
+	}
+	if !g.named {
+		if title == "" {
+			title = suggestName(path)
+		}
+		g.name.set(title)
+	}
+	g.named, g.page = false, 4
+	a.focus = &g.name
+}
+
+// addGameCork asks for the manifest's components and placeholders.
+func (a *app) addGameCork(g *addGame, x, y, w, bottom int32) int32 {
+	labelW := a.px(150)
+	fx, fw := x+labelW, w-labelW
+	a.pushClip(x, y, w, bottom-y)
+	defer a.popClip()
+	a.text("Name", x, y+a.px(7), 13, false, colText)
+	a.drawField(&g.name, fx, y, fw)
+	y += a.px(44)
+	a.text("ROM folder", x, y+a.px(7), 13, false, colText)
+	bx, by := fx, y
+	label := g.dests[g.dest] + " ▼"
+	a.button(label, bx, by, btnNormal, func() {
+		a.openPopup(bx, by, a.buttonW(label), g.dests, g.dest, func(i int) { g.dest = i })
+	})
+	y += a.px(44)
+	for i := range g.corkComp {
+		c := &g.corkComp[i]
+		if i == 0 {
+			a.text("Install", x, y+a.px(7), 13, false, colText)
+		}
+		a.checkbox(fx, y, c.on, c.name, func() { c.on = !c.on })
+		y += a.px(34)
+	}
+	for i := range g.corkPh {
+		ph := &g.corkPh[i]
+		a.text(a.ellipsize(ph.Name, labelW-a.px(8), 13, false), x, y+a.px(7), 13, false, colText)
+		ph.val.placeholder = ph.Description
+		a.drawField(&ph.val, fx, y, fw)
+		y += a.px(40)
+	}
+	return y
+}
+
+// addGameCorkRun runs doszer make --cork.
+func (a *app) addGameCorkRun() {
+	g := a.add
+	name := safeName(g.name.text)
+	if name == "" {
+		a.say("The game needs a name", true)
+		return
+	}
+	fo := flow.Options{Name: g.name.text, Cork: strings.TrimSpace(g.cork.text), SystemDir: a.o.SystemDir}
+	for _, f := range g.files {
+		fo.Files = append(fo.Files, strings.TrimSpace(f.text))
+	}
+	for _, c := range g.corkComp {
+		if c.on {
+			fo.Components = append(fo.Components, c.name)
+		}
+	}
+	if len(g.corkComp) > 0 && len(fo.Components) == 0 {
+		a.say("Choose what to install", true)
+		return
+	}
+	for i := range g.corkPh {
+		ph := &g.corkPh[i]
+		v := strings.TrimSpace(ph.val.text)
+		if v == "" {
+			if ph.Default == "" {
+				a.say(ph.Name+" needs a value", true)
+				return
+			}
+			continue
+		}
+		fo.Sets = append(fo.Sets, ph.Name+"="+v)
+	}
+	plan := &addPlan{name: g.name.text, root: g.dests[g.dest], file: name + g.ext(), keep: true}
+	a.add = nil
+	a.runPlan(plan, flowSteps([]flow.Step{flow.MakeCork(fo, plan.root)}), a.added(plan))
 }

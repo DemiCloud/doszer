@@ -190,3 +190,22 @@ func Init(o Options) Step {
 	}
 	return Step{Args: append(args, o.Source)}
 }
+
+// MakeCork is doszer make --cork: the whole install and build in one
+// step, into romDir.
+func MakeCork(o Options, romDir string) Step {
+	args := []string{"make", "--format", "plain", "--cork", o.Cork}
+	for _, f := range o.Files {
+		args = append(args, "--from", f)
+	}
+	for _, c := range o.Components {
+		args = append(args, "--component", c)
+	}
+	for _, s := range o.Sets {
+		args = append(args, "--set", s)
+	}
+	if o.SystemDir != "" {
+		args = append(args, "--system-dir", o.SystemDir)
+	}
+	return Step{Args: append(args, "--rom-dir", romDir, o.Name)}
+}

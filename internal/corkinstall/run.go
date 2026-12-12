@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 
 	cork "github.com/DemiCloud/cork-install"
 	"github.com/DemiCloud/cork-install/manifest"
@@ -183,4 +184,38 @@ func (w dirWriter) WriteFile(p string, r io.Reader) error {
 		return err
 	}
 	return f.Close()
+}
+
+// Component is a choice the manifest offers.
+type Component struct {
+	Name    string
+	Default bool
+}
+
+// Placeholder is a value the manifest asks for.
+type Placeholder struct {
+	Name, Description, Default string
+}
+
+// Describe reads path's title, components and placeholders (sorted by
+// name), to ask for them.
+func Describe(path string) (title string, comps []Component, phs []Placeholder, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	defer f.Close()
+	m, err := manifest.Parse(f)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("%s: %w", path, err)
+	}
+	title, _ = m.Meta["title"].(string)
+	for _, c := range m.Component {
+		comps = append(comps, Component{c.Name, c.Default})
+	}
+	for n, p := range m.Placeholder {
+		phs = append(phs, Placeholder{n, p.Description, p.Default})
+	}
+	sort.Slice(phs, func(i, j int) bool { return phs[i].Name < phs[j].Name })
+	return title, comps, phs, nil
 }
