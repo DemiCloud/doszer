@@ -1829,6 +1829,7 @@ func runRepack(args []string) error {
 	flatten := fs.Bool("flatten", false, "")
 	embed := fs.Bool("embed", false, "")
 	embedPrivate := fs.Bool("embed-private", false, "")
+	systemDir := fs.String("system-dir", "", "")
 	unembed := fs.Bool("unembed", false, "")
 	shell := fs.String("shell", "", "")
 	remove := fs.StringArray("remove", nil, "")
@@ -1842,7 +1843,7 @@ Options:
 ` + flagEmbed + flagFlatten + `      --manifest FILE     use this manifest instead of the archive's embedded one
 ` + flagOggQuality + `      --remove PATH       leave out a file or folder of the archive (repeatable)
       --shell NAME        use this shell instead of the runtime the archive contains
-` + flagStrict + `      --unembed           take out the runtime the archive contains, naming its shell
+` + flagStrict + flagSystemDir + `      --unembed           take out the runtime the archive contains, naming its shell
 ` + flagNoLog + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
 		return err
@@ -1859,8 +1860,8 @@ Options:
 		ManifestPath: *manifestPath,
 		Flatten:      *flatten,
 		OggQuality:   flagOr(fs, "ogg-quality", *oggQuality, cfg.Build.OggQuality),
-		Embed:        embedOption(*embed, *embedPrivate, cfg.Paths.System),
-		SystemDir:    stringOr(cfg.Paths.System, config.FindSystemDir().Path),
+		Embed:        embedOption(*embed, *embedPrivate, stringOr(*systemDir, cfg.Paths.System)),
+		SystemDir:    stringOr(stringOr(*systemDir, cfg.Paths.System), config.FindSystemDir().Path),
 		Unembed:      *unembed,
 		Remove:       *remove,
 		Shell:        strings.TrimSuffix(strings.ReplaceAll(*shell, `\`, "/"), ".dosz"),
@@ -1892,7 +1893,7 @@ Options:
 		return err
 	}
 
-	warnMissingImage(&res.Manifest.Boot, cfg.Paths.System)
+	warnMissingImage(&res.Manifest.Boot, stringOr(*systemDir, cfg.Paths.System))
 	if opts.DryRun {
 		fmt.Fprintf(stdout, "Dry run: would write %s (%d entries)\n", res.OutputPath, len(res.Entries))
 	} else {
