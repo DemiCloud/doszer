@@ -1,6 +1,6 @@
 module github.com/DemiCloud/doszer
 
-go 1.24.7
+go 1.25.0
 
 require (
 	github.com/pelletier/go-toml/v2 v2.4.3
@@ -16,6 +16,6 @@ require github.com/DemiCloud/cork-pack v0.1.1-0.20261209065943-cf3b517136cb
 require github.com/DemiCloud/cork-install v0.1.2
 
 require (
-	golang.org/x/image v0.36.0
-	golang.org/x/text v0.34.0 // indirect
+	golang.org/x/image v0.41.0
+	golang.org/x/text v0.37.0 // indirect
 )
