@@ -3,6 +3,7 @@ package libretro
 import (
 	"errors"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -19,6 +20,8 @@ import (
 // directory, DOSZER_PROBE_FRAMES how long to run (default 7200). Saves
 // are kept in DOSZER_PROBE_OUT/saves. DOSZER_PROBE_SWAP is a frame
 // after which to swap discs (Ctrl+F4), logging the disc then in the drive.
+// DOSZER_PROBE_OUT/frames.txt describes each screenshot in text (lit
+// share, colours, change since the last shot, a coarse brightness map).
 // Every line the core logs goes to DOSZER_PROBE_OUT/core.log; if DOSBox
 // itself aborts (an E_Exit) the run stops, the message, the frame and the
 // last log lines go to crash.txt, and the test fails.
@@ -59,6 +62,12 @@ func TestProbe(t *testing.T) {
 		}
 		probeSwapAt, probeDisc = 0, ""
 	}()
+	shots, err := os.Create(filepath.Join(out, "frames.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shots.Close()
+	var prevShot *image.NRGBA
 	closed := false
 	coreLog, err := os.Create(filepath.Join(out, "core.log"))
 	if err != nil {
@@ -75,9 +84,12 @@ func TestProbe(t *testing.T) {
 				return
 			}
 			next = frame + every
-			if err := writePNG(filepath.Join(out, fmt.Sprintf("%06d.png", frame)), frameImage(pix, w, h, pitch)); err != nil {
+			img := frameImage(pix, w, h, pitch)
+			if err := writePNG(filepath.Join(out, fmt.Sprintf("%06d.png", frame)), img); err != nil {
 				t.Error(err)
 			}
+			fmt.Fprint(shots, shotStats(frame, img, prevShot))
+			prevShot = img
 		}})
 	if a := (*Abort)(nil); errors.As(err, &a) {
 		// DOSBox died (an E_Exit), not the guest: keep what it said.

@@ -26,10 +26,10 @@ against DOSBox Pure 1.0 Preview 8 (`dosbox_pure_libretro.cpp`) and its
 `internal/libretro`'s `TestProbe` runs real content headless and saves a
 screenshot every few seconds (`DOSZER_PROBE_CONTENT`, `_SYSTEM`, `_OUT`,
 `_FRAMES`, `_EVERY`; `_RAMDISK` for `bootos_ramdisk`, default `diff`;
-`_PACED` to run in real time; `_SWAP` a frame after which to swap discs; `_KEYS` keys to press, `FRAME:KEY,...` with names such as `down*5`, `enter`, `text=c:\game`, which drives the start menu and an installer under `_PACED`): how to see what a game does in an OS image
+`_PACED` to run in real time; `_SWAP` a frame after which to swap discs; `_KEYS` keys to press, `FRAME:KEY,...` with names such as `down*5`, `enter`, `text=c:\game`, which drives the start menu and an installer under `_PACED`; `_HOLD` frames a key stays down; `_MOUSE` `FRAME:DX,DY` moves and `FRAME:click` clicks, with Y halved by the pipeline): how to see what a game does in an OS image
 session without a window, e.g. a startup script that leaves the screen
 black. It logs the frame at which the core closed the session, if it did, and
-keeps the core's log in `<out>/core.log`, each line prefixed `+SECONDS fFRAME`. When the core starts a program (`[DOSBOX STATUS] Program:`), the transcript gets `# program NAME at frame N`; a second `PUREMENU` is `# core booted again at frame N`: the guest ended and the content restarted. A DOSBox abort (an `E_Exit`)
+writes `<out>/frames.txt`, a text line per screenshot (lit share, colour count, pixels changed since the last shot and their bounding box) plus a 64x16 brightness map, so a run can be judged without viewing images, and keeps the core's log in `<out>/core.log`, each line prefixed `+SECONDS fFRAME`. When the core starts a program (`[DOSBOX STATUS] Program:`), the transcript gets `# program NAME at frame N`; a second `PUREMENU` is `# core booted again at frame N`: the guest ended and the content restarted. A DOSBox abort (an `E_Exit`)
 stops the run: DOSBox Pure reports it only as the log line `[DOSBOX] Crash:
 <msg>` and the notification `DOS crashed: <msg>` (`DBP_Crash`,
 `DBP_Shutdown` in `dosbox_pure_libretro.cpp`), then reboots the guest, so
