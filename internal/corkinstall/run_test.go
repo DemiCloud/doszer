@@ -205,6 +205,9 @@ to = "Game/SCRATCH"
 				if fi, err := os.Stat(filepath.Join(out, "Game", "SCRATCH")); err != nil || !fi.IsDir() {
 					t.Errorf("Game/SCRATCH not created: %v", err)
 				}
+				if b, err := os.ReadFile(filepath.Join(out, DirsFile)); err != nil || string(b) != "Game/SCRATCH\n" {
+					t.Errorf("%s = %q, %v", DirsFile, b, err)
+				}
 			}
 		})
 	}

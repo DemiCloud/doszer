@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	cork "github.com/DemiCloud/cork-install"
 	"github.com/DemiCloud/cork-install/manifest"
@@ -19,6 +20,10 @@ import (
 	"github.com/DemiCloud/doszer/internal/iso9660"
 	"github.com/DemiCloud/doszer/internal/platform"
 )
+
+// DirsFile is the file at the output's root that lists the manifest's
+// [[dir]] directories, one slash-separated path a line.
+const DirsFile = "CORK.DIR"
 
 // Options say what to replay and where to.
 type Options struct {
@@ -126,6 +131,14 @@ func replayFS(m *manifest.Manifest, fsys []fs.FS, o Options) (rep *Report, err e
 	}
 	for _, d := range res.Dirs {
 		if err = os.MkdirAll(filepath.Join(stage, filepath.FromSlash(d)), 0o755); err != nil {
+			return nil, err
+		}
+	}
+	// An archive keeps no empty directory (spec §8.2): list them for the
+	// start script, which has the guest create them.
+	if len(res.Dirs) > 0 {
+		list := strings.Join(res.Dirs, "\n") + "\n"
+		if err = os.WriteFile(filepath.Join(stage, DirsFile), []byte(list), 0o644); err != nil {
 			return nil, err
 		}
 	}

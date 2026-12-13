@@ -8,6 +8,7 @@ package start
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/DemiCloud/doszer/internal/corkinstall"
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
 )
@@ -220,6 +222,11 @@ func Set(source, program string, o Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.Win9x && m.Model() == manifest.ModelShell {
+		if batch, err = withDirs(batch, source); err != nil {
+			return nil, err
+		}
+	}
 	if reg != "" {
 		res.Registy = winPath(reg)
 	}
@@ -228,6 +235,36 @@ func Set(source, program string, o Options) (*Result, error) {
 		return res, nil
 	}
 	return res, os.WriteFile(bat, []byte(res.Batch), 0o644)
+}
+
+// withDirs adds to a shell's batch the creation of each directory the
+// source's CORK.DIR lists: an archive holds no empty directory, so the
+// guest makes them before the program starts.
+func withDirs(batch, source string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(source, corkinstall.DirsFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return batch, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, d := range strings.Fields(string(data)) {
+		dos, ok := platform.DOSPath(d)
+		if !ok {
+			return "", fmt.Errorf("%s: %s: not a DOS path", corkinstall.DirsFile, d)
+		}
+		parts := strings.Split(strings.TrimPrefix(dos, `C:\`), `\`)
+		for i := range parts {
+			p := `C:\` + strings.Join(parts[:i+1], `\`)
+			// No IF NOT EXIST: DOS takes NUL in any folder for its device,
+			// so the test is always true. A folder that exists only
+			// makes MKDIR print an error, which the redirect hides.
+			b.WriteString("MKDIR " + p + " >NUL\r\n")
+		}
+	}
+	const marker = "PATH C:\\\r\n"
+	return strings.Replace(batch, marker, marker+b.String(), 1), nil
 }
 
 // FindRegistry is the INSTALL.REG for program (both source paths): in

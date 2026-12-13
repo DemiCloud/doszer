@@ -136,6 +136,22 @@ func TestCandidatesAndSet(t *testing.T) {
 		}
 	})
 
+	t.Run("shell dirs", func(t *testing.T) {
+		dir := source(t, "[boot]\nshell = 'dosbox_pure/Win31'\n", map[string][]byte{
+			"GAME/G.EXE": winExe(), "CORK.DIR": []byte("GAME/SAVE/TMP\n"),
+		})
+		res, err := Set(dir, "GAME/G.EXE", Options{Win9x: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "PATH C:\\\r\nMKDIR C:\\GAME >NUL\r\n" +
+			"MKDIR C:\\GAME\\SAVE >NUL\r\n" +
+			"MKDIR C:\\GAME\\SAVE\\TMP >NUL\r\n"
+		if !strings.Contains(res.Batch, want) {
+			t.Errorf("WINDOWS.BAT =\n%q", res.Batch)
+		}
+	})
+
 	t.Run("shell", func(t *testing.T) {
 		dir := source(t, "[boot]\nshell = 'dosbox_pure/Win31'\n", map[string][]byte{"SKI/SKI.EXE": winExe()})
 		res, err := Set(dir, "SKI/SKI.EXE", Options{})
