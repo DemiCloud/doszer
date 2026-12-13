@@ -30,6 +30,7 @@ import (
 	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/chain"
 	"github.com/DemiCloud/doszer/internal/config"
+	"github.com/DemiCloud/doszer/internal/corkget"
 	"github.com/DemiCloud/doszer/internal/dump"
 	"github.com/DemiCloud/doszer/internal/env"
 	"github.com/DemiCloud/doszer/internal/export"
@@ -103,6 +104,7 @@ func init() {
 		{"child", "list a parent's programs, or make a game over it starting one", runChild},
 		{"set", "change archives' parent, OS image or shell in place", runSet},
 		{"pad", "show a game's gamepad mapping, or take the one made in DOSBox Pure", runPad},
+		{"cork", "install or update the Cork runtime from its latest release", runCork},
 		{"prepare", "make a game-ready copy of a Windows shell or OS image", runPrepare},
 		{"info", "show what an archive or source directory holds", runInfo},
 		{"deps", "show what archives need: parents, shell or OS image", runDeps},
@@ -2014,6 +2016,64 @@ func flagOr(fs *pflag.FlagSet, name string, flagValue, configured int) int {
 		return flagValue
 	}
 	return configured
+}
+
+// runCork implements `doszer cork`.
+func runCork(args []string) error {
+	fs := newFlags("cork")
+	check := fs.BoolP("check", "c", false, "")
+	systemDir := fs.String("system-dir", "", "")
+	const help = `doszer cork - install or update the Cork runtime from its latest release
+
+Usage: doszer cork [options]
+
+Options:
+  -c, --check             show the installed and the latest version; change nothing
+` + flagSystemDir + flagHelp
+	if ok, err := parse(fs, args, help, 0, 0); !ok {
+		return err
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		return err
+	}
+	dir := config.SystemDirOf(cfg, *systemDir).Path
+	if dir == "" {
+		return errors.New("no system directory: use --system-dir or set paths.system")
+	}
+	path, found := corkget.Find(dir)
+	have := ""
+	if found {
+		if have, err = corkget.Installed(path); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	status.Step("Looking for the latest Cork")
+	c := corkget.Client()
+	rel, err := corkget.Latest(c)
+	endSteps(err)
+	if err != nil {
+		return err
+	}
+	switch {
+	case found && !corkget.Newer(have, rel.Tag):
+		fmt.Fprintf(stdout, "Cork %s is up to date (latest %s)\n", have, rel.Tag)
+		return nil
+	case *check && found:
+		fmt.Fprintf(stdout, "Cork %s installed, %s available\n", have, rel.Tag)
+		return nil
+	case *check:
+		fmt.Fprintf(stdout, "Cork is not installed, %s available\n", rel.Tag)
+		return nil
+	}
+	status.Step("Downloading Cork %s", rel.Tag)
+	err = corkget.Install(c, rel, path)
+	endSteps(err)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Installed Cork %s: %s\n", rel.Tag, path)
+	return nil
 }
 
 func runPrepare(args []string) error {

@@ -2,10 +2,12 @@ package gui
 
 import (
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/config"
+	"github.com/DemiCloud/doszer/internal/corkget"
 	"github.com/DemiCloud/doszer/internal/env"
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/library"
@@ -17,6 +19,7 @@ type systemFile struct {
 	install.SystemFile
 	kind, note string   // fixed VHD, dynamic VHD, raw image, shell; doszer's note on it
 	missing    bool     // games boot it, the system directory hasn't it
+	offer      bool     // Cork, offered for download: no game boots it, the system directory hasn't it
 	users      []string // names of the games that boot it
 }
 
@@ -32,10 +35,85 @@ type systems struct {
 	sysCh       chan sysResult
 	sysSel      int
 	systemsH    int32
+
+	corkRel   corkget.Release // the newest Cork release, once known
+	corkKnown bool
+	corkTried bool // looked for the newest release once this session
+	corkBusy  bool
+	corkCh    chan corkResult
+}
+
+// corkResult is the answer to a look at Cork's releases.
+type corkResult struct {
+	rel    corkget.Release
+	err    error
+	manual bool // asked for, so said in the status bar
 }
 
 func (a *app) initSystems() {
 	a.sysCh = make(chan sysResult, 1)
+	a.corkCh = make(chan corkResult, 1)
+}
+
+// isCork reports whether f is the Cork runtime, or the name Cork's would
+// have: games boot "cork/Cork".
+func isCork(f *systemFile) bool {
+	if f.Runtime != nil {
+		return f.Shell && slices.Contains(f.Runtime.Provides, "cork")
+	}
+	return f.Shell && f.missing && strings.EqualFold(f.Name, "cork/Cork")
+}
+
+// checkCork asks GitHub for Cork's newest release in the background.
+func (a *app) checkCork(manual bool) {
+	if a.corkBusy {
+		return
+	}
+	a.corkBusy = true
+	go func() {
+		rel, err := corkget.Latest(corkget.Client())
+		a.corkCh <- corkResult{rel, err, manual}
+	}()
+}
+
+func (a *app) corkChecked(r corkResult) {
+	a.corkBusy = false
+	a.dirty = true
+	if r.err != nil {
+		if r.manual {
+			a.say("Cork: "+r.err.Error(), true)
+		}
+		return
+	}
+	a.corkRel, a.corkKnown = r.rel, true
+	if r.manual {
+		if f := a.corkFile(); f != nil && f.Runtime != nil && !corkget.Newer(f.Runtime.Version, r.rel.Tag) {
+			a.say("Cork "+f.Runtime.Version+" is up to date", false)
+		}
+	}
+}
+
+// corkFile is the installed Cork's row, nil when there is none.
+func (a *app) corkFile() *systemFile {
+	for i := range a.files {
+		if f := &a.files[i]; !f.missing && isCork(f) {
+			return f
+		}
+	}
+	return nil
+}
+
+// corkUpdate reports whether a newer Cork than f's is known.
+func (a *app) corkUpdate(f *systemFile) bool {
+	return a.corkKnown && f.Runtime != nil && corkget.Newer(f.Runtime.Version, a.corkRel.Tag)
+}
+
+// installCork downloads Cork into the system directory: new, or over the
+// installed one.
+func (a *app) installCork() {
+	a.runDoszer("Download Cork", []string{"cork", "--system-dir", a.sysDir.Path}, func(error) {
+		a.rescanSystems()
+	})
 }
 
 // rescanSystems lists the system directory in the background.
@@ -92,10 +170,13 @@ func (a *app) systemsScanned(r sysResult) {
 		}
 		files[i].users = append(files[i].users, g.Name)
 	}
+	if a.sysDir.Path != "" && !slices.ContainsFunc(files, func(f systemFile) bool { return isCork(&f) }) {
+		files = append(files, systemFile{SystemFile: install.SystemFile{Name: "cork/Cork", Shell: true}, kind: "shell", missing: true, offer: true})
+	}
 	sort.SliceStable(files, func(i, j int) bool {
 		x, y := files[i], files[j]
-		if x.missing != y.missing {
-			return y.missing
+		if x.gone() != y.gone() {
+			return y.gone()
 		}
 		if x.Shell != y.Shell {
 			return y.Shell
@@ -106,6 +187,9 @@ func (a *app) systemsScanned(r sysResult) {
 	a.sysSel = min(a.sysSel, len(files)-1)
 	a.dirty = true
 }
+
+// gone is a system games boot and the system directory lacks.
+func (f *systemFile) gone() bool { return f.missing && !f.offer }
 
 func key(name string, shell bool) string {
 	if shell {
@@ -138,6 +222,7 @@ func (a *app) systemsStatus() string {
 	var shells, images, missing int
 	for _, f := range a.files {
 		switch {
+		case f.offer:
 		case f.missing:
 			missing++
 		case f.Shell:
@@ -173,12 +258,16 @@ func (a *app) drawSystems() {
 		a.emptyMessage("Scanning", a.sysDir.Path)
 		return
 	}
+	if !a.corkTried {
+		a.corkTried = true
+		a.checkCork(false)
+	}
 	ax, ay, aw, _ := a.area()
 	p := a.pad()
 	y := ay + p - a.scroll[pageSystems]
 	section := ""
 	rowH := a.px(76)
-	if len(a.files) == 0 {
+	if len(a.files) == 0 || (len(a.files) == 1 && a.files[0].offer) {
 		y = a.heading("Nothing here yet", ax+p, y)
 		a.text("Put images (.img, .vhd of at least 7 MB) and shells (.dosz) in "+a.sysDir.Path+".", ax+p, y, 13, false, colMuted)
 		y += a.px(30)
@@ -187,7 +276,7 @@ func (a *app) drawSystems() {
 		f := &a.files[i]
 		s := "Images"
 		switch {
-		case f.missing:
+		case f.gone():
 			s = "Missing: games boot these, the system folder hasn't them"
 		case f.Shell:
 			s = "Shells"
@@ -235,10 +324,18 @@ func (a *app) drawSystemRow(f *systemFile, i int, x, y, w, h int32) {
 
 	bx := tx
 	switch {
+	case f.offer:
+		bx += a.badge("not installed", colMuted, bx, ty) + a.px(6)
 	case f.missing:
 		bx += a.badge("not found", colError, bx, ty) + a.px(6)
 	default:
 		bx += a.badge(f.kind+", "+size(f.Size), c, bx, ty) + a.px(6)
+		if isCork(f) && f.Runtime.Version != "" {
+			bx += a.badge("v"+f.Runtime.Version, c, bx, ty) + a.px(6)
+		}
+		if isCork(f) && a.corkUpdate(f) {
+			bx += a.badge("update: "+a.corkRel.Tag, colAccent, bx, ty) + a.px(6)
+		}
 	}
 	if !f.Shell && f.Name == a.cfg.Defaults.OS {
 		bx += a.badge("default OS", colAccent, bx, ty) + a.px(6)
@@ -274,13 +371,22 @@ func (a *app) drawSystemRow(f *systemFile, i int, x, y, w, h int32) {
 	if len(f.users) > 1 && !buttons {
 		a.textRight(a.ellipsize(strings.Join(f.users, ", "), right-a.px(20), 12, false), rx, y+a.px(34), 12, false, colFaint)
 	}
+	by := y + h - a.px(40)
+	ax, gap := rx, int32(0)
+	if buttons {
+		ax = rx - a.buttonW("Prepare…")
+		sf := *f
+		a.button("Prepare…", ax, by, btnNormal, func() { a.prepare(sf) })
+		gap = a.px(8)
+	}
+	if isCork(f) {
+		if x := a.corkButton(f, ax-gap, by, buttons); x != ax-gap {
+			ax = x
+		}
+	}
 	if !buttons {
 		return
 	}
-	by := y + h - a.px(40)
-	ax := rx - a.buttonW("Prepare…")
-	sf := *f
-	a.button("Prepare…", ax, by, btnNormal, func() { a.prepare(sf) })
 	k, cur, label := "defaults.os", a.cfg.Defaults.OS, "Set as default OS"
 	if f.Shell {
 		k, cur, label = "defaults.shell", a.cfg.Defaults.Shell, "Set as default shell"
@@ -347,4 +453,35 @@ func (a *app) saveKey(k, v string) {
 	}
 	a.say("Saved "+k+" to "+p, false)
 	a.reload()
+}
+
+// corkButton draws Cork's action left of right: download it when it is
+// missing, update it when a later release is known (both always shown),
+// else look for one (on the selected row). It returns the button's left
+// edge, or right when there is none.
+func (a *app) corkButton(f *systemFile, right, y int32, selected bool) int32 {
+	label, style, fn := "", btnAccent, func() {}
+	switch {
+	case f.missing:
+		label, fn = "Download Cork", a.installCork
+		if a.corkKnown {
+			label = "Download Cork " + a.corkRel.Tag
+		}
+	case a.corkUpdate(f):
+		label, fn = "Update to "+a.corkRel.Tag, a.installCork
+	case selected:
+		label, style = "Check for update", btnNormal
+		fn = func() { a.checkCork(true) }
+		if a.corkBusy {
+			label, fn = "Checking…", func() {}
+		}
+	default:
+		return right
+	}
+	if f.missing && a.corkBusy {
+		fn = func() {}
+	}
+	x := right - a.buttonW(label)
+	a.button(label, x, y, style, fn)
+	return x
 }

@@ -305,6 +305,8 @@ func Run(o Options) error {
 			a.scanned(r)
 		case r := <-a.sysCh:
 			a.systemsScanned(r)
+		case r := <-a.corkCh:
+			a.corkChecked(r)
 		case r := <-a.runCh:
 			a.finished(r)
 		case r := <-a.logsCh:
