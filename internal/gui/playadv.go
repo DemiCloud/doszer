@@ -31,6 +31,7 @@ type advDialog struct {
 	nolink bool // diag_nolink
 	ivt    bool // diag_ivt
 	fresh  bool // no saves
+	trace  bool // Cork's call tracer: run --trace
 }
 
 func (a *app) playAdvanced(path string) {
@@ -61,6 +62,9 @@ func (d *advDialog) flags() []string {
 	}
 	if d.ivt {
 		out = append(out, "--option", "diag_ivt=true")
+	}
+	if d.trace {
+		out = append(out, "--trace")
 	}
 	return out
 }
@@ -97,7 +101,7 @@ func (a *app) drawPlayAdv() {
 	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
 	a.onClick(0, 0, a.w, a.h, func(bool) { a.focus = nil })
 	w := min(a.w-a.px(40), a.px(460))
-	h := min(a.h-a.px(40), a.px(float64(150+44*(len(advOptions)+2)+36+108)))
+	h := min(a.h-a.px(40), a.px(float64(150+44*(len(advOptions)+2)+36+144)))
 	x, y := (a.w-w)/2, (a.h-h)/2
 	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
 	a.round(x, y, w, h, a.px(14), colPopup)
@@ -123,6 +127,8 @@ func (a *app) drawPlayAdv() {
 	a.drawField(&d.cycles, fx, ry, x+w-p-fx)
 	ry += a.px(44)
 	a.checkbox(x+p, ry, d.fresh, "Without saves", func() { d.fresh = !d.fresh })
+	ry += a.px(36)
+	a.checkbox(x+p, ry, d.trace, "Trace Cork's calls (kept in the run's logs)", func() { d.trace = !d.trace })
 	ry += a.px(36)
 	a.checkbox(x+p, ry, d.diag, "Log core events", func() { d.diag = !d.diag })
 	ry += a.px(36)

@@ -48,6 +48,7 @@ import (
 	dosruntime "github.com/DemiCloud/doszer/internal/runtime"
 	"github.com/DemiCloud/doszer/internal/start"
 	"github.com/DemiCloud/doszer/internal/status"
+	"github.com/DemiCloud/doszer/internal/trace"
 	"github.com/DemiCloud/doszer/internal/verify"
 	"github.com/DemiCloud/doszer/internal/wikidata"
 )
@@ -94,6 +95,7 @@ func init() {
 		{"replay", "install from discs by a Cork manifest into a new folder", runReplay},
 		{"start", "list or set the program a source's game starts with", runStart},
 		{"run", "play an archive in DOSBox Pure", runRun},
+		{"trace", "run a Cork game with its call tracer on and summarise what it did", runTrace},
 		{"repack", "rebuild an archive from its embedded manifest", runRepack},
 		{"manifest", "print an archive's embedded manifest", runManifest},
 		{"convert", "make an archive a parent (.dosp) or a game (.dosz)", runConvert},
@@ -1608,6 +1610,7 @@ func runRun(args []string) error {
 	with := fs.String("with", "", "")
 	dropOut := fs.String("drop-out", "", "")
 	state := fs.String("state", "", "")
+	traced := fs.Bool("trace", false, "")
 	fs.MarkHidden("with")
 	fs.MarkHidden("drop-out")
 	const help = `doszer run - play an archive in DOSBox Pure
@@ -1622,6 +1625,7 @@ Options:
       --save-dir DIR      DOSBox Pure save directory (default: paths.saves, else ./saves, else RetroDECK's)
       --shell NAME        boot the shell NAME from the system directory, with no game
       --state FILE        resume a save state kept in a run's folder
+      --trace             Cork's call tracer on, saves not kept; the trace goes to the run's folder
 ` + flagSystemDir + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 0, 1); !ok {
 		return err
@@ -1664,6 +1668,12 @@ Options:
 	if *fresh && *saveDir != "" {
 		return errors.New("--no-saves and --save-dir: choose one")
 	}
+	if *traced {
+		if *saveDir != "" || *state != "" {
+			return errors.New("--trace: saves and states are not kept, so --save-dir and --state don't apply")
+		}
+		return runTraced(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), opts)
+	}
 	env, err := install.Play(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), stringOr(*saveDir, cfg.Paths.Saves), *fresh, opts, *state)
 	endSteps(err)
 	if err == nil {
@@ -1676,6 +1686,87 @@ Options:
 		}
 	}
 	return err
+}
+
+// runTraced plays archive in the window with Cork's tracer on, from a
+// temporary copy and temporary saves, and keeps the trace in the run's
+// folder (the current directory when none is recorded).
+func runTraced(archive, systemDir string, opts map[string]string) error {
+	tmp, err := os.MkdirTemp("", "doszer-trace-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	name := strings.TrimSuffix(filepath.Base(archive), filepath.Ext(archive))
+	copyPath := filepath.Join(tmp, name+".dosz")
+	status.Step("Turning the tracer on")
+	if err := trace.Instrument(archive, copyPath, trace.Seconds); err != nil {
+		return fmt.Errorf("%s: %w", archive, err)
+	}
+	saves := filepath.Join(tmp, "saves")
+	if _, err := install.Play(copyPath, systemDir, saves, false, opts, ""); err != nil {
+		endSteps(err)
+		return err
+	}
+	endSteps(nil)
+	data, err := trace.Read(saves, name)
+	if err != nil {
+		return err
+	}
+	out := filepath.Join(stringOr(runlog.Dir(), "."), trace.File)
+	if err := os.WriteFile(out, data, 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Trace: %s\n", out)
+	return nil
+}
+
+// runTrace implements `doszer trace`.
+func runTrace(args []string) error {
+	fs := newFlags("trace")
+	systemDir := fs.String("system-dir", "", "")
+	frames := fs.Int("frames", 3600, "")
+	raw := fs.String("raw", "", "")
+	const help = `doszer trace - run a Cork game with its call tracer on and summarise what it did
+
+Usage: doszer trace [options] ARCHIVE.dosz
+
+Options:
+      --frames N          frames to run, 60 a second (default 3600)
+      --raw FILE          also write the whole trace to FILE
+` + flagSystemDir + flagHelp
+	if ok, err := parse(fs, args, help, 1, 1); !ok {
+		return err
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		return err
+	}
+	status.Step("Tracing %s", filepath.Base(fs.Arg(0)))
+	data, coreLog, err := trace.Headless(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), *frames)
+	endSteps(err)
+	if err != nil {
+		if coreLog != "" {
+			fmt.Fprint(stderr, tailLines(coreLog, 10))
+		}
+		return fmt.Errorf("%s: %w", fs.Arg(0), err)
+	}
+	if *raw != "" {
+		if err := os.WriteFile(*raw, data, 0o644); err != nil {
+			return err
+		}
+	}
+	_, err = fmt.Fprint(stdout, trace.Summary(data))
+	return err
+}
+
+// tailLines is the last n lines of s.
+func tailLines(s string, n int) string {
+	l := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(l) > n {
+		l = l[len(l)-n:]
+	}
+	return strings.Join(l, "\n") + "\n"
 }
 
 // runRuntime boots a shell or OS image. A file dropped on its window ends

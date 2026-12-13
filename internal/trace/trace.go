@@ -1,0 +1,213 @@
+// Package trace turns on Cork's import tracer for a Cork archive and reads
+// back what it logged: a diagnosis aid for games that fail under Cork.
+package trace
+
+import (
+	"archive/zip"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// File is the trace as the guest writes it, on C:.
+const File = "TRACE.TXT"
+
+// Seconds is Cork's watchdog when tracing: it ends the run after this long.
+const Seconds = 25
+
+var launch = regexp.MustCompile(`(?i)^\s*(START\s+/W\s+|WIN\s+)\S`)
+
+// Instrument copies the archive src to dst with Cork's tracer on: a
+// CORK.TRC beside the batch file, and the last START or WIN line of
+// WINDOWS.BAT writing to C:\TRACE.TXT. It fails for an archive with no
+// WINDOWS.BAT, which isn't a Cork game.
+func Instrument(src, dst string, seconds int) error {
+	zr, err := zip.OpenReader(src)
+	if err != nil {
+		return err
+	}
+	defer zr.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	zw := zip.NewWriter(out)
+	found := false
+	for _, f := range zr.File {
+		switch strings.ToUpper(f.Name) {
+		case "CORK.TRC":
+			continue
+		case "WINDOWS.BAT":
+			found = true
+			rc, err := f.Open()
+			if err != nil {
+				out.Close()
+				return err
+			}
+			data, err := io.ReadAll(rc)
+			rc.Close()
+			if err != nil {
+				out.Close()
+				return err
+			}
+			w, err := zw.Create(f.Name)
+			if err == nil {
+				_, err = w.Write(redirect(data))
+			}
+			if err != nil {
+				out.Close()
+				return err
+			}
+			continue
+		}
+		if err := zw.Copy(f); err != nil {
+			out.Close()
+			return err
+		}
+	}
+	if !found {
+		out.Close()
+		return errors.New("no WINDOWS.BAT: not a Cork game")
+	}
+	w, err := zw.Create("CORK.TRC")
+	if err == nil {
+		_, err = fmt.Fprintf(w, "%d", seconds)
+	}
+	if err == nil {
+		err = zw.Close()
+	}
+	if err == nil {
+		err = out.Close()
+	} else {
+		out.Close()
+	}
+	return err
+}
+
+// redirect appends > C:\TRACE.TXT to the batch file's last launch line.
+func redirect(bat []byte) []byte {
+	lines := strings.Split(string(bat), "\n")
+	last := -1
+	for i, l := range lines {
+		if launch.MatchString(l) {
+			last = i
+		}
+	}
+	if last < 0 {
+		return bat
+	}
+	cr := ""
+	l := lines[last]
+	if strings.HasSuffix(l, "\r") {
+		cr, l = "\r", strings.TrimSuffix(l, "\r")
+	}
+	if !strings.Contains(l, ">") {
+		lines[last] = l + ` > C:\` + File + cr
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+// Read returns the trace a session left in saveDir (or below): name is the
+// archive's file name without extension.
+func Read(saveDir, name string) ([]byte, error) {
+	var found string
+	filepath.WalkDir(saveDir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && d.Name() == name+".pure.zip" {
+			found = p
+		}
+		return nil
+	})
+	if found == "" {
+		return nil, errors.New("no saved C: drive to read the trace from")
+	}
+	zr, err := zip.OpenReader(found)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if strings.EqualFold(f.Name, File) {
+			rc, err := f.Open()
+			if err != nil {
+				return nil, err
+			}
+			defer rc.Close()
+			return io.ReadAll(rc)
+		}
+	}
+	return nil, errors.New("the game left no " + File + " (did it start?)")
+}
+
+// many is how often a call repeats before the summary counts it instead of
+// listing it.
+const many = 20
+
+// Summary reduces a trace to what a person reads: each call's arguments in
+// order with its tick, except calls made often (file reads, say), which
+// are counted; and Cork's own messages.
+func Summary(trace []byte) string {
+	var calls []struct{ name, line, tick string }
+	count := map[string]int{}
+	var notes []string
+	tick, last := "", ""
+	for _, l := range strings.Split(strings.ReplaceAll(string(trace), "\r", ""), "\n") {
+		switch {
+		case strings.HasPrefix(l, "T "):
+			f := strings.Fields(l)
+			if len(f) >= 3 {
+				last, tick = f[1], f[2]
+			}
+		case strings.HasPrefix(l, "  "):
+			name, _, _ := strings.Cut(strings.TrimSpace(l), "(")
+			count[name]++
+			calls = append(calls, struct{ name, line, tick string }{name, strings.TrimSpace(l), tick})
+		case strings.HasPrefix(l, "["):
+			notes = append(notes, tick+" "+l)
+		case strings.HasPrefix(l, "EXIT") || strings.Contains(strings.ToLower(l), "fault") || strings.Contains(strings.ToLower(l), "unimplemented"):
+			notes = append(notes, l)
+		}
+	}
+	var b strings.Builder
+	for _, n := range notes {
+		fmt.Fprintln(&b, n)
+	}
+	prev, run := "", 0
+	flush := func() {
+		if run > 1 {
+			fmt.Fprintf(&b, "  (x%d)\n", run)
+		}
+	}
+	for _, c := range calls {
+		if count[c.name] > many {
+			continue
+		}
+		if c.line == prev {
+			run++
+			continue
+		}
+		flush()
+		prev, run = c.line, 1
+		fmt.Fprintf(&b, "%s %s\n", c.tick, c.line)
+	}
+	flush()
+	var busy []string
+	for n, c := range count {
+		if c > many {
+			busy = append(busy, fmt.Sprintf("%s x%d", n, c))
+		}
+	}
+	sort.Strings(busy)
+	if len(busy) > 0 {
+		fmt.Fprintf(&b, "often: %s\n", strings.Join(busy, ", "))
+	}
+	if last != "" {
+		fmt.Fprintf(&b, "last call: %s %s\n", last, tick)
+	}
+	return b.String()
+}
