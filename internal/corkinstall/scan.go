@@ -33,8 +33,37 @@ func Scan(disc string, loose bool) (*manifest.Manifest, *scan.Result, error) {
 	return res.Manifest, res, nil
 }
 
-// RunScan drafts a manifest from o.Discs[0] (see Scan) and replays it into
-// o.Out. When keep is not empty the draft is also written there. The
+// mergeDisc scans disc n and folds its files into m when it is the same
+// kind of installer media (same extractor and archive) as disc 1. A disc
+// that does not fit is left out; the returned note says which happened.
+func mergeDisc(m *manifest.Manifest, n int, disc string, loose bool) string {
+	dm, _, err := Scan(disc, loose)
+	if err != nil {
+		return fmt.Sprintf("disc %d not used: %v", n, err)
+	}
+	if dm.Source != m.Source {
+		return fmt.Sprintf("disc %d not used: its installer (%s) differs from disc 1 (%s)", n, dm.Source.Extractor, m.Source.Extractor)
+	}
+	have := map[string]bool{}
+	for _, f := range m.File {
+		have[manifest.Fold(f.To)] = true
+	}
+	m.Media = append(m.Media, manifest.Media{Disc: n, Label: dm.Media[0].Label, Identity: dm.Media[0].Identity})
+	added, dup := 0, 0
+	for _, f := range dm.File {
+		if have[manifest.Fold(f.To)] {
+			dup++
+			continue
+		}
+		f.Media = n
+		m.File = append(m.File, f)
+		added++
+	}
+	return fmt.Sprintf("disc %d: %d files added, %d already on earlier discs", n, added, dup)
+}
+
+// RunScan drafts a manifest from o.Discs[0] (see Scan), merges any further
+// discs of the same installer, and replays it into o.Out. When keep is not empty the draft is also written there. The
 // manifest's own media identity is checked against the disc as usual.
 func RunScan(o Options, loose bool, keep string) (*Report, *scan.Result, error) {
 	if len(o.Discs) == 0 {
@@ -43,6 +72,10 @@ func RunScan(o Options, loose bool, keep string) (*Report, *scan.Result, error) 
 	m, res, err := Scan(o.Discs[0], loose)
 	if err != nil {
 		return nil, res, err
+	}
+	for i, d := range o.Discs[1:] {
+		note := mergeDisc(m, i+2, d, loose)
+		res.Notes = append(res.Notes, note)
 	}
 	if keep != "" {
 		f, err := os.OpenFile(keep, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)

@@ -4,7 +4,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/DemiCloud/cork-install/manifest"
 )
 
 func TestScan(t *testing.T) {
@@ -45,6 +48,35 @@ func TestScan(t *testing.T) {
 		}
 		if rep2.Hash != rep.Hash {
 			t.Fatalf("hash %s != %s", rep2.Hash, rep.Hash)
+		}
+	})
+
+	t.Run("second disc merged", func(t *testing.T) {
+		iso2 := testISO(t, "GAME2", setup, []byte("other"))
+		out := filepath.Join(t.TempDir(), "out")
+		rep, res, err := RunScan(Options{Discs: []string{iso, iso2}, Out: out}, true, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Files == 0 {
+			t.Fatal("no files written")
+		}
+		found := false
+		for _, n := range res.Notes {
+			if strings.HasPrefix(n, "disc 2: 0 files added, 1 already") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("notes = %q", res.Notes)
+		}
+	})
+
+	t.Run("second disc unknown is left out", func(t *testing.T) {
+		m := &manifest.Manifest{Source: manifest.Source{Extractor: "isc", Archive: "data1.cab"}}
+		note := mergeDisc(m, 2, iso, false)
+		if !strings.HasPrefix(note, "disc 2 not used") || len(m.Media) != 0 {
+			t.Fatalf("note %q media %v", note, m.Media)
 		}
 	})
 
