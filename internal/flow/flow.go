@@ -150,9 +150,12 @@ func Start(source, program, display, systemDir string) Step {
 	return Step{Args: append(args, source, program)}
 }
 
-// Build builds the archive.
-func Build(source, output string, flatten, embed bool) Step {
+// Build builds the archive; systemDir is where its shell and runtime are found.
+func Build(source, output string, flatten, embed bool, systemDir string) Step {
 	args := []string{"build"}
+	if systemDir != "" {
+		args = append(args, "--system-dir", systemDir)
+	}
 	if embed {
 		args = append(args, "--embed")
 	}

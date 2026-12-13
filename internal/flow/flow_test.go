@@ -62,7 +62,7 @@ func TestLaterSteps(t *testing.T) {
 	if got := strings.Join(Start("src", "GAME/GAME.EXE", "", "sys").Args, " "); got != "start --force --system-dir sys src GAME/GAME.EXE" {
 		t.Errorf("start, system dir: %s", got)
 	}
-	if got := strings.Join(Build("src", "out.dosz", true, false).Args, " "); got != "build --flatten src out.dosz" {
+	if got := strings.Join(Build("src", "out.dosz", true, false, "").Args, " "); got != "build --flatten src out.dosz" {
 		t.Errorf("build: %s", got)
 	}
 }

@@ -405,7 +405,7 @@ func (a *app) buildStep(p *addPlan) step {
 			return nil, err
 		}
 		p.out = out
-		return flow.Build(p.src, out, p.flatten, p.embed).Args, nil
+		return flow.Build(p.src, out, p.flatten, p.embed, "").Args, nil
 	}}
 }
 

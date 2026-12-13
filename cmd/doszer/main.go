@@ -635,6 +635,7 @@ func runBuild(args []string) error {
 	flatten := fs.Bool("flatten", false, "")
 	embed := fs.Bool("embed", false, "")
 	embedPrivate := fs.Bool("embed-private", false, "")
+	systemDir := fs.String("system-dir", "", "")
 	const help = `doszer build - build an archive from a source directory
 
 Usage: doszer build [options] SOURCE [OUTPUT.dosz]
@@ -642,7 +643,7 @@ Usage: doszer build [options] SOURCE [OUTPUT.dosz]
 Options:
   -n, --dry-run           print the build plan without writing an archive
 ` + flagEmbed + flagFlatten + `      --name NAME         override the manifest's effective name
-` + flagOggQuality + flagStrict + flagNoLog + flagFormatText + flagHelp
+` + flagOggQuality + flagStrict + flagSystemDir + flagNoLog + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 2); !ok {
 		return err
 	}
@@ -658,8 +659,8 @@ Options:
 		Strict:     *strict,
 		Flatten:    *flatten,
 		OggQuality: flagOr(fs, "ogg-quality", *oggQuality, cfg.Build.OggQuality),
-		Embed:      embedOption(*embed, *embedPrivate, cfg.Paths.System),
-		SystemDir:  cfg.Paths.System,
+		Embed:      embedOption(*embed, *embedPrivate, stringOr(*systemDir, cfg.Paths.System)),
+		SystemDir:  stringOr(*systemDir, cfg.Paths.System),
 	}
 	if opts.SystemDir == "" {
 		opts.SystemDir = config.FindSystemDir().Path
@@ -681,7 +682,7 @@ Options:
 		return err
 	}
 
-	warnMissingImage(&res.Manifest.Boot, cfg.Paths.System)
+	warnMissingImage(&res.Manifest.Boot, opts.SystemDir)
 	if opts.DryRun {
 		fmt.Fprintf(stdout, "Dry run: would write %s (%d entries)\n", res.OutputPath, len(res.Entries))
 	} else {
