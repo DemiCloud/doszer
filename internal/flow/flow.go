@@ -39,6 +39,7 @@ type Options struct {
 	Cork       string   // or install from Files by this Cork manifest, into Source
 	Components []string // Cork: components to install
 	Sets       []string // Cork: NAME=VALUE placeholders
+	KeepDisc   bool     // Cork: also import the discs, for a game that checks for its CD
 
 	Boot      string // init --boot: dos, shell, os; "" chooses
 	OS        string // init --os: the OS image, without extension
@@ -65,6 +66,11 @@ func Prepare(o Options) []Step {
 			args = append(args, "--set", s)
 		}
 		steps = append(steps, Step{Args: append(args, o.Cork, o.Source)})
+		if o.KeepDisc {
+			for _, f := range o.Files {
+				steps = append(steps, Step{Args: []string{"dump", "--from", f, o.Source}})
+			}
+		}
 	case len(o.Files) > 0:
 		for _, f := range o.Files {
 			steps = append(steps, Step{Args: []string{"dump", "--from", f, o.Source}})

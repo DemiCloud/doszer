@@ -113,6 +113,9 @@ Options:
 	metaStart := false // program is the manifest's [meta] start
 	if *cork != "" {
 		o.Cork, o.Components, o.Sets = *cork, *components, *sets
+		if o.KeepDisc, err = corkinstall.KeepsDisc(*cork); err != nil {
+			return err
+		}
 		if *program == "" {
 			// The manifest says what the game starts with; its case is
 			// matched against the installed tree below.

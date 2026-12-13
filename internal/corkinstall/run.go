@@ -154,6 +154,22 @@ func Meta(path string) (title, start string, err error) {
 	return title, start, nil
 }
 
+// KeepsDisc reports whether a Cork manifest's [meta] disc is true: the game
+// checks for its disc, so the build keeps the images beside the files.
+func KeepsDisc(path string) (bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	m, err := manifest.Parse(f)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", path, err)
+	}
+	d, _ := m.Meta["disc"].(bool)
+	return d, nil
+}
+
 // openISO opens a disc image: an ISO of 2048-byte sectors, or a CUE sheet
 // whose first data track holds the file system.
 func openISO(path string) (*iso9660.Image, func() error, error) {
