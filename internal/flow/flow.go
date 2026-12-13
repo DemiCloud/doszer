@@ -40,6 +40,7 @@ type Options struct {
 	Components []string // Cork: components to install
 	Sets       []string // Cork: NAME=VALUE placeholders
 	KeepDisc   bool     // Cork: also import the discs, for a game that checks for its CD
+	Scan       bool     // or install from Files[0] by a manifest drafted from the disc (replay --scan)
 
 	Boot      string // init --boot: dos, shell, os; "" chooses
 	OS        string // init --os: the OS image, without extension
@@ -54,8 +55,11 @@ func Prepare(o Options) []Step {
 	switch {
 	case o.Folder:
 		// Built where it is: nothing to dump.
-	case o.Cork != "":
+	case o.Cork != "" || o.Scan:
 		args := []string{"replay"}
+		if o.Scan {
+			args = append(args, "--scan")
+		}
 		for _, f := range o.Files {
 			args = append(args, "--disc", f)
 		}
@@ -65,7 +69,11 @@ func Prepare(o Options) []Step {
 		for _, s := range o.Sets {
 			args = append(args, "--set", s)
 		}
-		steps = append(steps, Step{Args: append(args, o.Cork, o.Source)})
+		if o.Scan {
+			steps = append(steps, Step{Args: append(args, o.Source)})
+		} else {
+			steps = append(steps, Step{Args: append(args, o.Cork, o.Source)})
+		}
 		if o.KeepDisc {
 			for _, f := range o.Files {
 				steps = append(steps, Step{Args: []string{"dump", "--from", f, o.Source}})

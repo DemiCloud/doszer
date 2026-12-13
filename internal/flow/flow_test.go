@@ -37,6 +37,8 @@ func TestPrepare(t *testing.T) {
 			"replay g.toml src\ninit --force --name Game --os dosbox_pure/Windows 98 src"},
 		{"cork, discs asked", Options{Name: "Game", Source: "src", Cork: "g.toml", Init: true},
 			"replay g.toml src\ninit --force --name Game src"},
+		{"scan", Options{Name: "Game", Source: "src", Scan: true, Files: []string{"a.cue", "b.iso"}, Init: true},
+			"replay --scan --disc a.cue --disc b.iso src\ninit --force --name Game src"},
 		{"folder with a manifest", Options{Name: "Game", Source: "dir", Folder: true}, ""},
 		{"folder without", Options{Name: "Game", Source: "dir", Folder: true, Init: true}, "init --force --name Game dir"},
 	}

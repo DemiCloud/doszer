@@ -33,6 +33,7 @@ func runMake(args []string) error {
 	discs := fs.Int("discs", 1, "")
 	from := fs.StringArray("from", nil, "")
 	cork := fs.String("cork", "", "")
+	scanDisc := fs.Bool("scan", false, "")
 	components := fs.StringArray("component", nil, "")
 	sets := fs.StringArray("set", nil, "")
 	audio := fs.String("audio", "", "")
@@ -51,6 +52,7 @@ func runMake(args []string) error {
 
 Usage: doszer make [options] --drive DRIVE | --floppy DRIVE | --from FILE... NAME [OUTPUT.dosz]
        doszer make [options] --cork MANIFEST [--from DISC...] NAME [OUTPUT.dosz]
+       doszer make [options] --scan --from DISC... NAME [OUTPUT.dosz]
        doszer make [options] DIR [OUTPUT.dosz]
 
 Options:
@@ -68,6 +70,7 @@ Options:
       --from FILE         import a disc or floppy image or a game's archive (repeatable, one per disc)
       --install           run the game's setup in DOSBox Pure first
       --os PATH           OS image for Windows 9x, in the system directory, without extension
+      --scan              install from the first --from disc without a manifest (see replay --scan)
       --set NAME=VALUE    --cork: placeholder value (repeatable)
       --start PROGRAM     program the game starts with (default: asked, else the likely one)
 ` + flagROMDir + flagLayout + flagFolders + flagSystemDir + flagFormatText + flagHelp
@@ -75,6 +78,14 @@ Options:
 		return err
 	}
 	n := 0
+	if *scanDisc {
+		if *cork != "" || *drive != "" || *floppy != "" || *inst {
+			return errors.New("--scan excludes --cork, --drive, --floppy and --install")
+		}
+		if len(*from) == 0 {
+			return errors.New("--scan needs the disc with --from")
+		}
+	}
 	if *cork != "" {
 		if *drive != "" || *floppy != "" {
 			return errors.New("--cork takes its discs with --from, not --drive or --floppy")
@@ -85,7 +96,7 @@ Options:
 	} else if len(*components) > 0 || len(*sets) > 0 {
 		return errors.New("--component and --set need --cork")
 	}
-	for _, set := range []bool{*drive != "", *floppy != "", len(*from) > 0 && *cork == ""} {
+	for _, set := range []bool{*drive != "", *floppy != "", len(*from) > 0 && *cork == "" && !*scanDisc} {
 		if set {
 			n++
 		}
@@ -126,6 +137,7 @@ Options:
 			*program, metaStart = st, st != ""
 		}
 	}
+	o.Scan = *scanDisc
 	switch {
 	case *drive != "" || len(o.Files) > 0 || o.Cork != "":
 		o.Name = target
@@ -133,7 +145,7 @@ Options:
 		if name == "" {
 			return fmt.Errorf("%q: no name for a folder", target)
 		}
-		if o.Cork == "" && len(o.Files) == 1 && dump.IsArchive(o.Files[0]) {
+		if o.Cork == "" && !o.Scan && len(o.Files) == 1 && dump.IsArchive(o.Files[0]) {
 			if k, err := dump.ArchiveKind(o.Files[0]); err == nil && k == dump.ArchiveDoszer {
 				// Already a doszer archive: rebuilt as it is.
 				out, err := makeOutput(fs, cfg, *romDir, name, func() (string, error) { return flow.ArchiveSystem(o.Files[0], o.SystemDir) })
@@ -216,7 +228,7 @@ Options:
 			return err
 		}
 	}
-	if o.Cork != "" {
+	if o.Cork != "" || o.Scan {
 		if metaStart {
 			// Cork's start need not match the tree's case; doszer start does.
 			if *program, err = corkinstall.ResolveStart(o.Source, *program); err != nil {
@@ -245,7 +257,7 @@ Options:
 			return err
 		}
 	}
-	if *program != "" || *inst || o.Folder && flow.HasInstalledPrograms(o.Source) {
+	if *program != "" || *inst || o.Scan || o.Folder && flow.HasInstalledPrograms(o.Source) {
 		if err := m.chooseStart(o.Source, *program, *display, o.SystemDir); err != nil {
 			return err
 		}
