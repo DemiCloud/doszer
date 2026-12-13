@@ -51,8 +51,8 @@ func TestInstrument(t *testing.T) {
 		"DATA.BIN":    "x",
 	})
 	dst := filepath.Join(t.TempDir(), "t.dosz")
-	if err := Instrument(src, dst, 7); err != nil {
-		t.Fatal(err)
+	if cork, err := Instrument(src, dst, 7); err != nil || !cork {
+		t.Fatal(cork, err)
 	}
 	if got := readZip(t, dst, "CORK.TRC"); got != "7" {
 		t.Errorf("CORK.TRC = %q", got)
@@ -68,8 +68,12 @@ func TestInstrument(t *testing.T) {
 
 func TestInstrumentNotCork(t *testing.T) {
 	src := makeZip(t, map[string]string{"A.BAT": "x"})
-	if err := Instrument(src, filepath.Join(t.TempDir(), "t.dosz"), 1); err == nil {
-		t.Fatal("an archive without WINDOWS.BAT was instrumented")
+	dst := filepath.Join(t.TempDir(), "t.dosz")
+	if cork, err := Instrument(src, dst, 1); err != nil || cork {
+		t.Fatal("a plain archive:", cork, err)
+	}
+	if got := readZip(t, dst, "A.BAT"); got != "x" {
+		t.Errorf("A.BAT = %q", got)
 	}
 }
 
@@ -80,8 +84,8 @@ func TestSummary(t *testing.T) {
 		b.WriteString("T ReadFile @6\r\n  ReadFile(0x5 n=4) = 1\r\n")
 	}
 	b.WriteString("T MessageBoxA @7\r\n[MessageBox] : oops\r\n")
-	got := Summary([]byte(b.String()))
-	for _, want := range []string{"@5 CreateFileA(\"A.TXT\"", "@7 [MessageBox] : oops", "often: ReadFile x30", "last call: MessageBoxA @7"} {
+	got := Summary([]byte(b.String()), "x\n[DOSZER TRACE] Open \"A.DAT\" 0 -> FAILED (DOS error 2)\n[DOSZER TRACE] Open \"A.DAT\" 0 -> FAILED (DOS error 2)\n")
+	for _, want := range []string{"@5 CreateFileA(\"A.TXT\"", "@7 [MessageBox] : oops", "often: ReadFile x30", "last call: MessageBoxA @7", "dos Open \"A.DAT\" 0 -> FAILED (DOS error 2)  (x2)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("summary lacks %q:\n%s", want, got)
 		}

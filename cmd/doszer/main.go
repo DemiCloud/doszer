@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -95,7 +96,7 @@ func init() {
 		{"replay", "install from discs by a Cork manifest into a new folder", runReplay},
 		{"start", "list or set the program a source's game starts with", runStart},
 		{"run", "play an archive in DOSBox Pure", runRun},
-		{"trace", "run a Cork game with its call tracer on and summarise what it did", runTrace},
+		{"trace", "run a game with call tracing on and summarise what it did", runTrace},
 		{"repack", "rebuild an archive from its embedded manifest", runRepack},
 		{"manifest", "print an archive's embedded manifest", runManifest},
 		{"convert", "make an archive a parent (.dosp) or a game (.dosz)", runConvert},
@@ -1625,7 +1626,7 @@ Options:
       --save-dir DIR      DOSBox Pure save directory (default: paths.saves, else ./saves, else RetroDECK's)
       --shell NAME        boot the shell NAME from the system directory, with no game
       --state FILE        resume a save state kept in a run's folder
-      --trace             Cork's call tracer on, saves not kept; the trace goes to the run's folder
+      --trace             trace runtime calls, saves not kept; the summary goes to the run's folder
 ` + flagSystemDir + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 0, 1); !ok {
 		return err
@@ -1688,7 +1689,7 @@ Options:
 	return err
 }
 
-// runTraced plays archive in the window with Cork's tracer on, from a
+// runTraced plays archive in the window with call tracing on, from a
 // temporary copy and temporary saves, and keeps the trace in the run's
 // folder (the current directory when none is recorded).
 func runTraced(archive, systemDir string, opts map[string]string) error {
@@ -1700,21 +1701,34 @@ func runTraced(archive, systemDir string, opts map[string]string) error {
 	name := strings.TrimSuffix(filepath.Base(archive), filepath.Ext(archive))
 	copyPath := filepath.Join(tmp, name+".dosz")
 	status.Step("Turning the tracer on")
-	if err := trace.Instrument(archive, copyPath, trace.Seconds); err != nil {
+	cork, err := trace.Instrument(archive, copyPath, trace.Seconds)
+	if err != nil {
 		return fmt.Errorf("%s: %w", archive, err)
 	}
+	opts = maps.Clone(opts)
+	if opts == nil {
+		opts = map[string]string{}
+	}
+	opts["trace"] = "true"
 	saves := filepath.Join(tmp, "saves")
 	if _, err := install.Play(copyPath, systemDir, saves, false, opts, ""); err != nil {
 		endSteps(err)
 		return err
 	}
 	endSteps(nil)
-	data, err := trace.Read(saves, name)
-	if err != nil {
-		return err
+	dir := stringOr(runlog.Dir(), ".")
+	var data []byte
+	if cork {
+		if data, err = trace.Read(saves, name); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "CORK-TRACE.TXT"), data, 0o644); err != nil {
+			return err
+		}
 	}
-	out := filepath.Join(stringOr(runlog.Dir(), "."), trace.File)
-	if err := os.WriteFile(out, data, 0o644); err != nil {
+	core, _ := os.ReadFile(filepath.Join(dir, "core.log"))
+	out := filepath.Join(dir, trace.File)
+	if err := os.WriteFile(out, []byte(trace.Summary(data, string(core))), 0o644); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Trace: %s\n", out)
@@ -1727,13 +1741,13 @@ func runTrace(args []string) error {
 	systemDir := fs.String("system-dir", "", "")
 	frames := fs.Int("frames", 3600, "")
 	raw := fs.String("raw", "", "")
-	const help = `doszer trace - run a Cork game with its call tracer on and summarise what it did
+	const help = `doszer trace - run a game with call tracing on and summarise what it did
 
 Usage: doszer trace [options] ARCHIVE.dosz
 
 Options:
       --frames N          frames to run, 60 a second (default 3600)
-      --raw FILE          also write the whole trace to FILE
+      --raw FILE          also write Cork's whole trace to FILE
 ` + flagSystemDir + flagHelp
 	if ok, err := parse(fs, args, help, 1, 1); !ok {
 		return err
@@ -1756,7 +1770,7 @@ Options:
 			return err
 		}
 	}
-	_, err = fmt.Fprint(stdout, trace.Summary(data))
+	_, err = fmt.Fprint(stdout, trace.Summary(data, coreLog))
 	return err
 }
 

@@ -1,0 +1,120 @@
+diff --git a/dosbox_pure_libretro.cpp b/dosbox_pure_libretro.cpp
+index ef80581..0b46253 100644
+--- a/dosbox_pure_libretro.cpp
++++ b/dosbox_pure_libretro.cpp
+@@ -1285,6 +1285,15 @@ static void DBP_Shutdown()
+ void DBP_LogWarn(const char* msg) { log_cb(RETRO_LOG_WARN, "[DOSZER DIAG] %s\n", msg); }
+ bool DBP_DiagOpt(int i) { static signed char v[4] = { -1, -1, -1, -1 }; static const char* const k[4] = { "dosbox_pure_diag", "dosbox_pure_diag_flush", "dosbox_pure_diag_nolink", "dosbox_pure_diag_ivt" }; if (v[i] < 0) v[i] = !strcmp(retro_get_variable(k[i], "false"), "true"); return v[i]; }
+ bool DBP_DiagOn() { return DBP_DiagOpt(0); }
++// doszer (patches/dosbox-pure/0004): option trace=true logs the DOS calls the guest makes (file open/create/search/exec, directory changes), outermost call only, as "[DOSZER TRACE] ...".
++int dbp_trace_depth;
++bool DBP_TraceOn() { static int on = -1; if (on < 0) on = !strcmp(retro_get_variable("dosbox_pure_trace", "false"), "true"); return on; }
++void DBP_DosTrace(const char* what, const char* name, unsigned arg, bool ok, unsigned err)
++{
++	char c[200]; size_t n = 0; for (; name && name[n] && n < sizeof(c) - 1; n++) c[n] = (name[n] >= ' ' && name[n] < 127) ? name[n] : '?'; c[n] = 0;
++	if (ok) log_cb(RETRO_LOG_WARN, "[DOSZER TRACE] %s \"%s\" %X -> ok\n", what, c, arg);
++	else log_cb(RETRO_LOG_WARN, "[DOSZER TRACE] %s \"%s\" %X -> FAILED (DOS error %u)\n", what, c, arg, err);
++}
+ bool dbp_diag_flush_pending; // diag_flush=true: drop the dynrec cache at the next safe point after every TLB clear
+ void DBP_DiagTLB() { if (DBP_DiagOpt(1)) dbp_diag_flush_pending = true; }
+ 
+diff --git a/src/dos/dos_execute.cpp b/src/dos/dos_execute.cpp
+index d21fbed..aae2f50 100644
+--- a/src/dos/dos_execute.cpp
++++ b/src/dos/dos_execute.cpp
+@@ -249,7 +249,11 @@ static void SetupCMDLine(Bit16u pspseg,DOS_ParamBlock & block) {
+ 	psp.SetCommandTail(block.exec.cmdtail);
+ }
+ 
+-bool DOS_Execute(char * name,PhysPt block_pt,Bit8u flags) {
++// doszer (patches/dosbox-pure/0004): trace=true logs the outermost call of each wrapped DOS function.
++extern int dbp_trace_depth; bool DBP_TraceOn(); void DBP_DosTrace(const char* what, const char* name, unsigned arg, bool ok, unsigned err);
++static bool DOS_Execute_(char * name, PhysPt block_pt, Bit8u flags);
++bool DOS_Execute(char * name, PhysPt block_pt, Bit8u flags) { if (!DBP_TraceOn()) return DOS_Execute_(name, block_pt, flags); bool top = !dbp_trace_depth++; bool r = DOS_Execute_(name, block_pt, flags); dbp_trace_depth--; if (top) DBP_DosTrace("Exec", name, flags, r, dos.errorcode); return r; }
++static bool DOS_Execute_(char * name, PhysPt block_pt, Bit8u flags) {
+ 	EXE_Header head;Bitu i;
+ 	Bit16u fhandle;Bit16u len;Bit32u pos;
+ 	Bit16u pspseg,envseg,loadseg,memsize,readsize;
+diff --git a/src/dos/dos_files.cpp b/src/dos/dos_files.cpp
+index acceaf7..27b72b7 100644
+--- a/src/dos/dos_files.cpp
++++ b/src/dos/dos_files.cpp
+@@ -205,7 +205,11 @@ bool DOS_GetCurrentDir(Bit8u drive,char * const buffer) {
+ 	return true;
+ }
+ 
+-bool DOS_ChangeDir(char const * const dir) {
++// doszer (patches/dosbox-pure/0004): trace=true logs the outermost call of each wrapped DOS function.
++extern int dbp_trace_depth; bool DBP_TraceOn(); void DBP_DosTrace(const char* what, const char* name, unsigned arg, bool ok, unsigned err);
++static bool DOS_ChangeDir_(char const * const dir);
++bool DOS_ChangeDir(char const * const dir) { if (!DBP_TraceOn()) return DOS_ChangeDir_(dir); bool top = !dbp_trace_depth++; bool r = DOS_ChangeDir_(dir); dbp_trace_depth--; if (top) DBP_DosTrace("ChangeDir", dir, 0, r, dos.errorcode); return r; }
++static bool DOS_ChangeDir_(char const * const dir) {
+ 	Bit8u drive;char fulldir[DOS_PATHLENGTH];
+ 	const char * testdir=dir;
+ 	if (strlen(testdir) && testdir[1]==':') testdir+=2;
+@@ -229,7 +233,9 @@ bool DOS_ChangeDir(char const * const dir) {
+ 	return false;
+ }
+ 
+-bool DOS_MakeDir(char const * const dir) {
++static bool DOS_MakeDir_(char const * const dir);
++bool DOS_MakeDir(char const * const dir) { if (!DBP_TraceOn()) return DOS_MakeDir_(dir); bool top = !dbp_trace_depth++; bool r = DOS_MakeDir_(dir); dbp_trace_depth--; if (top) DBP_DosTrace("MakeDir", dir, 0, r, dos.errorcode); return r; }
++static bool DOS_MakeDir_(char const * const dir) {
+ 	Bit8u drive;char fulldir[DOS_PATHLENGTH];
+ 	size_t len = strlen(dir);
+ 	if(!len || dir[len-1] == '\\') {
+@@ -324,7 +330,9 @@ bool DOS_Rename(char const * const oldname,char const * const newname) {
+ 	return false;
+ }
+ 
+-bool DOS_FindFirst(char * search,Bit16u attr,bool fcb_findfirst) {
++static bool DOS_FindFirst_(char * search, Bit16u attr, bool fcb_findfirst);
++bool DOS_FindFirst(char * search, Bit16u attr, bool fcb_findfirst) { if (!DBP_TraceOn()) return DOS_FindFirst_(search, attr, fcb_findfirst); bool top = !dbp_trace_depth++; bool r = DOS_FindFirst_(search, attr, fcb_findfirst); dbp_trace_depth--; if (top) DBP_DosTrace("FindFirst", search, attr, r, dos.errorcode); return r; }
++static bool DOS_FindFirst_(char * search, Bit16u attr, bool fcb_findfirst) {
+ 	LOG(LOG_FILES,LOG_NORMAL)("file search attributes %X name %s",attr,search);
+ 	DOS_DTA dta(dos.dta());
+ 	Bit8u drive;char fullsearch[DOS_PATHLENGTH];
+@@ -480,7 +488,9 @@ bool DOS_FlushFile(Bit16u entry) {
+ 	return true;
+ }
+ 
+-bool DOS_CreateFile(char const * name,Bit16u attributes,Bit16u * entry,bool fcb) {
++static bool DOS_CreateFile_(char const * name, Bit16u attributes, Bit16u * entry, bool fcb);
++bool DOS_CreateFile(char const * name, Bit16u attributes, Bit16u * entry, bool fcb) { if (!DBP_TraceOn()) return DOS_CreateFile_(name, attributes, entry, fcb); bool top = !dbp_trace_depth++; bool r = DOS_CreateFile_(name, attributes, entry, fcb); dbp_trace_depth--; if (top) DBP_DosTrace("CreateFile", name, attributes, r, dos.errorcode); return r; }
++static bool DOS_CreateFile_(char const * name, Bit16u attributes, Bit16u * entry, bool fcb) {
+ 	// Creation of a device is the same as opening it
+ 	// Tc201 installer
+ 	if (DOS_FindDevice(name) != DOS_DEVICES)
+@@ -526,7 +536,9 @@ bool DOS_CreateFile(char const * name,Bit16u attributes,Bit16u * entry,bool fcb)
+ 	}
+ }
+ 
+-bool DOS_OpenFile(char const * name,Bit8u flags,Bit16u * entry,bool fcb) {
++static bool DOS_OpenFile_(char const * name, Bit8u flags, Bit16u * entry, bool fcb);
++bool DOS_OpenFile(char const * name, Bit8u flags, Bit16u * entry, bool fcb) { if (!DBP_TraceOn()) return DOS_OpenFile_(name, flags, entry, fcb); bool top = !dbp_trace_depth++; bool r = DOS_OpenFile_(name, flags, entry, fcb); dbp_trace_depth--; if (top) DBP_DosTrace("OpenFile", name, flags, r, dos.errorcode); return r; }
++static bool DOS_OpenFile_(char const * name, Bit8u flags, Bit16u * entry, bool fcb) {
+ 	/* First check for devices */
+ 	if (flags>2) LOG(LOG_FILES,LOG_ERROR)("Special file open command %X file %s",flags,name);
+ 	else LOG(LOG_FILES,LOG_NORMAL)("file open command %X file %s",flags,name);
+@@ -652,7 +664,9 @@ bool DOS_OpenFileExtended(char const * name, Bit16u flags, Bit16u createAttr, Bi
+ 	return true;
+ }
+ 
+-bool DOS_UnlinkFile(char const * const name) {
++static bool DOS_UnlinkFile_(char const * const name);
++bool DOS_UnlinkFile(char const * const name) { if (!DBP_TraceOn()) return DOS_UnlinkFile_(name); bool top = !dbp_trace_depth++; bool r = DOS_UnlinkFile_(name); dbp_trace_depth--; if (top) DBP_DosTrace("DeleteFile", name, 0, r, dos.errorcode); return r; }
++static bool DOS_UnlinkFile_(char const * const name) {
+ 	char fullname[DOS_PATHLENGTH];Bit8u drive;
+ 	// An existing device returns an access denied error
+ 	if (DOS_FindDevice(name) != DOS_DEVICES) {
+@@ -663,7 +677,9 @@ bool DOS_UnlinkFile(char const * const name) {
+ 	return Drives[drive]->FileUnlink(fullname);
+ }
+ 
+-bool DOS_GetFileAttr(char const * const name,Bit16u * attr) {
++static bool DOS_GetFileAttr_(char const * const name, Bit16u * attr);
++bool DOS_GetFileAttr(char const * const name, Bit16u * attr) { if (!DBP_TraceOn()) return DOS_GetFileAttr_(name, attr); bool top = !dbp_trace_depth++; bool r = DOS_GetFileAttr_(name, attr); dbp_trace_depth--; if (top) DBP_DosTrace("GetFileAttr", name, *attr, r, dos.errorcode); return r; }
++static bool DOS_GetFileAttr_(char const * const name, Bit16u * attr) {
+ 	char fullname[DOS_PATHLENGTH];Bit8u drive;
+ 	if (!DOS_MakeName(name,fullname,&drive)) return false;
+ 	if (Drives[drive]->GetFileAttr(fullname,attr)) {

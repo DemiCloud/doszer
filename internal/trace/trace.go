@@ -1,5 +1,6 @@
-// Package trace turns on Cork's import tracer for a Cork archive and reads
-// back what it logged: a diagnosis aid for games that fail under Cork.
+// Package trace turns on call tracing for a game and reads back what it
+// logged: the DOS calls the core records for any archive, plus Cork's own
+// Win32 import trace when the archive is a Cork game.
 package trace
 
 import (
@@ -25,17 +26,17 @@ var launch = regexp.MustCompile(`(?i)^\s*(START\s+/W\s+|WIN\s+)\S`)
 
 // Instrument copies the archive src to dst with Cork's tracer on: a
 // CORK.TRC beside the batch file, and the last START or WIN line of
-// WINDOWS.BAT writing to C:\TRACE.TXT. It fails for an archive with no
-// WINDOWS.BAT, which isn't a Cork game.
-func Instrument(src, dst string, seconds int) error {
+// WINDOWS.BAT writing to C:\TRACE.TXT. An archive with no WINDOWS.BAT
+// isn't a Cork game: it is copied as it is and cork is false.
+func Instrument(src, dst string, seconds int) (cork bool, err error) {
 	zr, err := zip.OpenReader(src)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer zr.Close()
 	out, err := os.Create(dst)
 	if err != nil {
-		return err
+		return false, err
 	}
 	zw := zip.NewWriter(out)
 	found := false
@@ -48,13 +49,13 @@ func Instrument(src, dst string, seconds int) error {
 			rc, err := f.Open()
 			if err != nil {
 				out.Close()
-				return err
+				return false, err
 			}
 			data, err := io.ReadAll(rc)
 			rc.Close()
 			if err != nil {
 				out.Close()
-				return err
+				return false, err
 			}
 			w, err := zw.Create(f.Name)
 			if err == nil {
@@ -62,22 +63,20 @@ func Instrument(src, dst string, seconds int) error {
 			}
 			if err != nil {
 				out.Close()
-				return err
+				return false, err
 			}
 			continue
 		}
 		if err := zw.Copy(f); err != nil {
 			out.Close()
-			return err
+			return false, err
 		}
 	}
-	if !found {
-		out.Close()
-		return errors.New("no WINDOWS.BAT: not a Cork game")
-	}
-	w, err := zw.Create("CORK.TRC")
-	if err == nil {
-		_, err = fmt.Fprintf(w, "%d", seconds)
+	if found {
+		var w io.Writer
+		if w, err = zw.Create("CORK.TRC"); err == nil {
+			_, err = fmt.Fprintf(w, "%d", seconds)
+		}
 	}
 	if err == nil {
 		err = zw.Close()
@@ -87,7 +86,7 @@ func Instrument(src, dst string, seconds int) error {
 	} else {
 		out.Close()
 	}
-	return err
+	return found && err == nil, err
 }
 
 // redirect appends > C:\TRACE.TXT to the batch file's last launch line.
@@ -151,7 +150,9 @@ const many = 20
 // Summary reduces a trace to what a person reads: each call's arguments in
 // order with its tick, except calls made often (file reads, say), which
 // are counted; and Cork's own messages.
-func Summary(trace []byte) string {
+// Cork's trace may be empty (a plain DOS game); core is the core's log, from
+// which the DOS call lines come first.
+func Summary(trace []byte, core string) string {
 	var calls []struct{ name, line, tick string }
 	count := map[string]int{}
 	var notes []string
@@ -174,6 +175,7 @@ func Summary(trace []byte) string {
 		}
 	}
 	var b strings.Builder
+	b.WriteString(dosCalls(core))
 	for _, n := range notes {
 		fmt.Fprintln(&b, n)
 	}
@@ -208,6 +210,33 @@ func Summary(trace []byte) string {
 	}
 	if last != "" {
 		fmt.Fprintf(&b, "last call: %s %s\n", last, tick)
+	}
+	return b.String()
+}
+
+const dosTag = "[DOSZER TRACE] "
+
+// dosCalls lists the DOS calls in the core's log, each distinct call once
+// in order of first use, with a count when it repeats and failures marked.
+func dosCalls(core string) string {
+	var order []string
+	count := map[string]int{}
+	for _, l := range strings.Split(strings.ReplaceAll(core, "\r", ""), "\n") {
+		_, call, ok := strings.Cut(l, dosTag)
+		if !ok {
+			continue
+		}
+		if count[call]++; count[call] == 1 {
+			order = append(order, call)
+		}
+	}
+	var b strings.Builder
+	for _, c := range order {
+		fmt.Fprintf(&b, "dos %s", c)
+		if count[c] > 1 {
+			fmt.Fprintf(&b, "  (x%d)", count[c])
+		}
+		b.WriteByte('\n')
 	}
 	return b.String()
 }

@@ -128,7 +128,7 @@ func (a *app) drawPlayAdv() {
 	ry += a.px(44)
 	a.checkbox(x+p, ry, d.fresh, "Without saves", func() { d.fresh = !d.fresh })
 	ry += a.px(36)
-	a.checkbox(x+p, ry, d.trace, "Trace Cork's calls (kept in the run's logs)", func() { d.trace = !d.trace })
+	a.checkbox(x+p, ry, d.trace, "Trace runtime calls (kept in the run's logs)", func() { d.trace = !d.trace })
 	ry += a.px(36)
 	a.checkbox(x+p, ry, d.diag, "Log core events", func() { d.diag = !d.diag })
 	ry += a.px(36)
