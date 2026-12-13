@@ -61,7 +61,11 @@ func Run(o Options) (rep *Report, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", o.Manifest, err)
 	}
+	return replay(m, o)
+}
 
+// replay replays the parsed manifest m as Run does.
+func replay(m *manifest.Manifest, o Options) (rep *Report, err error) {
 	need := 0
 	for _, md := range m.Media {
 		need = max(need, md.Disc)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -15,17 +16,34 @@ func runReplay(args []string) error {
 	discs := fs.StringArrayP("disc", "d", nil, "")
 	components := fs.StringArray("component", nil, "")
 	sets := fs.StringArray("set", nil, "")
+	scanDisc := fs.Bool("scan", false, "")
+	loose := fs.Bool("loose", false, "")
+	save := fs.String("save-manifest", "", "")
 	const help = `doszer replay - install from discs by a Cork manifest into a new folder
 
 Usage: doszer replay [options] MANIFEST OUT
+       doszer replay --scan [options] -d DISC OUT
 
 Options:
       --component NAME    component to install (repeatable; default: the manifest's)
   -d, --disc FILE         ISO or CUE of the next disc, disc 1 first (repeatable)
+      --loose             with --scan: copy the disc's files as they are
+      --save-manifest F   with --scan: also write the drafted manifest to F
+      --scan              draft the manifest from disc 1 instead of reading one
       --set NAME=VALUE    placeholder value (repeatable)
 ` + flagFormatText + flagHelp
-	if ok, err := parse(fs, args, help, 2, 2); !ok {
+	min := 2
+	if hasFlag(args, "--scan") {
+		min = 1
+	}
+	if ok, err := parse(fs, args, help, min, 2); !ok {
 		return err
+	}
+	if *scanDisc {
+		return replayScan(fs.Arg(0), *discs, *components, *sets, *loose, *save)
+	}
+	if *loose || *save != "" {
+		return fmt.Errorf("--loose and --save-manifest need --scan")
 	}
 
 	ph, err := parseSets(*sets)
@@ -86,4 +104,46 @@ func parseSets(sets []string) (map[string]string, error) {
 		m[name] = val
 	}
 	return m, nil
+}
+
+// hasFlag reports whether args holds the flag name exactly.
+func hasFlag(args []string, name string) bool {
+	for _, a := range args {
+		if a == name {
+			return true
+		}
+	}
+	return false
+}
+
+// replayScan implements `doszer replay --scan -d DISC OUT`.
+func replayScan(out string, discs, components, sets []string, loose bool, save string) error {
+	ph, err := parseSets(sets)
+	if err != nil {
+		return err
+	}
+	rep, res, err := corkinstall.RunScan(corkinstall.Options{
+		Out:          out,
+		Discs:        discs,
+		Components:   components,
+		Placeholders: ph,
+		NextDisc:     askDisc(),
+	}, loose, save)
+	endSteps(err)
+	if res != nil {
+		for _, n := range res.Notes {
+			fmt.Fprintf(stderr, "[NOTE] %s\n", n)
+		}
+	}
+	if err != nil {
+		if errors.Is(err, corkinstall.ErrUnknownInstaller) {
+			return fmt.Errorf("%w; record its install, or retry with --loose if its files sit on the disc", err)
+		}
+		return err
+	}
+	for _, w := range rep.Warnings {
+		fmt.Fprintf(stderr, "[WARN] %s\n", w)
+	}
+	fmt.Fprintf(stdout, "%d files written to %s (%s)\n", rep.Files, out, rep.Hash)
+	return nil
 }
