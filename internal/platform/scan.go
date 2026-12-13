@@ -458,6 +458,9 @@ type sectors struct {
 }
 
 func (s *sectors) ReadAt(p []byte, off int64) (int, error) {
+	if s.size == 2048 { // cooked: user data is contiguous
+		return s.f.ReadAt(p, s.base+s.off+off)
+	}
 	n := 0
 	for n < len(p) {
 		sec, in := (off+int64(n))/2048, (off+int64(n))%2048

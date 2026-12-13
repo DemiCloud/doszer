@@ -95,6 +95,15 @@ type isoFile struct {
 func (f *isoFile) Stat() (fs.FileInfo, error) { return info{f.e}, nil }
 func (f *isoFile) Close() error               { return nil }
 
+// ReadAt lets extractors seek inside a large archive instead of reading
+// and discarding everything before the offset.
+func (f *isoFile) ReadAt(p []byte, off int64) (int, error) {
+	if ra, ok := f.Reader.(io.ReaderAt); ok {
+		return ra.ReadAt(p, off)
+	}
+	return 0, errors.ErrUnsupported
+}
+
 type isoDir struct {
 	fs   isoFS
 	e    iso9660.Entry
