@@ -18,6 +18,8 @@ var (
 	probeDisc   string
 	// probeKeys, if set, presses keys after a frame (TestProbe).
 	probeKeys func(frame int, press func(key uint32, down bool))
+	// probeMouse, if set, moves the mouse and presses its buttons (1 left) after a frame.
+	probeMouse func(frame int, move func(dx, dy int), button func(i int, down bool))
 )
 
 // diskControl is the core's struct retro_disk_control_ext_callback

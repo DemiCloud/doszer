@@ -434,6 +434,10 @@ func Run(cfg Config) error {
 				}
 			})
 		}
+		if probeMouse != nil {
+			probeMouse(frame, func(dx, dy int) { h.accX += int32(dx); h.accY += int32(dy) },
+				func(i int, down bool) { h.buttons[i] = down })
+		}
 		// Fast-forward draws at most 60 frames a second: presenting
 		// every one would cap the speed.
 		if !h.fast || time.Since(h.lastDraw) >= time.Second/60 {

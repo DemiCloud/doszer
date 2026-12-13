@@ -51,8 +51,9 @@ func TestProbe(t *testing.T) {
 	last := 0
 	probeSwapAt = envInt("DOSZER_PROBE_SWAP", 0)
 	probeKeys = probeKeyScript(t, os.Getenv("DOSZER_PROBE_KEYS"))
+	probeMouse = probeMouseScript(t, os.Getenv("DOSZER_PROBE_MOUSE"))
 	defer func() {
-		probeKeys = nil
+		probeKeys, probeMouse = nil, nil
 		if probeSwapAt != 0 {
 			t.Logf("swapped at frame %d: %q", probeSwapAt, probeDisc)
 		}
@@ -166,6 +167,50 @@ func probeKeyScript(t *testing.T, script string) func(int, func(uint32, bool)) {
 				for i := len(p.keys) - 1; i >= 0; i-- {
 					pressKey(p.keys[i], false)
 				}
+			}
+		}
+	}
+}
+
+// probeMouseScript parses DOSZER_PROBE_MOUSE: space-separated FRAME:DX,DY
+// (a relative move at that frame) or FRAME:click (left button down at
+// FRAME, up two frames later).
+func probeMouseScript(t *testing.T, script string) func(int, func(int, int), func(int, bool)) {
+	if script == "" {
+		return nil
+	}
+	type act struct {
+		frame, dx, dy int
+		click         bool
+	}
+	var acts []act
+	for _, item := range strings.Fields(script) {
+		f, spec, ok := strings.Cut(item, ":")
+		frame, err := strconv.Atoi(f)
+		if !ok || err != nil {
+			t.Fatalf("DOSZER_PROBE_MOUSE %q: want FRAME:DX,DY or FRAME:click", item)
+		}
+		if spec == "click" {
+			acts = append(acts, act{frame: frame, click: true})
+			continue
+		}
+		x, y, ok := strings.Cut(spec, ",")
+		dx, e1 := strconv.Atoi(x)
+		dy, e2 := strconv.Atoi(y)
+		if !ok || e1 != nil || e2 != nil {
+			t.Fatalf("DOSZER_PROBE_MOUSE %q: want FRAME:DX,DY or FRAME:click", item)
+		}
+		acts = append(acts, act{frame: frame, dx: dx, dy: dy})
+	}
+	return func(frame int, move func(int, int), button func(int, bool)) {
+		for _, a := range acts {
+			switch {
+			case a.click && frame == a.frame:
+				button(1, true)
+			case a.click && frame == a.frame+2:
+				button(1, false)
+			case !a.click && frame == a.frame:
+				move(a.dx, a.dy)
 			}
 		}
 	}
