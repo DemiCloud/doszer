@@ -107,7 +107,7 @@ func envInt(key string, def int) int {
 // KEYS comma-separated names (down, up, left, right, enter, esc, tab,
 // space, bs, colon, or one character), each optionally *N; text=STRING
 // types STRING. From FRAME on, one key is pressed and released per two
-// frames.
+// frames (DOSZER_PROBE_HOLD frames held, default 1, then one released).
 func probeKeyScript(t *testing.T, script string) func(int, func(uint32, bool)) {
 	if script == "" {
 		return nil
@@ -118,6 +118,7 @@ func probeKeyScript(t *testing.T, script string) func(int, func(uint32, bool)) {
 		frame int
 		keys  []uint32 // held together: modifiers first
 	}
+	hold := envInt("DOSZER_PROBE_HOLD", 1)
 	var queue []press
 	for _, item := range strings.Fields(script) {
 		f, spec, ok := strings.Cut(item, ":")
@@ -153,7 +154,7 @@ func probeKeyScript(t *testing.T, script string) func(int, func(uint32, bool)) {
 			}
 		}
 		for i, k := range keys {
-			queue = append(queue, press{frame + 2*i, k})
+			queue = append(queue, press{frame + (hold+1)*i, k})
 		}
 	}
 	return func(frame int, pressKey func(uint32, bool)) {
@@ -163,7 +164,7 @@ func probeKeyScript(t *testing.T, script string) func(int, func(uint32, bool)) {
 				for _, k := range p.keys {
 					pressKey(k, true)
 				}
-			case p.frame + 1:
+			case p.frame + hold:
 				for i := len(p.keys) - 1; i >= 0; i-- {
 					pressKey(p.keys[i], false)
 				}
