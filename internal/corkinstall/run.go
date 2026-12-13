@@ -124,6 +124,11 @@ func replayFS(m *manifest.Manifest, fsys []fs.FS, o Options) (rep *Report, err e
 	if err != nil {
 		return nil, err
 	}
+	for _, d := range res.Dirs {
+		if err = os.MkdirAll(filepath.Join(stage, filepath.FromSlash(d)), 0o755); err != nil {
+			return nil, err
+		}
+	}
 	if err = os.Rename(stage, o.Out); err != nil {
 		return nil, err
 	}

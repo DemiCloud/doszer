@@ -162,6 +162,10 @@ name = "Path"
 type = "string"
 value = "C:\\Game"
 `},
+		{name: "ok, empty dir", identity: id, discs: []string{disc}, extra: `
+[[dir]]
+to = "Game/SCRATCH"
+`},
 		{name: "wrong disc", identity: id, discs: []string{other}, want: "identity"},
 		{name: "no disc", identity: id, want: "needs 1 disc"},
 		{name: "file differs", identity: identityOf(t, changed), discs: []string{changed}, want: "LEVEL1"},
@@ -196,6 +200,11 @@ value = "C:\\Game"
 			}
 			if !strings.HasPrefix(rep.Hash, "sha256:") {
 				t.Errorf("hash = %q", rep.Hash)
+			}
+			if tt.name == "ok, empty dir" {
+				if fi, err := os.Stat(filepath.Join(out, "Game", "SCRATCH")); err != nil || !fi.IsDir() {
+					t.Errorf("Game/SCRATCH not created: %v", err)
+				}
 			}
 		})
 	}

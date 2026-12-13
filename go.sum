@@ -1,5 +1,7 @@
 github.com/DemiCloud/cork-install v0.1.1 h1:Dh6GYwO0bl/c45Zx9CRAWrVTc2qvvuRRqBa3cwAA6NY=
 github.com/DemiCloud/cork-install v0.1.1/go.mod h1:VRkBx44Pdo8ZWNxH2o9qhnUca3P3EcfngFmtAhTgG0M=
+github.com/DemiCloud/cork-install v0.1.2 h1:T1gTp22aK3SV2viDnTOmnPjJmYYqMmGuL36T3096WGc=
+github.com/DemiCloud/cork-install v0.1.2/go.mod h1:VRkBx44Pdo8ZWNxH2o9qhnUca3P3EcfngFmtAhTgG0M=
 github.com/DemiCloud/cork-pack v0.1.1-0.20261209065943-cf3b517136cb h1:ZsollgTY2PP9GrJlqLxj/UlM30HPmaUs2BadKJ0Yf2s=
 github.com/DemiCloud/cork-pack v0.1.1-0.20261209065943-cf3b517136cb/go.mod h1:RBD2zPuXvURZ0m7qwqEzO5UHqrc42ipRKbJT9EsNgDQ=
 github.com/ebitengine/purego v0.10.0 h1:QIw4xfpWT6GWTzaW5XEKy3HXoqrJGx1ijYHzTF0/ISU=
