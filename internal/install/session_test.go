@@ -100,3 +100,51 @@ func TestPrepareUnattendedOS(t *testing.T) {
 	}
 	t.Error("WINDOWS.BAT missing")
 }
+
+// TestPrepareMouseInput: input that uses the mouse is run by the host
+// (Session.Script), so the session's DOS.YML must not type it as well.
+func TestPrepareMouseInput(t *testing.T) {
+	for _, c := range []struct {
+		input     string
+		wantMouse bool
+	}{
+		{"(wait:10)c(enter)", false},
+		{"(wait:10)(mouse:210,306)(click)", true},
+	} {
+		src := t.TempDir()
+		toml := "format = 1\nname = 'Example Game'\n[install]\nexec = 'D:\\INSTALL.EXE'\ninput = '" + c.input + "'\n"
+		if err := os.WriteFile(filepath.Join(src, manifest.FileName), []byte(toml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m, err := manifest.Load(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := Prepare(src, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zr, err := zip.OpenReader(s.Content)
+		if err != nil {
+			s.Close()
+			t.Fatal(err)
+		}
+		yml := ""
+		for _, f := range zr.File {
+			if f.Name == "DOS.YML" {
+				r, _ := f.Open()
+				b, _ := io.ReadAll(r)
+				r.Close()
+				yml = string(b)
+			}
+		}
+		zr.Close()
+		if (s.Script != nil) != c.wantMouse {
+			t.Errorf("%q: Script set = %v, want %v", c.input, s.Script != nil, c.wantMouse)
+		}
+		if strings.Contains(yml, "run_input") == c.wantMouse {
+			t.Errorf("%q: DOS.YML has run_input = %v, want %v\n%s", c.input, !c.wantMouse, !c.wantMouse, yml)
+		}
+		s.Close()
+	}
+}
