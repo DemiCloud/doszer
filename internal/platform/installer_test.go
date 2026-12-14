@@ -55,6 +55,24 @@ func TestInstallers(t *testing.T) {
 	}
 }
 
+// TestInstallersWin16Root: on a Windows 9x image a 16-bit SETUP in the disc's
+// root comes before a 32-bit one in a subfolder (a bundled extra's).
+func TestInstallersWin16Root(t *testing.T) {
+	dir := t.TempDir()
+	disc := map[string][]byte{
+		"SETUP.EXE":             ne(3, 10),
+		"EXTRA/SETUP/SETUP.EXE": pe(4, 0),
+	}
+	os.WriteFile(filepath.Join(dir, "disc.iso"), isoTree(t, disc), 0o644)
+	var got []string
+	for _, i := range Installers(dir, Win32, Win16, DOS) {
+		got = append(got, i.Path)
+	}
+	if want := []string{"SETUP.EXE", "EXTRA/SETUP/SETUP.EXE"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestBatchRunnable(t *testing.T) {
 	for _, tc := range []struct {
 		text     string
