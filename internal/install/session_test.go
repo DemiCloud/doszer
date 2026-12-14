@@ -60,3 +60,43 @@ func TestPrepareUnattendedPlain(t *testing.T) {
 		t.Error("README.TXT missing")
 	}
 }
+
+// TestPrepareUnattendedOS: under the OS image model WINDOWS.BAT starts the
+// installer with START /W, or the guest would shut down under it.
+func TestPrepareUnattendedOS(t *testing.T) {
+	src := t.TempDir()
+	toml := "format = 1\nname = 'Example Game'\n[boot]\nos = 'Windows 98'\n[install]\nexec = 'E:\\INSTALL.EXE'\n"
+	if err := os.WriteFile(filepath.Join(src, manifest.FileName), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := manifest.Load(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Prepare(src, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	zr, err := zip.OpenReader(s.Content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Name != "WINDOWS.BAT" {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(r)
+		r.Close()
+		if want := "@ECHO OFF\r\nSTART /W E:\\INSTALL.EXE >NUL\r\n"; string(b) != want {
+			t.Errorf("WINDOWS.BAT = %q, want %q", b, want)
+		}
+		return
+	}
+	t.Error("WINDOWS.BAT missing")
+}

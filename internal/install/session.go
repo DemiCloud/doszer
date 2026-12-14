@@ -222,7 +222,9 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 		}
 	}
 	if m.Model() != manifest.ModelPlain {
-		bat := "@ECHO OFF\r\n" + m.Install.Exec + " >NUL\r\n"
+		// START /W: a batch file doesn't wait for a Windows program, and
+		// the guest would shut down under a running installer (§12).
+		bat := "@ECHO OFF\r\nSTART /W " + m.Install.Exec + " >NUL\r\n"
 		return addData(zw, "WINDOWS.BAT", []byte(bat))
 	}
 	return nil
