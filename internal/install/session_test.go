@@ -93,7 +93,7 @@ func TestPrepareUnattendedOS(t *testing.T) {
 		}
 		b, _ := io.ReadAll(r)
 		r.Close()
-		if want := "@ECHO OFF\r\nSTART /W E:\\INSTALL.EXE >NUL\r\n"; string(b) != want {
+		if want := "@ECHO OFF\r\nSTART /W COMMAND.COM /C START /W E:\\INSTALL.EXE >NUL\r\n"; string(b) != want {
 			t.Errorf("WINDOWS.BAT = %q, want %q", b, want)
 		}
 		return
@@ -181,7 +181,7 @@ func TestPrepareWaitFor(t *testing.T) {
 		}
 		b, _ := io.ReadAll(r)
 		r.Close()
-		want := "@ECHO OFF\r\nSTART /W E:\\SETUP.EXE >NUL\r\nSTART /W C:\\WINDOWS\\WAITEXE.EXE /W 60 REAL.EXE\r\n"
+		want := "@ECHO OFF\r\nSTART /W COMMAND.COM /C START /W E:\\SETUP.EXE >NUL\r\nSTART /W C:\\WINDOWS\\WAITEXE.EXE /W 60 REAL.EXE\r\n"
 		if string(b) != want {
 			t.Errorf("WINDOWS.BAT = %q, want %q", b, want)
 		}

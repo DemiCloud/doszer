@@ -236,7 +236,15 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 	if m.Model() != manifest.ModelPlain {
 		// START /W: a batch file doesn't wait for a Windows program, and
 		// the guest would shut down under a running installer (§12).
-		bat := "@ECHO OFF\r\nSTART /W " + m.Install.Exec + " >NUL\r\n"
+		run := "START /W " + m.Install.Exec
+		if m.Model() == manifest.ModelOS {
+			// Windows 98 shows no window of a program START ran straight
+			// from the hidden WINDOWS.BAT (InstallShield's SETUP.EXE: a
+			// black screen and an hourglass, probe 2026-12-14); one from
+			// a visible DOS box's START does.
+			run = "START /W COMMAND.COM /C " + run
+		}
+		bat := "@ECHO OFF\r\n" + run + " >NUL\r\n"
 		if w := m.Install.WaitFor; w != "" {
 			// A stub that started the real installer has ended: wait for
 			// that process (up to 60 s to appear, then until it ends).
