@@ -27,7 +27,8 @@ import (
 type Env struct {
 	SystemDir string // "" when none is configured or found
 	SaveDir   string
-	Temporary bool // SaveDir is removed after the session (Play, not set up)
+	Temporary bool   // SaveDir is removed after the session (Play, not set up)
+	ShotDir   string // an unattended session saves a screenshot here every 2 s of emulated time
 }
 
 // Discover settles DOSBox Pure's directories. A given directory must
@@ -204,6 +205,17 @@ func runBuiltin(e Env, s *Session) error {
 		cfg.Frames = math.MaxInt32 // unpaced; Timeout limits it
 		cfg.Timeout = s.Timeout
 		cfg.Closed = &closed
+		if e.ShotDir != "" {
+			if err := os.MkdirAll(e.ShotDir, 0o755); err != nil {
+				return err
+			}
+			cfg.ScreenshotDir = e.ShotDir
+			cfg.OnFrame = func(frame int, pix []byte, w, h, pitch int) {
+				if frame%120 == 0 {
+					libretro.WriteFramePNG(filepath.Join(e.ShotDir, fmt.Sprintf("%06d.png", frame)), pix, w, h, pitch)
+				}
+			}
+		}
 	}
 	if err := libretro.Run(cfg); err != nil {
 		return err

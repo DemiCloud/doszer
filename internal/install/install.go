@@ -28,11 +28,12 @@ type Options struct {
 
 	SystemDir, SaveDir string // DOSBox Pure's directories; see Discover
 
-	Dir    string // folder to extract, relative to the drive root; chosen automatically if empty
-	Drive  string // OS image model: "C" or "D" to extract from that drive's changes; "" for D:, else C: when D: didn't change
-	Force  bool   // overwrite differing files in the source
-	DryRun bool   // report without writing
-	Keep   bool   // keep a session's save files after extracting
+	Dir     string // folder to extract, relative to the drive root; chosen automatically if empty
+	Drive   string // OS image model: "C" or "D" to extract from that drive's changes; "" for D:, else C: when D: didn't change
+	Force   bool   // overwrite differing files in the source
+	DryRun  bool   // report without writing
+	Keep    bool   // keep a session's save files after extracting
+	ShotDir string // an unattended session saves a screenshot here every 2 s of emulated time
 
 	From      string            // extract from this save or disk image instead of running DOSBox Pure
 	Content   string            // the content a D: .sav (or .pure.zip) was made over
@@ -239,6 +240,7 @@ func setStartProgram(rep *Report, m *manifest.Manifest, opts Options) error {
 func runSession(opts Options, m *manifest.Manifest) (*Report, error) {
 	opts.session = true
 	env, err := Discover(opts.SystemDir, opts.SaveDir)
+	env.ShotDir = opts.ShotDir
 	if err != nil {
 		return nil, err
 	}

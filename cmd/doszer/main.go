@@ -1455,6 +1455,7 @@ func runInstall(args []string) error {
 	keep := fs.Bool("keep", false, "")
 	osImage := fs.String("os", "", "")
 	saveDir := fs.String("save-dir", "", "")
+	shots := fs.String("shots", "", "")
 	systemDir := fs.String("system-dir", "", "")
 	template := fs.String("template", "", "")
 	const help = `doszer install - run an installer and extract the result into a source
@@ -1470,7 +1471,8 @@ Options:
       --from FILE         extract from this .sav, .pure.zip, .vhd or .img instead
       --keep              keep the session's save files
       --os PATH           OS image to boot instead of boot.os (default: install.os, else boot.os)
-` + flagSaveDir + flagSystemDir + `      --template FILE     pristine image to compare a --from image against
+` + flagSaveDir + `      --shots DIR         save a screenshot every 2 s of an unattended install
+` + flagSystemDir + `      --template FILE     pristine image to compare a --from image against
 ` + flagNoLog + flagFormatText + flagHelp
 	if ok, err := parse(fs, args, help, 1, 1); !ok {
 		return err
@@ -1491,6 +1493,7 @@ Options:
 		Force:     *force,
 		DryRun:    *dryRun,
 		Keep:      *keep,
+		ShotDir:   *shots,
 		From:      *from,
 		Content:   *content,
 		Template:  *template,

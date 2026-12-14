@@ -63,3 +63,8 @@ func writePNG(p string, img image.Image) error {
 	}
 	return f.Close()
 }
+
+// WriteFramePNG writes an XRGB8888 frame as a PNG at path.
+func WriteFramePNG(path string, pix []byte, width, height, pitch int) error {
+	return writePNG(path, frameImage(pix, width, height, pitch))
+}
