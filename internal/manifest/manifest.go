@@ -525,7 +525,7 @@ func (m *Manifest) validate() []error {
 
 	// [install]
 	if in := m.Install; in != nil {
-		for _, err := range in.validate(ids) {
+		for _, err := range in.validate(ids, m.Model()) {
 			add("%v", err)
 		}
 	}

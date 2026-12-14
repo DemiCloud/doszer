@@ -237,6 +237,11 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 		// START /W: a batch file doesn't wait for a Windows program, and
 		// the guest would shut down under a running installer (§12).
 		bat := "@ECHO OFF\r\nSTART /W " + m.Install.Exec + " >NUL\r\n"
+		if w := m.Install.WaitFor; w != "" {
+			// A stub that started the real installer has ended: wait for
+			// that process (up to 60 s to appear, then until it ends).
+			bat += `START /W C:\WINDOWS\WAITEXE.EXE /W 60 ` + w + "\r\n"
+		}
 		return addData(zw, "WINDOWS.BAT", []byte(bat))
 	}
 	return nil

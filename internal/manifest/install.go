@@ -3,6 +3,7 @@ package manifest
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -18,6 +19,7 @@ type Install struct {
 	Exec    string   `toml:"exec" json:"exec" yaml:"exec"`
 	Input   string   `toml:"input,omitempty" json:"input,omitempty" yaml:"input,omitempty"`
 	Timeout int      `toml:"timeout,omitempty" json:"timeout,omitempty" yaml:"timeout,omitempty"`
+	WaitFor string   `toml:"wait_for,omitempty" json:"wait_for,omitempty" yaml:"wait_for,omitempty"`
 	Media   []string `toml:"media,omitempty" json:"media,omitempty" yaml:"media,omitempty"`
 	Expect  string   `toml:"expect,omitempty" json:"expect,omitempty" yaml:"expect,omitempty"`
 }
@@ -33,8 +35,16 @@ func (in *Install) Limit() time.Duration {
 }
 
 // validate checks [install] (§11); media are the [[source.media]] ids.
-func (in *Install) validate(media map[string]bool) []error {
+func (in *Install) validate(media map[string]bool, model Model) []error {
 	var errs []error
+	if in.WaitFor != "" {
+		switch {
+		case model != ModelOS:
+			errs = append(errs, fmt.Errorf("install.wait_for: needs [boot] os"))
+		case hasControl(in.WaitFor) || strings.ContainsAny(in.WaitFor, ` \/:*?`):
+			errs = append(errs, fmt.Errorf("install.wait_for: must be a file name, got %q", in.WaitFor))
+		}
+	}
 	switch {
 	case in.Exec == "":
 		errs = append(errs, fmt.Errorf("install.exec: must be set"))

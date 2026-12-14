@@ -34,3 +34,26 @@ func TestInstallParse(t *testing.T) {
 		})
 	}
 }
+
+// TestInstallWaitFor: wait_for is a bare file name and needs the OS image model.
+func TestInstallWaitFor(t *testing.T) {
+	tests := []struct {
+		name, toml, wantErr string
+	}{
+		{"ok", "[boot]\nos = 'Windows 98'\n[install]\nexec = 'E:\\S.EXE'\nwait_for = 'ISSET32.EXE'", ""},
+		{"plain model", "[install]\nexec = 'E:\\S.EXE'\nwait_for = 'X.EXE'", "needs [boot] os"},
+		{"path", "[boot]\nos = 'Windows 98'\n[install]\nexec = 'E:\\S.EXE'\nwait_for = 'C:\\X.EXE'", "must be a file name"},
+		{"space", "[boot]\nos = 'Windows 98'\n[install]\nexec = 'E:\\S.EXE'\nwait_for = 'X Y.EXE'", "must be a file name"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Parse([]byte("format = 1\n"+tt.toml), "x")
+			switch {
+			case tt.wantErr == "" && err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Fatalf("error = %v, want one containing %q", err, tt.wantErr)
+			}
+		})
+	}
+}

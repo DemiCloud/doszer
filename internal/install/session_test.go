@@ -148,3 +148,44 @@ func TestPrepareMouseInput(t *testing.T) {
 		s.Close()
 	}
 }
+
+// TestPrepareWaitFor: wait_for adds a WAITEXE line after the installer's, so
+// the session outlasts a stub that starts the real installer and ends.
+func TestPrepareWaitFor(t *testing.T) {
+	src := t.TempDir()
+	toml := "format = 1\nname = 'Example Game'\n[boot]\nos = 'Windows 98'\n[install]\nexec = 'E:\\SETUP.EXE'\nwait_for = 'REAL.EXE'\n"
+	if err := os.WriteFile(filepath.Join(src, manifest.FileName), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := manifest.Load(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Prepare(src, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	zr, err := zip.OpenReader(s.Content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Name != "WINDOWS.BAT" {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(r)
+		r.Close()
+		want := "@ECHO OFF\r\nSTART /W E:\\SETUP.EXE >NUL\r\nSTART /W C:\\WINDOWS\\WAITEXE.EXE /W 60 REAL.EXE\r\n"
+		if string(b) != want {
+			t.Errorf("WINDOWS.BAT = %q, want %q", b, want)
+		}
+		return
+	}
+	t.Error("WINDOWS.BAT missing")
+}
