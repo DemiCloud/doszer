@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DemiCloud/doszer/internal/build"
+	"github.com/DemiCloud/doszer/internal/inputscript"
 	"github.com/DemiCloud/doszer/internal/interrupt"
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/status"
@@ -48,6 +49,11 @@ type Session struct {
 	// hidden, unpaced, and fails if the guest hasn't ended it by itself
 	// within Timeout of real time.
 	Timeout time.Duration
+
+	// Script is install.input, when it uses the mouse: the host types
+	// and clicks it itself (libretro.Config.Script), as the core's
+	// run_input has no mouse command.
+	Script []inputscript.Step
 }
 
 // coreOptions are the core options an install session runs with:
@@ -118,6 +124,9 @@ func Prepare(source string, m *manifest.Manifest) (*Session, error) {
 	s.Content = filepath.Join(dir, s.Name+".dosz")
 	if m.Install != nil {
 		s.Timeout = m.Install.Limit()
+		if steps, err := manifest.InstallInput(m.Install.Input); err == nil && inputscript.HasMouse(steps) {
+			s.Script = steps
+		}
 		s.Title = "Doszer (installing " + m.Name + " unattended)"
 	}
 	if err := s.writeContent(abs, m); err != nil {
@@ -212,6 +221,9 @@ func (s *Session) writeContent(source string, m *manifest.Manifest) error {
 func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error {
 	im := *m
 	im.Boot.Input = m.Install.Input
+	if steps, err := manifest.InstallInput(m.Install.Input); err == nil && inputscript.HasMouse(steps) {
+		im.Boot.Input = "" // the host types it (Session.Script)
+	}
 	var existing []byte
 	if b, err := os.ReadFile(filepath.Join(source, "DOS.YML")); err == nil {
 		existing = b

@@ -41,7 +41,7 @@ func (in *Install) validate(media map[string]bool) []error {
 	case hasControl(in.Exec):
 		errs = append(errs, fmt.Errorf("install.exec: must not contain control characters, got %q", in.Exec))
 	}
-	if err := checkInput(in.Input); err != nil {
+	if err := checkInstallInput(in.Input); err != nil {
 		errs = append(errs, fmt.Errorf("install.input: %w", err))
 	}
 	if in.Timeout < 0 || in.Timeout > MaxInstallTimeout {

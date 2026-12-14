@@ -198,6 +198,7 @@ func runBuiltin(e Env, s *Session) error {
 		System:    s.System,
 		Dropped:   dropped,
 		State:     s.State,
+		Script:    s.Script,
 	}
 	closed := false
 	if s.Timeout > 0 {

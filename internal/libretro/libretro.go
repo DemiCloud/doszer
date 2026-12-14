@@ -27,6 +27,7 @@ import (
 
 	"github.com/DemiCloud/doszer/internal/dl"
 	"github.com/DemiCloud/doszer/internal/gamepad"
+	"github.com/DemiCloud/doszer/internal/inputscript"
 	"github.com/DemiCloud/doszer/internal/runlog"
 	"github.com/DemiCloud/doszer/internal/sdl"
 )
@@ -77,6 +78,9 @@ type Config struct {
 	// button mask (1 left, 2 right, 4 middle). Unset, a recorded run
 	// keeps it as CORK.INP in its folder.
 	InputRecord string
+	// Script, if set, is typed and clicked from startup, from the frame
+	// loop (spec §5.14); the core's own run_input must not be used with it.
+	Script []inputscript.Step
 }
 
 // libretro.h constants used.
@@ -301,6 +305,7 @@ func Run(cfg Config) error {
 		h.rec, h.recAt = f, [3]int{-1, -1, -1}
 	}
 
+	scr := newScript(cfg.Script)
 	core.init()
 	defer core.deinit()
 	path := cString(cfg.Content)
@@ -424,6 +429,7 @@ func Run(cfg Config) error {
 		if frame == probeSwapAt {
 			h.nextDisc()
 		}
+		scr.tick(h, cmp.Or(h.av.FPS, 60))
 		if probeKeys != nil {
 			probeKeys(frame, func(key uint32, down bool) {
 				if key < retrokLast {
