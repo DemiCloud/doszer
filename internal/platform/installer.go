@@ -33,7 +33,7 @@ var batchInternal = map[string]bool{"copy": true, "md": true, "mkdir": true, "rd
 // Installers returns the install programs (INSTALL, SETUP; .EXE, .COM or
 // .BAT) in dir's files and on its disc images that run on one of plats:
 // first by plats' order (Win16 as good as Win32 when Win32 is first: Windows
-// 9x runs both, and a 16-bit SETUP in the root is the game's), then INSTALL before SETUP, the shallowest first.
+// 9x runs both, and a 16-bit SETUP in the root is the game's), then the shallowest first, then INSTALL before SETUP.
 // A batch file is a DOS program, and counts only if the first program it
 // runs is beside it: a disc may carry a copy of a subfolder's INSTALL.BAT
 // in its root, where the programs it calls aren't.
@@ -111,11 +111,11 @@ func Installers(dir string, plats ...Platform) []Installer {
 		if ra, rb := rank(a.Target.Platform), rank(b.Target.Platform); ra != rb {
 			return ra < rb
 		}
-		if ia, ib := isInstall(a.Path), isInstall(b.Path); ia != ib {
-			return ia
-		}
 		if da, db := strings.Count(a.Path, "/"), strings.Count(b.Path, "/"); da != db {
 			return da < db
+		}
+		if ia, ib := isInstall(a.Path), isInstall(b.Path); ia != ib {
+			return ia
 		}
 		if a.Disc != b.Disc {
 			return a.Disc < b.Disc

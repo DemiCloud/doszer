@@ -73,6 +73,24 @@ func TestInstallersWin16Root(t *testing.T) {
 	}
 }
 
+// TestInstallersDepthFirst: a SETUP in the disc's root is the game's, and
+// comes before an INSTALL in a subfolder (a bundled extra's).
+func TestInstallersDepthFirst(t *testing.T) {
+	dir := t.TempDir()
+	disc := map[string][]byte{
+		"SETUP.EXE":         pe(4, 0),
+		"EXTRA/INSTALL.EXE": pe(4, 0),
+	}
+	os.WriteFile(filepath.Join(dir, "disc.iso"), isoTree(t, disc), 0o644)
+	var got []string
+	for _, i := range Installers(dir, Win32) {
+		got = append(got, i.Path)
+	}
+	if want := []string{"SETUP.EXE", "EXTRA/INSTALL.EXE"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestBatchRunnable(t *testing.T) {
 	for _, tc := range []struct {
 		text     string
