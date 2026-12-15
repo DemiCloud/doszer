@@ -1450,6 +1450,7 @@ func runInstall(args []string) error {
 	dir := fs.String("dir", "", "")
 	drive := fs.String("drive", "", "")
 	dryRun := fs.BoolP("dry-run", "n", false, "")
+	expectFrom := fs.String("expect-from", "", "")
 	force := fs.BoolP("force", "f", false, "")
 	from := fs.String("from", "", "")
 	keep := fs.Bool("keep", false, "")
@@ -1467,6 +1468,7 @@ Options:
       --dir PATH          folder to extract, relative to the drive root
       --drive LETTER      OS image session: drive to extract from, c or d (default: d, else c if d is unchanged)
   -n, --dry-run           report without writing
+      --expect-from FILE  archive whose files an unattended result must reproduce (fails if not)
   -f, --force             overwrite differing files in the source
       --from FILE         extract from this .sav, .pure.zip, .vhd or .img instead
       --keep              keep the session's save files
@@ -1494,10 +1496,12 @@ Options:
 		DryRun:    *dryRun,
 		Keep:      *keep,
 		ShotDir:   *shots,
-		From:      *from,
-		Content:   *content,
-		Template:  *template,
-		Templates: cfg.Install.Templates,
+
+		ExpectFrom: *expectFrom,
+		From:       *from,
+		Content:    *content,
+		Template:   *template,
+		Templates:  cfg.Install.Templates,
 	}
 
 	if opts.From == "" {
@@ -1853,6 +1857,9 @@ func printInstallReport(rep *install.Report, dryRun bool) {
 	}
 	if rep.Hash != "" {
 		fmt.Fprintf(stdout, "install.expect = %q\n", rep.Hash)
+	}
+	if rep.Verdict != "" {
+		fmt.Fprintf(stdout, "MATCH: %s\n", rep.Verdict)
 	}
 	if x := rep.Extracted; x != nil {
 		verb := "Extracted"

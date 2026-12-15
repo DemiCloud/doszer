@@ -1,6 +1,7 @@
 package install
 
 import (
+	"archive/zip"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/DemiCloud/doszer/internal/build"
+	"github.com/DemiCloud/doszer/internal/manifest"
 )
 
 // Captured returns the changes an unattended installation's result holds
@@ -36,25 +38,106 @@ next:
 // one line per file, "<PATH> <SHA-256 of the content>\n", paths in upper
 // case and sorted bytewise. Dates, times and sizes are not in it.
 func CaptureHash(src fs.FS, changes []Change) (string, error) {
-	type line struct{ path, sum string }
-	lines := make([]line, 0, len(changes))
+	sums, err := Sums(src, changes)
+	if err != nil {
+		return "", err
+	}
+	return HashSums(sums), nil
+}
+
+// FileSum is one line of a result's hash: a file's upper-case path and the
+// SHA-256 of its content.
+type FileSum struct{ Path, Sum string }
+
+// Sums returns changes' files with their content hashes.
+func Sums(src fs.FS, changes []Change) ([]FileSum, error) {
+	out := make([]FileSum, 0, len(changes))
 	for _, c := range changes {
 		f, err := src.Open(c.Path)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		h := sha256.New()
 		_, err = io.Copy(h, f)
 		f.Close()
 		if err != nil {
-			return "", fmt.Errorf("%s: %w", c.Path, err)
+			return nil, fmt.Errorf("%s: %w", c.Path, err)
 		}
-		lines = append(lines, line{strings.ToUpper(c.Path), hex.EncodeToString(h.Sum(nil))})
+		out = append(out, FileSum{strings.ToUpper(c.Path), hex.EncodeToString(h.Sum(nil))})
 	}
-	sort.Slice(lines, func(i, j int) bool { return lines[i].path < lines[j].path })
+	return out, nil
+}
+
+// HashSums is the result's hash (§5.14) of sums, in any order.
+func HashSums(sums []FileSum) string {
+	sorted := append([]FileSum(nil), sums...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
 	all := sha256.New()
-	for _, l := range lines {
-		fmt.Fprintf(all, "%s %s\n", l.path, l.sum)
+	for _, l := range sorted {
+		fmt.Fprintf(all, "%s %s\n", l.Path, l.Sum)
 	}
-	return hex.EncodeToString(all.Sum(nil)), nil
+	return hex.EncodeToString(all.Sum(nil))
+}
+
+// ArchiveSums returns the files of the archive at path that a result's
+// hash covers: those under dir that none of the trim patterns removes,
+// leaving out DOSZ.TOML. It is what an installation that reproduces the
+// archive's files must give (--expect-from).
+func ArchiveSums(path, dir string, trim []string) ([]FileSum, error) {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	var out []FileSum
+next:
+	for _, e := range zr.File {
+		if strings.HasSuffix(e.Name, "/") || strings.EqualFold(e.Name, manifest.FileName) || !under(e.Name, dir) {
+			continue
+		}
+		for _, p := range trim {
+			if build.MatchGlob(p, e.Name) {
+				continue next
+			}
+		}
+		rc, err := e.Open()
+		if err != nil {
+			return nil, err
+		}
+		h := sha256.New()
+		_, err = io.Copy(h, rc)
+		rc.Close()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", e.Name, err)
+		}
+		out = append(out, FileSum{strings.ToUpper(e.Name), hex.EncodeToString(h.Sum(nil))})
+	}
+	return out, nil
+}
+
+// DiffSums describes how got differs from want: files only in one of them
+// and files whose content differs. Empty when they are the same.
+func DiffSums(want, got []FileSum) []string {
+	w := map[string]string{}
+	for _, f := range want {
+		w[f.Path] = f.Sum
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range got {
+		seen[f.Path] = true
+		switch s, ok := w[f.Path]; {
+		case !ok:
+			out = append(out, "+ "+f.Path+" (installed, not expected)")
+		case s != f.Sum:
+			out = append(out, "~ "+f.Path+" (content differs)")
+		}
+	}
+	for _, f := range want {
+		if !seen[f.Path] {
+			out = append(out, "- "+f.Path+" (expected, not installed)")
+		}
+	}
+	sort.Strings(out)
+	return out
 }

@@ -28,12 +28,13 @@ type Options struct {
 
 	SystemDir, SaveDir string // DOSBox Pure's directories; see Discover
 
-	Dir     string // folder to extract, relative to the drive root; chosen automatically if empty
-	Drive   string // OS image model: "C" or "D" to extract from that drive's changes; "" for D:, else C: when D: didn't change
-	Force   bool   // overwrite differing files in the source
-	DryRun  bool   // report without writing
-	Keep    bool   // keep a session's save files after extracting
-	ShotDir string // an unattended session saves a screenshot here every 2 s of emulated time
+	Dir        string // folder to extract, relative to the drive root; chosen automatically if empty
+	Drive      string // OS image model: "C" or "D" to extract from that drive's changes; "" for D:, else C: when D: didn't change
+	Force      bool   // overwrite differing files in the source
+	DryRun     bool   // report without writing
+	Keep       bool   // keep a session's save files after extracting
+	ExpectFrom string // an archive whose files an unattended result must reproduce, instead of install.expect
+	ShotDir    string // an unattended session saves a screenshot here every 2 s of emulated time
 
 	From      string            // extract from this save or disk image instead of running DOSBox Pure
 	Content   string            // the content a D: .sav (or .pure.zip) was made over
@@ -116,6 +117,7 @@ type Report struct {
 	// Hash is an unattended installation's result hash (§5.14), to record
 	// as install.expect.
 	Hash    string
+	Verdict string   // set when the result matched the expected hash: what matched
 	Other   []Change // changes on another drive (C: in the OS image model), reported only
 	Skipped []string // source files left out of the session
 	Kept    []string // save files left in place
@@ -499,11 +501,32 @@ func extract(rep *Report, src fs.FS, opts Options) error {
 		// Unattended (§5.14): the result is the captured files, checked
 		// against install.expect before anything is written.
 		captured := Captured(rep.Changes, rep.Dir, opts.trim)
-		if rep.Hash, err = CaptureHash(src, captured); err != nil {
+		sums, err := Sums(src, captured)
+		if err != nil {
 			return err
 		}
-		if want := opts.install.Expect; want != "" && want != rep.Hash {
-			return fmt.Errorf("the installation's result doesn't match install.expect: got %s, want %s (%d files; nothing was written)", rep.Hash, want, len(captured))
+		rep.Hash = HashSums(sums)
+		want, wantSums := opts.install.Expect, []FileSum(nil)
+		if opts.ExpectFrom != "" {
+			if wantSums, err = ArchiveSums(opts.ExpectFrom, rep.Dir, opts.trim); err != nil {
+				return fmt.Errorf("--expect-from: %w", err)
+			}
+			want = HashSums(wantSums)
+		}
+		switch {
+		case want == "":
+		case want == rep.Hash:
+			rep.Verdict = fmt.Sprintf("the result matches the expected hash %s (%d files): the installation reproduced it exactly", want, len(captured))
+		default:
+			what := "install.expect"
+			if opts.ExpectFrom != "" {
+				what = filepath.Base(opts.ExpectFrom)
+			}
+			msg := fmt.Sprintf("the installation's result doesn't match "+what+": got %s, want %s (%d files; nothing was written)", rep.Hash, want, len(captured))
+			for _, d := range DiffSums(wantSums, sums) {
+				msg += "\n  " + d
+			}
+			return errors.New(msg)
 		}
 	}
 	rep.Extracted, err = Extract(src, rep.Changes, rep.Dir, opts.Source, opts.Force, opts.session, opts.DryRun)
