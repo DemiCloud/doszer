@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DemiCloud/doszer/internal/build"
+	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/inputscript"
 	"github.com/DemiCloud/doszer/internal/interrupt"
 	"github.com/DemiCloud/doszer/internal/manifest"
@@ -248,7 +249,25 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 		if w := m.Install.WaitFor; w != "" {
 			// A stub that started the real installer has ended: wait for
 			// that process (up to 60 s to appear, then until it ends).
-			bat += `START /W C:\WINDOWS\WAITEXE.EXE /W 60 ` + w + "\r\n"
+			// From the session's own D: drive, not C:\WINDOWS: an image
+			// prepared before WAITEXE existed lacks it, and START of a
+			// missing program returns at once (probe 2026-12-15).
+			exe, _, err := builtin.Waitexe()
+			if err != nil {
+				return err
+			}
+			if err := addData(zw, "WAITEXE.EXE", exe); err != nil {
+				return err
+			}
+			bat += `START /W D:\WAITEXE.EXE /W 60 ` + w + "\r\n"
+		}
+		if m.Model() == manifest.ModelOS {
+			// Windows 98 doesn't finish a plain shutdown after some
+			// installers (Recoil's InstallShield: the guest never closes,
+			// though the install is complete and no installer process is
+			// left, probes 2026-12-14); a forced one does. The STARTRUN.VBS
+			// shutdown after this batch file is then never reached.
+			bat += `START /W C:\WINDOWS\RUNDLL32.EXE SHELL32.DLL,SHExitWindowsEx 5` + "\r\n"
 		}
 		return addData(zw, "WINDOWS.BAT", []byte(bat))
 	}
