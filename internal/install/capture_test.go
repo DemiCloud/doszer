@@ -78,3 +78,20 @@ func TestCaptureHash(t *testing.T) {
 		t.Error("a missing file did not fail")
 	}
 }
+
+func TestWithoutDerived(t *testing.T) {
+	changes := []Change{
+		{Path: "WINDOWS/SYSTEM/MSVCP50.DLL", Kind: Added},
+		{Path: "Games/Zipper/OTHER.DLL", Kind: Added},
+	}
+	want := []FileSum{
+		{"GAMES/INSTALL.REG", "a"},
+		{"GAMES/ZIPPER/RECOIL/MSVCP50.DLL", "b"},
+		{"GAMES/ZIPPER/RECOIL/OTHER.DLL", "c"},
+		{"GAMES/ZIPPER/RECOIL/GAME.EXE", "d"},
+	}
+	got := WithoutDerived(want, changes)
+	if len(got) != 2 || got[0].Path != "GAMES/ZIPPER/RECOIL/OTHER.DLL" || got[1].Path != "GAMES/ZIPPER/RECOIL/GAME.EXE" {
+		t.Errorf("WithoutDerived = %v", got)
+	}
+}

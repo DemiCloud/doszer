@@ -511,6 +511,7 @@ func extract(rep *Report, src fs.FS, opts Options) error {
 			if wantSums, err = ArchiveSums(opts.ExpectFrom, rep.Dir, opts.trim); err != nil {
 				return fmt.Errorf("--expect-from: %w", err)
 			}
+			wantSums = WithoutDerived(wantSums, rep.Changes)
 			want = HashSums(wantSums)
 		}
 		switch {

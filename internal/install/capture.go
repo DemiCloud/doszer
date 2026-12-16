@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"path"
 	"sort"
 	"strings"
 
@@ -113,6 +114,29 @@ next:
 		out = append(out, FileSum{strings.ToUpper(e.Name), hex.EncodeToString(h.Sum(nil))})
 	}
 	return out, nil
+}
+
+// WithoutDerived returns want without the files an extraction adds after
+// the result's hash is taken: the generated registry file and the DLLs
+// copied from Windows' own folders (copyImportedDLLs). changes are the
+// session's changes.
+func WithoutDerived(want []FileSum, changes []Change) []FileSum {
+	sys := map[string]bool{} // upper-case names of the DLLs the installer put in WINDOWS[/SYSTEM]
+	for _, c := range changes {
+		d := strings.ToUpper(path.Dir(c.Path))
+		if c.Kind != Deleted && strings.EqualFold(path.Ext(c.Path), ".dll") && (d == "WINDOWS" || d == "WINDOWS/SYSTEM") {
+			sys[strings.ToUpper(path.Base(c.Path))] = true
+		}
+	}
+	var out []FileSum
+	for _, f := range want {
+		base := path.Base(f.Path)
+		if base == RegistryFile || (strings.HasSuffix(base, ".DLL") && sys[base]) {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // DiffSums describes how got differs from want: files only in one of them
