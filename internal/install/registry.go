@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/DemiCloud/doszer/internal/status"
 	"github.com/DemiCloud/doszer/internal/w9xreg"
@@ -16,6 +17,9 @@ import (
 // RegistryFile is the REGEDIT4 file install writes into the extracted
 // folder: the registry entries the installer added for its program.
 const RegistryFile = "INSTALL.REG"
+
+// generatedDate dates files install writes itself (§8.2).
+var generatedDate = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // hives are the Windows 9x registry files install compares, and which of
 // their keys belong to an installed program: its own keys under Software,
@@ -163,6 +167,11 @@ func exportRegistry(rep *Report, before, after fs.FS, opts Options) error {
 		return err
 	case !opts.DryRun:
 		if err := os.WriteFile(target, buf.Bytes(), 0o644); err != nil {
+			return err
+		}
+		// Generated file with no source date: §8.2 says 1980-01-01, so two
+		// installs give the same archive.
+		if err := os.Chtimes(target, generatedDate, generatedDate); err != nil {
 			return err
 		}
 	}
