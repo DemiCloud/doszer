@@ -357,6 +357,7 @@ OPTIONAL and has no effect on the archive's contents or runtime files
 | `exec` | string | REQUIRED. DOS path of the installer program, as the guest sees it while the installer runs (§4), e.g. `D:\INSTALL.EXE`. MAY include arguments after a space. |
 | `input` | string | Keys to type and the mouse to move and click from startup, with the grammar and commands of §5.3 and the mouse commands below, to answer the installer's questions. |
 | `wait_for` | string | File name, with no path, of a program the installer starts and then leaves running after `exec` has ended, e.g. `ISSET32.EXE`. Only under the OS image model (§4). |
+| `end_on_input` | boolean | `false` when absent. When `true`, the installation ends when `input` has been typed to its end, whether or not the installer has ended. Needs an `input` with a mouse command. |
 | `timeout` | integer | Seconds of real time the installation MAY take: 1 to 3600, 600 when absent. |
 | `media` | array of strings | `id`s of `[[source.media]]` (§5.6) the installer needs, in the order the guest sees them (the first as the first disc or disk drive's medium). |
 | `expect` | string | SHA-256 of the installation's result (below), 64 lower-case hexadecimal digits. |
@@ -377,6 +378,8 @@ match its `[[source.media]]` identification (§7), is an error and the
 installation MUST NOT start.
 
 **`wait_for`.** Some installers are a stub that starts the real installer as a separate process and ends at once, so the program `exec` started ends long before the installation does. When `wait_for` is set, an implementation MUST NOT end the session when `exec` ends, but when the first process whose file name is `wait_for` (compared ignoring case, in any folder) has started and then ended. If no such process has started 60 seconds after `exec` ended, it MUST treat `exec` alone as the installer and end the session. `timeout` counts from the start of the session in both cases.
+
+**`end_on_input`.** Some installers do their work and then stay open, on a window or a message no key answers, or end only when a person closes them. When `end_on_input` is `true`, an implementation MUST end the session as soon as `input` has been typed to its end, including its last `(wait:N)`, take the guest's drives as they are then, and MUST NOT treat the unended installer as a failure. If `exec` ends, or `wait_for` applies, before that, the session ends as above and `input` is not typed further. The installer's files are only complete if `input` waits long enough for it to finish its work, as it does for any installer; `timeout` still applies. It needs `input` to use a mouse command, as only then does the implementation type `input` itself and know when it is done.
 
 `input` is typed once, from startup; waiting for the installer is written
 in it with `(wait:N)` and `(waitmodechange)`.
@@ -807,7 +810,7 @@ An implementation MUST reject a manifest that violates any of the following:
 | `[icon]` has a `path`; `[icon]` `media`, if set, refers to an existing `id`; `index` is not negative. |
 | Every `[machine]` value has §5.12's type and is one it allows; at most one CPU speed key is set. |
 | Every `[ids]` value has §5.13's type and form. |
-| `[install]`, if present, has a non-empty `exec` with no control character (U+0000 to U+001F, U+007F); `input`, if set, is a sequence of characters and commands §5.3 and §5.14 define; `wait_for`, if set, is a non-empty file name with no control character, space, `\`, `/`, `:`, `*` or `?`, and `[boot]` `os` is set; `timeout`, if set, is an integer from 1 to 3600; `media` lists each `[[source.media]]` `id` at most once and no other; `expect`, if set, is 64 lower-case hexadecimal digits. |
+| `[install]`, if present, has a non-empty `exec` with no control character (U+0000 to U+001F, U+007F); `input`, if set, is a sequence of characters and commands §5.3 and §5.14 define; `wait_for`, if set, is a non-empty file name with no control character, space, `\`, `/`, `:`, `*` or `?`, and `[boot]` `os` is set; `end_on_input`, if `true`, has an `input` that uses a mouse command; `timeout`, if set, is an integer from 1 to 3600; `media` lists each `[[source.media]]` `id` at most once and no other; `expect`, if set, is 64 lower-case hexadecimal digits. |
 
 An implementation MUST reject an archive build that would contain, under the
 shell model, `WINDOWS/WIN.INI`, `WINDOWS/SYSTEM.INI`, `WINDOWS/PROGMAN.INI` or

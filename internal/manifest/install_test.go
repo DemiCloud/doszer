@@ -57,3 +57,26 @@ func TestInstallWaitFor(t *testing.T) {
 		})
 	}
 }
+
+// TestInstallEndOnInput: end_on_input needs an input with a mouse command.
+func TestInstallEndOnInput(t *testing.T) {
+	tests := []struct {
+		name, toml, wantErr string
+	}{
+		{"ok", "[install]\nexec = 'E:\\S.EXE'\ninput = '(wait:5)(mouse:1,2)(click)'\nend_on_input = true", ""},
+		{"keys only", "[install]\nexec = 'E:\\S.EXE'\ninput = '(wait:5)(ENTER)'\nend_on_input = true", "needs an input with a mouse command"},
+		{"no input", "[install]\nexec = 'E:\\S.EXE'\nend_on_input = true", "needs an input with a mouse command"},
+		{"unset", "[install]\nexec = 'E:\\S.EXE'\ninput = '(ENTER)'", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Parse([]byte("format = 1\n"+tt.toml), "x")
+			switch {
+			case tt.wantErr == "" && err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Fatalf("error = %v, want one containing %q", err, tt.wantErr)
+			}
+		})
+	}
+}

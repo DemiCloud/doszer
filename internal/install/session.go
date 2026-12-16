@@ -55,6 +55,9 @@ type Session struct {
 	// and clicks it itself (libretro.Config.Script), as the core's
 	// run_input has no mouse command.
 	Script []inputscript.Step
+
+	// EndOnInput ends the session when Script is done (install.end_on_input).
+	EndOnInput bool
 }
 
 // coreOptions are the core options an install session runs with:
@@ -127,6 +130,7 @@ func Prepare(source string, m *manifest.Manifest) (*Session, error) {
 		s.Timeout = m.Install.Limit()
 		if steps, err := manifest.InstallInput(m.Install.Input); err == nil && inputscript.HasMouse(steps) {
 			s.Script = steps
+			s.EndOnInput = m.Install.EndOnInput
 		}
 		s.Title = "Doszer (installing " + m.Name + " unattended)"
 	}

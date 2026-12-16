@@ -188,17 +188,18 @@ func runBuiltin(e Env, s *Session) error {
 		dropped = &s.Dropped
 	}
 	cfg := libretro.Config{
-		Core:      core,
-		SDL:       sdlLibs,
-		Content:   s.Content,
-		SystemDir: systemDir,
-		SaveDir:   e.SaveDir,
-		Options:   s.CoreOptions,
-		Title:     s.Title,
-		System:    s.System,
-		Dropped:   dropped,
-		State:     s.State,
-		Script:    s.Script,
+		Core:        core,
+		SDL:         sdlLibs,
+		Content:     s.Content,
+		SystemDir:   systemDir,
+		SaveDir:     e.SaveDir,
+		Options:     s.CoreOptions,
+		Title:       s.Title,
+		System:      s.System,
+		Dropped:     dropped,
+		State:       s.State,
+		Script:      s.Script,
+		EndOnScript: s.EndOnInput,
 	}
 	closed := false
 	if s.Timeout > 0 {

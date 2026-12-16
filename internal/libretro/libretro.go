@@ -81,6 +81,9 @@ type Config struct {
 	// Script, if set, is typed and clicked from startup, from the frame
 	// loop (spec §5.14); the core's own run_input must not be used with it.
 	Script []inputscript.Step
+	// EndOnScript ends the session, as if the guest had shut down,
+	// once Script is done.
+	EndOnScript bool
 }
 
 // libretro.h constants used.
@@ -430,6 +433,10 @@ func Run(cfg Config) error {
 			h.nextDisc()
 		}
 		scr.tick(h, cmp.Or(h.av.FPS, 60))
+		if cfg.EndOnScript && scr != nil && scr.done() {
+			h.shutdown = true
+			break
+		}
 		if probeKeys != nil {
 			probeKeys(frame, func(key uint32, down bool) {
 				if key < retrokLast {

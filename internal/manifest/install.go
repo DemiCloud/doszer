@@ -2,6 +2,8 @@ package manifest
 
 import (
 	"fmt"
+
+	"github.com/DemiCloud/doszer/internal/inputscript"
 	"regexp"
 	"strings"
 	"time"
@@ -16,12 +18,13 @@ const (
 // Install is [install] (spec §5.14): how to run the game's installer
 // unattended, and the hash its result must have.
 type Install struct {
-	Exec    string   `toml:"exec" json:"exec" yaml:"exec"`
-	Input   string   `toml:"input,omitempty" json:"input,omitempty" yaml:"input,omitempty"`
-	Timeout int      `toml:"timeout,omitempty" json:"timeout,omitempty" yaml:"timeout,omitempty"`
-	WaitFor string   `toml:"wait_for,omitempty" json:"wait_for,omitempty" yaml:"wait_for,omitempty"`
-	Media   []string `toml:"media,omitempty" json:"media,omitempty" yaml:"media,omitempty"`
-	Expect  string   `toml:"expect,omitempty" json:"expect,omitempty" yaml:"expect,omitempty"`
+	Exec       string   `toml:"exec" json:"exec" yaml:"exec"`
+	Input      string   `toml:"input,omitempty" json:"input,omitempty" yaml:"input,omitempty"`
+	Timeout    int      `toml:"timeout,omitempty" json:"timeout,omitempty" yaml:"timeout,omitempty"`
+	WaitFor    string   `toml:"wait_for,omitempty" json:"wait_for,omitempty" yaml:"wait_for,omitempty"`
+	EndOnInput bool     `toml:"end_on_input,omitempty" json:"end_on_input,omitempty" yaml:"end_on_input,omitempty"`
+	Media      []string `toml:"media,omitempty" json:"media,omitempty" yaml:"media,omitempty"`
+	Expect     string   `toml:"expect,omitempty" json:"expect,omitempty" yaml:"expect,omitempty"`
 }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -53,6 +56,11 @@ func (in *Install) validate(media map[string]bool, model Model) []error {
 	}
 	if err := checkInstallInput(in.Input); err != nil {
 		errs = append(errs, fmt.Errorf("install.input: %w", err))
+	}
+	if in.EndOnInput {
+		if steps, err := InstallInput(in.Input); err == nil && !inputscript.HasMouse(steps) {
+			errs = append(errs, fmt.Errorf("install.end_on_input: needs an input with a mouse command"))
+		}
 	}
 	if in.Timeout < 0 || in.Timeout > MaxInstallTimeout {
 		errs = append(errs, fmt.Errorf("install.timeout: must be 1 to %d seconds, got %d", MaxInstallTimeout, in.Timeout))
