@@ -45,7 +45,8 @@ checked, edited and rebuilt byte for byte.
 - **Unattended installs** (experimental; verified on one DOS installer, see
   `examples/hocus-pocus`): an `[install]` table in `DOSZ.TOML`
   types the installer's keystrokes headlessly and checks the result against a
-  hash.
+  hash, or against a known-good archive (`install --expect-from FILE.dosz`;
+  exit code 0 when it reproduces).
 - **Install from discs without Windows** (`doszer replay`): replays a
   [Cork](https://github.com/DemiCloud/cork-install) install manifest from ISO
   or BIN/CUE images into a new folder, checking every disc, file and the result hash.
