@@ -14,6 +14,7 @@ in a release we pin. Evidence lives in `docs/dev/dosbox-pure.md`.
 | 5 | Dynrec core crash: native 0xC000001D with bytes `DE DE DE C0` in the code cache, always the same (from Cork) | bug | needs a reproducer |
 | 6 | `diff` keeps Windows' unclean-shutdown marker, so every later boot offers Safe Mode | behaviour | to file as a suggestion |
 | 7 | Diagnostics hooks in the core (opt-in): log reboots (BIOS, keyboard controller, APM) with registers, and an opt-in ring of real-mode events dumped on reboot; ideally a crash report with the guest CS:EIP and block | feature | to propose, from our patch |
+| 8 | dyn_x86 core segfault: `decode_fetchb` dereferences a null `decode.page.code` when a block crosses a page, in a Windows 98 install of a large game | bug | needs a reproducer |
 
 ## Details
 
@@ -50,6 +51,22 @@ in a release we pin. Evidence lives in `docs/dev/dosbox-pure.md`.
 6. **Unclean-shutdown marker.** Accumulates under `diff`, so a session closed
    while Windows ran makes every later boot offer Safe Mode. Suggest a way to
    drop or reset it.
+
+8. **dyn_x86 null code page.** On x86-64 a Windows 98 install of a large
+   disc (~550 MB, during the copy) dies with SIGSEGV in the core's emulation
+   thread: `decode_fetchb` (`src/cpu/core_dyn_x86/decoder.h:128`) calls
+   `decode.page.code->AddCrossBlock(...)` with `decode.page.code` null, from
+   `CreateCacheBlock` (start 0x7FC2xxxx, max_opcodes 30) in
+   `CPU_Core_Dyn_X86_Run`. Seen about 90 s in, only when the install target
+   was empty (runs with the files already present passed), and not on every
+   run (one `-g` build run passed, two crashed), so it is timing-dependent.
+   `bootos_forcenormal=true` avoids it but the interpreter is too slow for a
+   550 MB install (about 15 MB in 4 minutes). Probable cause, from reading the
+   source: `decode_fetchb` ignores the result of `MakeCodePage`, which leaves
+   `decode.page.code` null ("Can't run code in this page!", "Can't find
+   physpage") or leaves it stale (page fault) when the next page can't hold
+   code; the other callers handle that. The gdb backtrace came from an
+   unstripped build of the pinned tag.
 
 ## Our patches
 
