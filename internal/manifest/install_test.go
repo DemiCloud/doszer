@@ -80,3 +80,25 @@ func TestInstallEndOnInput(t *testing.T) {
 		})
 	}
 }
+
+// TestInstallThen: [[install.then]] adds installers that run after exec.
+func TestInstallThen(t *testing.T) {
+	m, err := Parse([]byte("format = 1\n[boot]\nos = 'dosbox_pure/Windows 98'\n[install]\nexec = 'E:\\A.EXE'\n[[install.then]]\nexec = 'F:\\B.EXE'\nwait_for = 'B.MP'\n"), "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []InstallStep{{Exec: `E:\A.EXE`}, {Exec: `F:\B.EXE`, WaitFor: "B.MP"}}
+	if got := m.Install.Steps(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Steps = %+v, want %+v", got, want)
+	}
+	for _, bad := range []string{
+		"[[install.then]]\nexec = ''\n",
+		"[[install.then]]\nexec = 'F:\\B.EXE'\nwait_for = 'a b'\n",
+		"[[install.then]]\nexec = 'F:\\B.EXE'\nbogus = 1\n",
+	} {
+		_, err := Parse([]byte("format = 1\n[boot]\nos = 'dosbox_pure/Windows 98'\n[install]\nexec = 'E:\\A.EXE'\n"+bad), "g")
+		if err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}

@@ -200,7 +200,7 @@ func (s *Session) writeContent(source string, m *manifest.Manifest) error {
 				// batch file on C:. Without AUTOBOOT.DBP the core would wait
 				// for a key when the program ends instead of closing
 				// (dosbox_pure_osd.h, PUREMENU -FINISH: autoboot.use).
-				err = addData(zw, installBat, []byte("@ECHO OFF\r\n"+m.Install.Exec+"\r\nEXIT\r\n"))
+				err = addData(zw, installBat, []byte("@ECHO OFF\r\n"+plainRuns(m.Install)+"EXIT\r\n"))
 				if err == nil {
 					err = addData(zw, "AUTOBOOT.DBP", build.BuildAutoboot(&manifest.Boot{Exec: `C:\` + installBat}))
 				}
@@ -239,31 +239,34 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 		}
 	}
 	if m.Model() != manifest.ModelPlain {
-		// START /W: a batch file doesn't wait for a Windows program, and
-		// the guest would shut down under a running installer (§12).
-		run := "START /W " + m.Install.Exec
-		if m.Model() == manifest.ModelOS {
-			// Windows 98 shows no window of a program START ran straight
-			// from the hidden WINDOWS.BAT (InstallShield's SETUP.EXE: a
-			// black screen and an hourglass, probe 2026-12-14); one from
-			// a visible DOS box's START does.
-			run = "START /W COMMAND.COM /C " + run
-		}
-		bat := "@ECHO OFF\r\n" + run + " >NUL\r\n"
-		if w := m.Install.WaitFor; w != "" {
-			// A stub that started the real installer has ended: wait for
-			// that process (up to 60 s to appear, then until it ends).
-			// From the session's own D: drive, not C:\WINDOWS: an image
-			// prepared before WAITEXE existed lacks it, and START of a
-			// missing program returns at once (probe 2026-12-15).
-			exe, _, err := builtin.Waitexe()
-			if err != nil {
-				return err
+		bat := "@ECHO OFF\r\n"
+		for _, st := range m.Install.Steps() {
+			// START /W: a batch file doesn't wait for a Windows program, and
+			// the guest would shut down under a running installer (§12).
+			run := "START /W " + st.Exec
+			if m.Model() == manifest.ModelOS {
+				// Windows 98 shows no window of a program START ran straight
+				// from the hidden WINDOWS.BAT (InstallShield's SETUP.EXE: a
+				// black screen and an hourglass, probe 2026-12-14); one from
+				// a visible DOS box's START does.
+				run = "START /W COMMAND.COM /C " + run
 			}
-			if err := addData(zw, "WAITEXE.EXE", exe); err != nil {
-				return err
+			bat += run + " >NUL\r\n"
+			if w := st.WaitFor; w != "" {
+				// A stub that started the real installer has ended: wait for
+				// that process (up to 60 s to appear, then until it ends).
+				// From the session's own D: drive, not C:\WINDOWS: an image
+				// prepared before WAITEXE existed lacks it, and START of a
+				// missing program returns at once (probe 2026-12-15).
+				exe, _, err := builtin.Waitexe()
+				if err != nil {
+					return err
+				}
+				if err := addData(zw, "WAITEXE.EXE", exe); err != nil {
+					return err
+				}
+				bat += `START /W D:\WAITEXE.EXE /W 60 ` + w + "\r\n"
 			}
-			bat += `START /W D:\WAITEXE.EXE /W 60 ` + w + "\r\n"
 		}
 		if m.Model() == manifest.ModelOS {
 			// Windows 98 doesn't finish a plain shutdown after some
@@ -276,6 +279,15 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 		return addData(zw, "WINDOWS.BAT", []byte(bat))
 	}
 	return nil
+}
+
+// plainRuns is the batch lines that run every installer under the plain model.
+func plainRuns(in *manifest.Install) string {
+	var b strings.Builder
+	for _, st := range in.Steps() {
+		b.WriteString(st.Exec + "\r\n")
+	}
+	return b.String()
 }
 
 func addFile(zw *zipw.Writer, source, rel string) error {

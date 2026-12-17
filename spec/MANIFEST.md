@@ -361,6 +361,7 @@ OPTIONAL and has no effect on the archive's contents or runtime files
 | `timeout` | integer | Seconds of real time the installation MAY take: 1 to 3600, 600 when absent. |
 | `media` | array of strings | `id`s of `[[source.media]]` (§5.6) the installer needs, in the order the guest sees them (the first as the first disc or disk drive's medium). |
 | `expect` | string | SHA-256 of the installation's result (below), 64 lower-case hexadecimal digits. |
+| `then` | array of tables | OPTIONAL. Further installers, run in order after `exec`, in the same session (below). |
 
 **Running.** An implementation that runs an installation from this table
 MUST start the guest with `exec` as its startup program, with every medium
@@ -380,6 +381,8 @@ installation MUST NOT start.
 **`wait_for`.** Some installers are a stub that starts the real installer as a separate process and ends at once, so the program `exec` started ends long before the installation does. When `wait_for` is set, an implementation MUST NOT end the session when `exec` ends, but when the first process whose file name is `wait_for` (compared ignoring case, in any folder) has started and then ended. If no such process has started 60 seconds after `exec` ended, it MUST treat `exec` alone as the installer and end the session. `timeout` counts from the start of the session in both cases.
 
 **`end_on_input`.** Some installers do their work and then stay open, on a window or a message no key answers, or end only when a person closes them. When `end_on_input` is `true`, an implementation MUST end the session as soon as `input` has been typed to its end, including its last `(wait:N)`, take the guest's drives as they are then, and MUST NOT treat the unended installer as a failure. If `exec` ends, or `wait_for` applies, before that, the session ends as above and `input` is not typed further. The installer's files are only complete if `input` waits long enough for it to finish its work, as it does for any installer; `timeout` still applies. It needs `input` to use a mouse command, as only then does the implementation type `input` itself and know when it is done.
+
+**`[[install.then]]`.** A game's expansion often has its own installer, on its own disc. Each `[[install.then]]` table has `exec` (REQUIRED) and `wait_for`, with the meaning they have in `[install]`. An implementation MUST start each one only after the one before it has ended, as `exec` and `wait_for` define ending, in the same session and guest, and MUST end the session when the last one has ended. It MUST report the failure and use no change if one is missing a medium. `media` lists every medium of every installer in the order the guest sees them, so a second disc is the second drive. `input`, `end_on_input`, `timeout` and `expect` apply to the session as a whole: `input` is typed once, from startup, across all installers, and `expect` hashes the result of all of them.
 
 `input` is typed once, from startup; waiting for the installer is written
 in it with `(wait:N)` and `(waitmodechange)`.

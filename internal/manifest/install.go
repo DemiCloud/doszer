@@ -25,6 +25,21 @@ type Install struct {
 	EndOnInput bool     `toml:"end_on_input,omitempty" json:"end_on_input,omitempty" yaml:"end_on_input,omitempty"`
 	Media      []string `toml:"media,omitempty" json:"media,omitempty" yaml:"media,omitempty"`
 	Expect     string   `toml:"expect,omitempty" json:"expect,omitempty" yaml:"expect,omitempty"`
+	// Then are the installers run after Exec, in the same session
+	// ([[install.then]], e.g. an expansion's).
+	Then []InstallStep `toml:"then,omitempty" json:"then,omitempty" yaml:"then,omitempty"`
+}
+
+// InstallStep is [[install.then]] (spec §5.14): an installer run after
+// the one before it has ended.
+type InstallStep struct {
+	Exec    string `toml:"exec" json:"exec" yaml:"exec"`
+	WaitFor string `toml:"wait_for,omitempty" json:"wait_for,omitempty" yaml:"wait_for,omitempty"`
+}
+
+// Steps is every installer of the session, in the order it runs them.
+func (in *Install) Steps() []InstallStep {
+	return append([]InstallStep{{Exec: in.Exec, WaitFor: in.WaitFor}}, in.Then...)
 }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -40,19 +55,25 @@ func (in *Install) Limit() time.Duration {
 // validate checks [install] (§11); media are the [[source.media]] ids.
 func (in *Install) validate(media map[string]bool, model Model) []error {
 	var errs []error
-	if in.WaitFor != "" {
-		switch {
-		case model != ModelOS:
-			errs = append(errs, fmt.Errorf("install.wait_for: needs [boot] os"))
-		case hasControl(in.WaitFor) || strings.ContainsAny(in.WaitFor, ` \/:*?`):
-			errs = append(errs, fmt.Errorf("install.wait_for: must be a file name, got %q", in.WaitFor))
+	for i, st := range in.Steps() {
+		pre := "install"
+		if i > 0 {
+			pre = fmt.Sprintf("install.then[%d]", i-1)
 		}
-	}
-	switch {
-	case in.Exec == "":
-		errs = append(errs, fmt.Errorf("install.exec: must be set"))
-	case hasControl(in.Exec):
-		errs = append(errs, fmt.Errorf("install.exec: must not contain control characters, got %q", in.Exec))
+		if st.WaitFor != "" {
+			switch {
+			case model != ModelOS:
+				errs = append(errs, fmt.Errorf("%s.wait_for: needs [boot] os", pre))
+			case hasControl(st.WaitFor) || strings.ContainsAny(st.WaitFor, ` \/:*?`):
+				errs = append(errs, fmt.Errorf("%s.wait_for: must be a file name, got %q", pre, st.WaitFor))
+			}
+		}
+		switch {
+		case st.Exec == "":
+			errs = append(errs, fmt.Errorf("%s.exec: must be set", pre))
+		case hasControl(st.Exec):
+			errs = append(errs, fmt.Errorf("%s.exec: must not contain control characters, got %q", pre, st.Exec))
+		}
 	}
 	if err := checkInstallInput(in.Input); err != nil {
 		errs = append(errs, fmt.Errorf("install.input: %w", err))
