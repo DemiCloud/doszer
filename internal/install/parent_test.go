@@ -125,8 +125,8 @@ func TestPrepareParent(t *testing.T) {
 	if v, ok := got["Example.dosz.parent"]; !ok || v != "" {
 		t.Errorf("parent marker = %q, %v", v, ok)
 	}
-	want := `START /W C:\WINDOWS\REGEDIT.EXE /S D:\GAME\INSTALL.REG` + "\r\n" +
-		`START /W C:\WINDOWS\REGEDIT.EXE /S D:\Program Files\Lib\install.reg` + "\r\n" + "START /W COMMAND.COM /C START /W E:\\SETUP.EXE"
+	want := `START /W C:\WINDOWS\REGEDIT.EXE /S "D:\GAME\INSTALL.REG"` + "\r\n" +
+		`START /W C:\WINDOWS\REGEDIT.EXE /S "D:\Program Files\Lib\install.reg"` + "\r\n" + "START /W COMMAND.COM /C START /W E:\\SETUP.EXE"
 	if !strings.Contains(got["WINDOWS.BAT"], want) {
 		t.Errorf("WINDOWS.BAT = %q, want it to contain %q", got["WINDOWS.BAT"], want)
 	}

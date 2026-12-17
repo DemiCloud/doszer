@@ -326,6 +326,9 @@ func retry(rep *Report, s *Session, saves []string, dc *DirChoiceError) *Retry {
 // <name>-CDRIVE.sav (reported, not extracted: C: is shared by every
 // archive using the image).
 func collectOS(rep *Report, s *Session, env Env, opts Options) ([]string, error) {
+	if s.HasParent {
+		return collectChild(rep, s, env, opts)
+	}
 	base, zr, err := vdisk.Open(s.Content, vdisk.DefaultFreeSpaceMB)
 	if err != nil {
 		return nil, err
@@ -333,9 +336,6 @@ func collectOS(rep *Report, s *Session, env Env, opts Options) ([]string, error)
 	defer zr.Close()
 	sf := s.SaveFiles(env.SaveDir, base)
 	var saves []string
-	if s.HasParent && opts.Drive != "C" && dChanged(s, sf, opts) {
-		return nil, errParentChanged
-	}
 
 	if _, err := os.Stat(sf.CDrive); err == nil {
 		saves = append(saves, sf.CDrive)
@@ -381,6 +381,30 @@ func collectOS(rep *Report, s *Session, env Env, opts Options) ([]string, error)
 		return saves, errors.New("the session left no C: changes")
 	}
 	return saves, extractD(rep, s, sf, &saves, opts)
+}
+
+// collectChild reads a session whose content has a parent archive. The
+// content's D: is DOSBox Pure's union of the whole chain, which vdisk does
+// not rebuild, so its <name>-<HASH>.sav is found by name and not read: a
+// child's result is what the installer added to C:. A D: save only means
+// Windows touched the drive (it writes one even when nothing changed).
+func collectChild(rep *Report, s *Session, env Env, opts Options) ([]string, error) {
+	cdrive := filepath.Join(env.SaveDir, s.Name+"-CDRIVE.sav")
+	var saves []string
+	if _, err := os.Stat(cdrive); err != nil {
+		return nil, errors.New("the session left no C: changes: an installer of an expansion must install to C:")
+	}
+	saves = append(saves, cdrive)
+	if dsav, _ := filepath.Glob(filepath.Join(env.SaveDir, s.Name+"-????????.sav")); len(dsav) > 0 {
+		saves = append(saves, dsav...)
+	}
+	img, err := osImagePath(env.SystemDir, s.OS)
+	if err != nil {
+		return saves, err
+	}
+	opts.Drive = "C"
+	rep.Drive = "C:"
+	return saves, extractOverlay(rep, img, cdrive, opts)
 }
 
 // dChanged reports whether an OS image session changed D:: a D: save

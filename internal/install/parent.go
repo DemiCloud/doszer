@@ -122,10 +122,7 @@ func linkOrCopy(src, dst string) error {
 func importRegs(regs []string) string {
 	var b strings.Builder
 	for _, r := range regs {
-		b.WriteString(`START /W C:\WINDOWS\REGEDIT.EXE /S D:\` + strings.ReplaceAll(r, "/", `\`) + "\r\n")
+		b.WriteString(`START /W C:\WINDOWS\REGEDIT.EXE /S "D:\` + strings.ReplaceAll(r, "/", `\`) + "\"\r\n")
 	}
 	return b.String()
 }
-
-// errParentChanged is an installer that changed the parent's own files.
-var errParentChanged = errors.New("the installer changed files of the parent: an expansion that extends the base game belongs in one archive with it (spec §5.14)")
