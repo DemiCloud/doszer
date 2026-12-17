@@ -100,6 +100,8 @@ func (s *script) tick(h *host, fps float64) {
 			s.toX, s.toY = int(float64(st.X)*MouseScale+0.5), int(float64(st.Y)*MouseScale+0.5)
 			s.cornered = true
 			return
+		case inputscript.Disc:
+			h.selectDisc(st.N)
 		case inputscript.MouseDown, inputscript.MouseUp:
 			if st.Button > 0 && st.Button < len(h.buttons) {
 				h.buttons[st.Button] = st.Kind == inputscript.MouseDown

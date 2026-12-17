@@ -240,7 +240,8 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 	}
 	if m.Model() != manifest.ModelPlain {
 		bat := "@ECHO OFF\r\n"
-		for _, st := range m.Install.Steps() {
+		for i, st := range m.Install.Steps() {
+			bat += waitForProgram(i, st.Exec)
 			// START /W: a batch file doesn't wait for a Windows program, and
 			// the guest would shut down under a running installer (§12).
 			run := "START /W " + st.Exec
@@ -281,10 +282,22 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 	return nil
 }
 
+// waitForProgram is the batch lines that hold step i (from 0) until the
+// program its exec names exists: a later installer may be on a disc the
+// input has yet to put in the drive (spec §5.14, (disc:N)).
+func waitForProgram(i int, exec string) string {
+	if i == 0 {
+		return ""
+	}
+	prog, _, _ := strings.Cut(exec, " ")
+	return fmt.Sprintf(":W%d\r\nIF EXIST %s GOTO R%d\r\nGOTO W%d\r\n:R%d\r\n", i, prog, i, i, i)
+}
+
 // plainRuns is the batch lines that run every installer under the plain model.
 func plainRuns(in *manifest.Install) string {
 	var b strings.Builder
-	for _, st := range in.Steps() {
+	for i, st := range in.Steps() {
+		b.WriteString(waitForProgram(i, st.Exec))
 		b.WriteString(st.Exec + "\r\n")
 	}
 	return b.String()

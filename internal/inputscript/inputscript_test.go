@@ -41,3 +41,18 @@ func TestBadCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestDisc(t *testing.T) {
+	steps, err := Parse("(disc:2)", true)
+	if err != nil || len(steps) != 1 || steps[0].Kind != Disc || steps[0].N != 2 || !HasMouse(steps) {
+		t.Fatalf("Parse = %+v, %v", steps, err)
+	}
+	for _, s := range []string{"(disc)", "(disc:0)", "(disc:x)"} {
+		if Check(s, true) == nil {
+			t.Errorf("%q accepted", s)
+		}
+	}
+	if Check("(disc:2)", false) == nil {
+		t.Error("(disc:2) accepted outside install.input")
+	}
+}

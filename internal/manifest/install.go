@@ -78,6 +78,14 @@ func (in *Install) validate(media map[string]bool, model Model) []error {
 	if err := checkInstallInput(in.Input); err != nil {
 		errs = append(errs, fmt.Errorf("install.input: %w", err))
 	}
+	if steps, err := InstallInput(in.Input); err == nil {
+		for _, st := range steps {
+			if st.Kind == inputscript.Disc && st.N > len(in.Media) {
+				errs = append(errs, fmt.Errorf("install.input: (disc:%d) but install.media lists %d", st.N, len(in.Media)))
+				break
+			}
+		}
+	}
 	if in.EndOnInput {
 		if steps, err := InstallInput(in.Input); err == nil && !inputscript.HasMouse(steps) {
 			errs = append(errs, fmt.Errorf("install.end_on_input: needs an input with a mouse command"))

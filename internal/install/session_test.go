@@ -192,3 +192,13 @@ func TestPrepareWaitFor(t *testing.T) {
 
 // forcedShutdown ends an OS image session's WINDOWS.BAT (see writeUnattended).
 const forcedShutdown = "START /W C:\\WINDOWS\\RUNDLL32.EXE SHELL32.DLL,SHExitWindowsEx 5\r\n"
+
+func TestWaitForProgram(t *testing.T) {
+	if got := waitForProgram(0, `E:\A.EXE`); got != "" {
+		t.Errorf("first step waits: %q", got)
+	}
+	want := ":W1\r\nIF EXIST E:\\B.EXE GOTO R1\r\nGOTO W1\r\n:R1\r\n"
+	if got := waitForProgram(1, `E:\B.EXE /Q`); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

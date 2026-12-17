@@ -382,7 +382,7 @@ installation MUST NOT start.
 
 **`end_on_input`.** Some installers do their work and then stay open, on a window or a message no key answers, or end only when a person closes them. When `end_on_input` is `true`, an implementation MUST end the session as soon as `input` has been typed to its end, including its last `(wait:N)`, take the guest's drives as they are then, and MUST NOT treat the unended installer as a failure. If `exec` ends, or `wait_for` applies, before that, the session ends as above and `input` is not typed further. The installer's files are only complete if `input` waits long enough for it to finish its work, as it does for any installer; `timeout` still applies. It needs `input` to use a mouse command, as only then does the implementation type `input` itself and know when it is done.
 
-**`[[install.then]]`.** A game's expansion often has its own installer, on its own disc. Each `[[install.then]]` table has `exec` (REQUIRED) and `wait_for`, with the meaning they have in `[install]`. An implementation MUST start each one only after the one before it has ended, as `exec` and `wait_for` define ending, in the same session and guest, and MUST end the session when the last one has ended. It MUST report the failure and use no change if one is missing a medium. `media` lists every medium of every installer in the order the guest sees them, so a second disc is the second drive. `input`, `end_on_input`, `timeout` and `expect` apply to the session as a whole: `input` is typed once, from startup, across all installers, and `expect` hashes the result of all of them.
+**`[[install.then]]`.** A game's expansion often has its own installer, on its own disc. Each `[[install.then]]` table has `exec` (REQUIRED) and `wait_for`, with the meaning they have in `[install]`. An implementation MUST start each one only after the one before it has ended, as `exec` and `wait_for` define ending, in the same session and guest, and MUST end the session when the last one has ended. It MUST report the failure and use no change if one is missing a medium. `media` lists every medium of every installer; they share the first disc drive, and `input` swaps them with `(disc:N)`. An implementation MUST hold each installer after the first until the program its `exec` names exists, so that `input` has time to put its disc in. `input`, `end_on_input`, `timeout` and `expect` apply to the session as a whole: `input` is typed once, from startup, across all installers, and `expect` hashes the result of all of them.
 
 `input` is typed once, from startup; waiting for the installer is written
 in it with `(wait:N)` and `(waitmodechange)`.
@@ -395,13 +395,14 @@ that only a mouse answers:
 | `(mouse:X,Y)` | Move the pointer to column X, row Y of the guest's screen, in its pixels from the top left corner (0,0) |
 | `(click)`, `(click:right)`, `(click:middle)` | Press and release that mouse button (the left when unnamed) |
 | `(doubleclick)` | Click the left button twice, quickly |
+| `(disc:N)` | Put the Nth medium of `media` (counting from 1) in the first disc drive, as a person swaps discs. `N` MUST NOT exceed the length of `media`. |
 
 An implementation without a mouse for the guest MUST refuse an `input` that
 uses these commands. `[boot]` `input` MUST NOT use them: DOSBox Pure's
 `run_input` has no mouse command. It cannot react to what the
 installer shows, and it has no command that changes the medium in a drive:
-an installer that asks for a second disc is not covered by this table
-unless it finds every medium at once (e.g. as several drives).
+the media of one installation are the discs of one drive, swapped by
+`(disc:N)`.
 
 **Result and `expect`.** The result is the set of files the session added
 or modified that are collected into the game's files (§6.1), each with its

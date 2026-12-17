@@ -29,6 +29,7 @@ const (
 	MouseTo               // move the pointer to X, Y in guest pixels
 	MouseDown             // press Button (1 left, 2 middle, 3 right)
 	MouseUp               // release Button
+	Disc                  // put disc N (counting from 1) in the first disc drive
 )
 
 // Step is one action of a script.
@@ -102,10 +103,11 @@ func Check(s string, mouse bool) error {
 	return err
 }
 
-// HasMouse reports whether steps move or click the mouse.
+// HasMouse reports whether steps need the host to act on the guest itself:
+// move or click the mouse, or change the disc.
 func HasMouse(steps []Step) bool {
 	for _, st := range steps {
-		if st.Kind == MouseTo || st.Kind == MouseDown || st.Kind == MouseUp {
+		if st.Kind == MouseTo || st.Kind == MouseDown || st.Kind == MouseUp || st.Kind == Disc {
 			return true
 		}
 	}
@@ -131,6 +133,15 @@ func command(cmd string, mouse bool, delay int) ([]Step, int, error) {
 			return nil, delay, fmt.Errorf("takes no argument")
 		}
 		return []Step{{Kind: WaitMode, N: modeLimit}}, delay, nil
+	case "disc":
+		n, err := strconv.Atoi(arg)
+		if !mouse {
+			return nil, delay, fmt.Errorf("(disc) is only for install.input (§5.14)")
+		}
+		if !hasArg || err != nil || n < 1 {
+			return nil, delay, fmt.Errorf("needs a disc number from 1, e.g. (disc:2)")
+		}
+		return []Step{{Kind: Disc, N: n}}, delay, nil
 	case "mouse", "click", "doubleclick":
 		if !mouse {
 			return nil, delay, fmt.Errorf("a mouse command is only for install.input (§5.14)")

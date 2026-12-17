@@ -117,6 +117,29 @@ func (h *host) nextDisc() {
 	h.setTitle()
 }
 
+// selectDisc puts disc n (counting from 1, in the order of discs) in the
+// drive, as nextDisc does; one already there stays.
+func (h *host) selectDisc(n int) {
+	d := &h.disk
+	if !d.registered {
+		return
+	}
+	list, slot := d.discs()
+	if n < 1 || n > len(list) || n-1 == slot {
+		return
+	}
+	i := list[n-1]
+	d.setEject(true)
+	d.setIndex(i)
+	d.setEject(false)
+	h.disc = fmt.Sprintf("Disc %d of %d", n, len(list))
+	if l := d.label(i); l != "" {
+		h.disc += ": " + l
+	}
+	probeDisc = h.disc
+	h.setTitle()
+}
+
 // setTitle shows the window's title, the disc swapped in and pausing.
 func (h *host) setTitle() {
 	t := h.title
