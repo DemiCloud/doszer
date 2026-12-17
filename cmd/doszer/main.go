@@ -1507,8 +1507,8 @@ Options:
 	if opts.From == "" {
 		fmt.Fprintln(stderr, windowHelp)
 		if m, err := manifest.Load(opts.Source); err == nil {
-			if m.Install != nil && m.Install.Exec != "" {
-				fmt.Fprintf(stderr, "Installer: %s\n", m.Install.Exec)
+			if m.Install != nil && len(m.Install.Step) > 0 {
+				fmt.Fprintf(stderr, "Installer: %s\n", m.Install.Step[0].Exec)
 			} else if prog, disc := install.Installer(opts.Source, m); disc != "" {
 				fmt.Fprintf(stderr, "Installer: %s (%s)\n", prog, disc)
 			} else if prog != "" {

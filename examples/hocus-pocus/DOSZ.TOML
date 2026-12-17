@@ -20,8 +20,10 @@ time and is long enough for the screen to be up.
 [boot]
 exec = 'C:\HOCUS\HOCUS.EXE'
 
-[install]
+[[install.step]]
 exec    = 'D:\INSTALL.EXE'
+
+[install]
 input   = '(wait:4000)c(enter)'
 media   = ['disc1']
 timeout = 120

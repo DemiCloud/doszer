@@ -415,7 +415,7 @@ func TestRunPlainSession(t *testing.T) {
 }
 
 func TestRunUnattended(t *testing.T) {
-	const manifestTOML = "format = 1\nname = \"Example Game\"\n[install]\nexec = \"INSTALL\\\\SETUP.EXE /S\"\ninput = \"(enter)\"\ntimeout = 5\n"
+	const manifestTOML = "format = 1\nname = \"Example Game\"\n[[install.step]]\nexec = \"INSTALL\\\\SETUP.EXE /S\"\n[install]\ninput = \"(enter)\"\ntimeout = 5\n"
 	for _, tc := range []struct {
 		name   string
 		expect string

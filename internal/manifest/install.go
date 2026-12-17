@@ -18,19 +18,17 @@ const (
 // Install is [install] (spec §5.14): how to run the game's installer
 // unattended, and the hash its result must have.
 type Install struct {
-	Exec       string   `toml:"exec" json:"exec" yaml:"exec"`
-	Input      string   `toml:"input,omitempty" json:"input,omitempty" yaml:"input,omitempty"`
-	Timeout    int      `toml:"timeout,omitempty" json:"timeout,omitempty" yaml:"timeout,omitempty"`
-	WaitFor    string   `toml:"wait_for,omitempty" json:"wait_for,omitempty" yaml:"wait_for,omitempty"`
-	EndOnInput bool     `toml:"end_on_input,omitempty" json:"end_on_input,omitempty" yaml:"end_on_input,omitempty"`
-	Media      []string `toml:"media,omitempty" json:"media,omitempty" yaml:"media,omitempty"`
-	Expect     string   `toml:"expect,omitempty" json:"expect,omitempty" yaml:"expect,omitempty"`
-	// Then are the installers run after Exec, in the same session
-	// ([[install.then]], e.g. an expansion's).
-	Then []InstallStep `toml:"then,omitempty" json:"then,omitempty" yaml:"then,omitempty"`
+	// Step are the installers, run in order in one session
+	// ([[install.step]]); at least one.
+	Step       []InstallStep `toml:"step" json:"step" yaml:"step"`
+	Input      string        `toml:"input,omitempty" json:"input,omitempty" yaml:"input,omitempty"`
+	Timeout    int           `toml:"timeout,omitempty" json:"timeout,omitempty" yaml:"timeout,omitempty"`
+	EndOnInput bool          `toml:"end_on_input,omitempty" json:"end_on_input,omitempty" yaml:"end_on_input,omitempty"`
+	Media      []string      `toml:"media,omitempty" json:"media,omitempty" yaml:"media,omitempty"`
+	Expect     string        `toml:"expect,omitempty" json:"expect,omitempty" yaml:"expect,omitempty"`
 }
 
-// InstallStep is [[install.then]] (spec §5.14): an installer run after
+// InstallStep is [[install.step]] (spec §5.14): one installer, run after
 // the one before it has ended.
 type InstallStep struct {
 	Exec    string `toml:"exec" json:"exec" yaml:"exec"`
@@ -38,9 +36,7 @@ type InstallStep struct {
 }
 
 // Steps is every installer of the session, in the order it runs them.
-func (in *Install) Steps() []InstallStep {
-	return append([]InstallStep{{Exec: in.Exec, WaitFor: in.WaitFor}}, in.Then...)
-}
+func (in *Install) Steps() []InstallStep { return in.Step }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -55,11 +51,11 @@ func (in *Install) Limit() time.Duration {
 // validate checks [install] (§11); media are the [[source.media]] ids.
 func (in *Install) validate(media map[string]bool, model Model) []error {
 	var errs []error
+	if len(in.Step) == 0 {
+		errs = append(errs, fmt.Errorf("install.step: at least one installer is required"))
+	}
 	for i, st := range in.Steps() {
-		pre := "install"
-		if i > 0 {
-			pre = fmt.Sprintf("install.then[%d]", i-1)
-		}
+		pre := fmt.Sprintf("install.step[%d]", i)
 		if st.WaitFor != "" {
 			switch {
 			case model != ModelOS:

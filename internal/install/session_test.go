@@ -17,7 +17,7 @@ import (
 // mounted); the batch ends the guest with EXIT.
 func TestPrepareUnattendedPlain(t *testing.T) {
 	src := t.TempDir()
-	toml := "format = 1\nname = 'Example Game'\n[install]\nexec = 'D:\\INSTALL.EXE /Q'\ninput = '(wait:10)c(enter)'\n"
+	toml := "format = 1\nname = 'Example Game'\n[[install.step]]\nexec = 'D:\\INSTALL.EXE /Q'\n[install]\ninput = '(wait:10)c(enter)'\n"
 	for name, data := range map[string]string{manifest.FileName: toml, "DOSZINST.BAT": "stray", "README.TXT": "x"} {
 		if err := os.WriteFile(filepath.Join(src, name), []byte(data), 0o644); err != nil {
 			t.Fatal(err)
@@ -65,7 +65,7 @@ func TestPrepareUnattendedPlain(t *testing.T) {
 // installer with START /W, or the guest would shut down under it.
 func TestPrepareUnattendedOS(t *testing.T) {
 	src := t.TempDir()
-	toml := "format = 1\nname = 'Example Game'\n[boot]\nos = 'Windows 98'\n[install]\nexec = 'E:\\INSTALL.EXE'\n"
+	toml := "format = 1\nname = 'Example Game'\n[boot]\nos = 'Windows 98'\n[[install.step]]\nexec = 'E:\\INSTALL.EXE'\n[install]\n"
 	if err := os.WriteFile(filepath.Join(src, manifest.FileName), []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestPrepareMouseInput(t *testing.T) {
 		{"(wait:10)(mouse:210,306)(click)", true},
 	} {
 		src := t.TempDir()
-		toml := "format = 1\nname = 'Example Game'\n[install]\nexec = 'D:\\INSTALL.EXE'\ninput = '" + c.input + "'\n"
+		toml := "format = 1\nname = 'Example Game'\n[[install.step]]\nexec = 'D:\\INSTALL.EXE'\n[install]\ninput = '" + c.input + "'\n"
 		if err := os.WriteFile(filepath.Join(src, manifest.FileName), []byte(toml), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func TestPrepareMouseInput(t *testing.T) {
 // the session outlasts a stub that starts the real installer and ends.
 func TestPrepareWaitFor(t *testing.T) {
 	src := t.TempDir()
-	toml := "format = 1\nname = 'Example Game'\n[boot]\nos = 'Windows 98'\n[install]\nexec = 'E:\\SETUP.EXE'\nwait_for = 'REAL.EXE'\n"
+	toml := "format = 1\nname = 'Example Game'\n[boot]\nos = 'Windows 98'\n[[install.step]]\nexec = 'E:\\SETUP.EXE'\nwait_for = 'REAL.EXE'\n[install]\n"
 	if err := os.WriteFile(filepath.Join(src, manifest.FileName), []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
 	}
