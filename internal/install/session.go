@@ -296,6 +296,9 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest, regs 
 	return nil
 }
 
+// readyFlag is the file waitForProgram leaves on C: while a step waits.
+const readyFlag = "DZRDY.TMP"
+
 // waitForProgram is the batch lines that hold step i (from 0) until the
 // program its exec names (or its ready file) exists: a later installer may be on a disc the
 // input has yet to put in the drive (spec §5.14, (disc:N)).
@@ -311,7 +314,7 @@ func waitForProgram(i int, st manifest.InstallStep, fresh bool) string {
 		// Windows 98's DOS box keeps the drive as it was when the batch
 		// began: a disc put in since goes unseen (probe 2026-12-17). A new
 		// DOS box looks, and leaves a flag file the batch can see.
-		return fmt.Sprintf(":W%d\r\nSTART /W COMMAND.COM /C IF EXIST %s ECHO.>C:\\DZRDY.TMP\r\nIF EXIST C:\\DZRDY.TMP GOTO R%d\r\nGOTO W%d\r\n:R%d\r\nDEL C:\\DZRDY.TMP\r\n", i, prog, i, i, i)
+		return fmt.Sprintf(":W%d\r\nSTART /W COMMAND.COM /C IF EXIST %s ECHO.>C:\\%s\r\nIF EXIST C:\\%s GOTO R%d\r\nGOTO W%d\r\n:R%d\r\nDEL C:\\%s\r\n", i, prog, readyFlag, readyFlag, i, i, i, readyFlag)
 	}
 	return fmt.Sprintf(":W%d\r\nIF EXIST %s GOTO R%d\r\nGOTO W%d\r\n:R%d\r\n", i, prog, i, i, i)
 }

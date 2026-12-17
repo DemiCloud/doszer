@@ -97,6 +97,9 @@ func listFiles(fsys fs.FS) (map[string]fileInfo, error) {
 		if err != nil {
 			return err
 		}
+		if strings.EqualFold(p, readyFlag) {
+			return nil // the session's own flag file (waitForProgram), not the installer's
+		}
 		out[strings.ToLower(p)] = fileInfo{path: p, size: info.Size(), mod: info.ModTime()}
 		return nil
 	})

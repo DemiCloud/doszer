@@ -401,6 +401,8 @@ An implementation MUST start each step only after the one before it has ended, a
 
 **Parent.** When `[boot]` `parent` is set, an implementation MUST run the installation over the parent's archive and its own parents (§6.8), as a player does, and MUST import the registry files the parent chain holds (`INSTALL.REG`, in any folder) before the first step, so that an installer looking for the base game finds it. The installer MUST install the expansion to the operating system's drive; the result, and so `expect`, is the files it adds there, never the parent's. An expansion whose installer changes the base game's own files belongs in one archive with it (the first two rows above). The parent's archive MUST exist before the installation; an implementation MUST report it missing rather than build it.
 
+A child's `[boot]` `disc` (line 3 of `AUTOBOOT.DBP`) names an image DOSBox Pure itself loaded as content, never a file in the parent's archive. A child that needs the parent's disc (an expansion that checks for the base game's CD) MUST either carry its own copy or mount the parent's image with `IMGMOUNT` from its `WINDOWS.BAT`, since the parent's files appear in the child's C: (`drive_zip.cpp`, `MountWithDependencies`). The second is untested.
+
 `input` is typed once, from startup; waiting for the installer is written
 in it with `(wait:N)` and `(waitmodechange)`.
 
