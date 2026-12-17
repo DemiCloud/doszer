@@ -33,6 +33,9 @@ type Install struct {
 type InstallStep struct {
 	Exec    string `toml:"exec" json:"exec" yaml:"exec"`
 	WaitFor string `toml:"wait_for,omitempty" json:"wait_for,omitempty" yaml:"wait_for,omitempty"`
+	// Ready is a file that exists only once this step's disc is in the
+	// drive; the step starts when it does (default: Exec's program).
+	Ready string `toml:"ready,omitempty" json:"ready,omitempty" yaml:"ready,omitempty"`
 }
 
 // Steps is every installer of the session, in the order it runs them.
@@ -62,6 +65,14 @@ func (in *Install) validate(media map[string]bool, model Model) []error {
 				errs = append(errs, fmt.Errorf("%s.wait_for: needs [boot] os", pre))
 			case hasControl(st.WaitFor) || strings.ContainsAny(st.WaitFor, ` \/:*?`):
 				errs = append(errs, fmt.Errorf("%s.wait_for: must be a file name, got %q", pre, st.WaitFor))
+			}
+		}
+		if st.Ready != "" {
+			switch {
+			case i == 0:
+				errs = append(errs, fmt.Errorf("%s.ready: only for a step after the first", pre))
+			case hasControl(st.Ready) || strings.ContainsAny(st.Ready, " "):
+				errs = append(errs, fmt.Errorf("%s.ready: must be a DOS path with no space, got %q", pre, st.Ready))
 			}
 		}
 		switch {

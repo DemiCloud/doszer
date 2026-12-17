@@ -194,11 +194,18 @@ func TestPrepareWaitFor(t *testing.T) {
 const forcedShutdown = "START /W C:\\WINDOWS\\RUNDLL32.EXE SHELL32.DLL,SHExitWindowsEx 5\r\n"
 
 func TestWaitForProgram(t *testing.T) {
-	if got := waitForProgram(0, `E:\A.EXE`); got != "" {
+	if got := waitForProgram(0, manifest.InstallStep{Exec: `E:\A.EXE`}); got != "" {
 		t.Errorf("first step waits: %q", got)
 	}
 	want := ":W1\r\nIF EXIST E:\\B.EXE GOTO R1\r\nGOTO W1\r\n:R1\r\n"
-	if got := waitForProgram(1, `E:\B.EXE /Q`); got != want {
+	if got := waitForProgram(1, manifest.InstallStep{Exec: `E:\B.EXE /Q`}); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestWaitForProgramReady(t *testing.T) {
+	want := ":W1\r\nIF EXIST E:\\HELLFRUI.DLL GOTO R1\r\nGOTO W1\r\n:R1\r\n"
+	if got := waitForProgram(1, manifest.InstallStep{Exec: `E:\SETUP.EXE`, Ready: `E:\HELLFRUI.DLL`}); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

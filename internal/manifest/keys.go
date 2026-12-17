@@ -56,7 +56,7 @@ var schema = &node{
 		"install": {
 			leaves: leaves("input", "timeout", "media", "expect", "end_on_input"),
 			tables: map[string]*node{
-				"step": {leaves: leaves("exec", "wait_for")},
+				"step": {leaves: leaves("exec", "wait_for", "ready")},
 			},
 		},
 		"input": {

@@ -95,6 +95,7 @@ func TestInstallSteps(t *testing.T) {
 		"[[install.step]]\nexec = ''\n",
 		"[[install.step]]\nexec = 'F:\\B.EXE'\nwait_for = 'a b'\n",
 		"[[install.step]]\nexec = 'F:\\B.EXE'\nbogus = 1\n",
+		"[[install.step]]\nexec = 'F:\\B.EXE'\nready = 'a b'\n",
 	} {
 		_, err := Parse([]byte("format = 1\n[boot]\nos = 'dosbox_pure/Windows 98'\n[[install.step]]\nexec = 'E:\\A.EXE'\n"+bad), "g")
 		if err == nil {
