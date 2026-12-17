@@ -6,6 +6,7 @@ package install
 
 import (
 	"fmt"
+	"hash/crc32"
 	"io/fs"
 	"math"
 	"os"
@@ -202,6 +203,7 @@ func runBuiltin(e Env, s *Session) error {
 		EndOnScript: s.EndOnInput,
 	}
 	closed := false
+	var lastShot uint32
 	if s.Timeout > 0 {
 		cfg.Hidden = true
 		cfg.Frames = math.MaxInt32 // unpaced; Timeout limits it
@@ -213,7 +215,15 @@ func runBuiltin(e Env, s *Session) error {
 			}
 			cfg.ScreenshotDir = e.ShotDir
 			cfg.OnFrame = func(frame int, pix []byte, w, h, pitch int) {
-				if frame%120 == 0 {
+				if frame%30 != 0 {
+					return
+				}
+				sum := crc32.ChecksumIEEE(pix)
+				if sum == lastShot {
+					return // the screen hasn't changed
+				}
+				lastShot = sum
+				{
 					libretro.WriteFramePNG(filepath.Join(e.ShotDir, fmt.Sprintf("%06d.png", frame)), pix, w, h, pitch)
 				}
 			}
