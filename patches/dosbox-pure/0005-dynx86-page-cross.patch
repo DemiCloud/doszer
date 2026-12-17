@@ -1,0 +1,26 @@
+diff --git a/src/cpu/core_dyn_x86/decoder.h b/src/cpu/core_dyn_x86/decoder.h
+index 098d170..8546ee3 100644
+--- a/src/cpu/core_dyn_x86/decoder.h
++++ b/src/cpu/core_dyn_x86/decoder.h
+@@ -119,15 +119,20 @@ static Bit8u decode_fetchb(void) {
+ 		decode.page.first++;
+ 		Bitu fetchaddr=decode.page.first << 12;
+ 		mem_readb(fetchaddr);
+-		MakeCodePage(fetchaddr,decode.page.code);
++		// doszer (patches/dosbox-pure/0005): MakeCodePage can fail (fault) or leave the handler null (page can't hold code); both crashed below
++		static Bit8u untracked_wmap[4096];
++		bool nocode=MakeCodePage(fetchaddr,decode.page.code) || !decode.page.code; // (the callee reads decode.page.code, so it is not cleared first)
+ 		CacheBlock * newblock=cache_getblock();
+ 		decode.active_block->crossblock=newblock;
+ 		newblock->crossblock=decode.active_block;
+ 		decode.active_block=newblock;
+ 		decode.active_block->page.start=0;
++		if (nocode) { decode.page.wmap=untracked_wmap; decode.page.invmap=0; }
++		else {
+ 		decode.page.code->AddCrossBlock(decode.active_block);
+ 		decode.page.wmap=decode.page.code->write_map;
+ 		decode.page.invmap=decode.page.code->invalidation_map;
++		}
+ 		decode.page.index=0;
+ 	}
+ 	decode.page.wmap[decode.page.index]+=0x01;

@@ -68,15 +68,33 @@ in a release we pin. Evidence lives in `docs/dev/dosbox-pure.md`.
    code; the other callers handle that. The gdb backtrace came from an
    unstripped build of the pinned tag.
 
+   **Permanent fix upstream.** In `decode_fetchb`, check the result of
+   `MakeCodePage(fetchaddr, decode.page.code)`: `true` is a page fault, and a
+   null handler means the page can't hold code (the main loop in
+   `CPU_Core_Dyn_X86_Run` already handles both: it raises the exception or
+   falls back to `CPU_Core_Normal_Run`). The decoder can't `goto` out of a
+   fetch, so the clean fix is to end the block at the page boundary before
+   fetching across it: have the fetch helpers report failure, emit
+   `gen_return(BR_Normal)` with EIP at the boundary (like `core_close_block`),
+   and let the next dispatch fault or run the interpreter for that page. Our
+   patch 0005 is the minimal form: it decodes across the boundary anyway, with
+   a throwaway write map and no invalidation map for the second page, so
+   self-modifying code there is not detected and the second block is not
+   freed with its page (it is freed with the first block). Upstream should not
+   copy that.
+
 ## Our patches
 
 `patches/dosbox-pure/*.patch` are applied by the Makefile after fetching the
 pinned tag. Propose each upstream, or say why not. A patch may only add
 build-time or debugging tools: nothing an archive depends on, so it behaves the
-same in RetroArch's stock core.
+same in RetroArch's stock core. **Bent once, for 0005**: a crash fix, carried
+because unattended installs of large games die without it; drop it as soon as
+upstream fixes issue 8.
 
 | Patch | Purpose | Upstream |
 |---|---|---|
 | `0001-diagnostics.patch` | With option `diag=true` only: reboot logging and a ring of real-mode events dumped on reboot | not proposed (issue 7) |
 | `0002-dynrec-diagnostics.patch` | Dynamic cores (dynrec and dyn_x86, the one on x86-64): ring of the last 16 blocks entered, a Windows crash report in the core log (guest CS:EIP, fault block state), options `diag_flush` (drop the cache after each TLB clear) and `diag_nolink` (no direct links), option `diag_ivt` (page-0 handler logging guest CS:EIP of writes below 0x400), guest debug port 0xE9 with `diag=true` | not proposed (issue 5, 7) |
 | `0003-machine-info.patch` | Exported `doszer_machine`: CPU architecture, RAM pages and cycles the core is actually running; the player status bar shows them and flags a mismatch with the configuration | not proposed (no libretro API for machine values) |
+| `0005-dynx86-page-cross.patch` | Crash fix (issue 8): `decode_fetchb` no longer dereferences a null code page when a block crosses into a page that can't hold code | not proposed yet (issue 8) |
