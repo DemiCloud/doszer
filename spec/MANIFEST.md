@@ -100,7 +100,7 @@ write.
 | `input` | string | Keys to type from startup, e.g. to get past a game's launcher or setup screen. Written to `DOS.YML` (§6.8.3). |
 
 At most one of `exec`, `shell` and `os` MUST be set. `parent` MAY be combined
-with any of them. `skip` requires one of `exec`, `shell` or `os`; DOSBox Pure
+with any of them; an installation (§5.14) of an archive with a `parent` runs over it. `skip` requires one of `exec`, `shell` or `os`; DOSBox Pure
 ignores it otherwise. `disc` MAY be used alone. `input` requires one of
 `exec`, `shell` or `os`, and MUST NOT be combined with `skip`, which DOSBox
 Pure applies in its place.
@@ -390,6 +390,16 @@ installation MUST NOT start.
 An implementation MUST start each step only after the one before it has ended, as `exec` and `wait_for` define ending, in the same session and guest, and MUST end the session when the last one has ended. `media` lists every medium of every step; they share the first disc drive, and `input` swaps them with `(disc:N)`. An implementation MUST hold each step after the first until its `ready` file (the program its `exec` names when absent) exists, so that `input` has time to put its disc in. `input`, `end_on_input`, `timeout` and `expect` apply to the session as a whole: `input` is typed once, from startup, across all steps, and `expect` hashes the result of all of them. These steps are not §13.5's, which belong to a runtime manifest and have a `do` kind.
 
 **`wait_for`.** Some installers are a stub that starts the real installer as a separate process and ends at once, so the program `exec` started ends long before the installation does. When `wait_for` is set, an implementation MUST NOT end the session when `exec` ends, but when the first process whose file name is `wait_for` (compared ignoring case, in any folder) has started and then ended. If no such process has started 60 seconds after `exec` ended, it MUST treat `exec` alone as the installer and end the session. `timeout` counts from the start of the session in both cases.
+
+**Expansions.** Where an expansion's files go follows the programs a person launches, since a front end launches one program per game file and cannot offer a choice inside an archive:
+
+| The expansion | Archive |
+|---|---|
+| Adds content to the base game and has no program of its own | One archive: the base game's and the expansion's installers are steps of one `[install]` (its `dir` lists each folder). |
+| Has its own program, which also plays the base game | One archive, launching the expansion's program; installed as above. |
+| Has its own program, and the base game is still a separate game | Two archives: the expansion's has `[boot]` `parent` (§5.3) set to the base game's. |
+
+**Parent.** When `[boot]` `parent` is set, an implementation MUST run the installation over the parent's archive and its own parents (§6.8), as a player does, and MUST import the registry files the parent chain holds (`INSTALL.REG`, in any folder) before the first step, so that an installer looking for the base game finds it. If the installer adds or changes any file the parent chain holds, the implementation MUST report the failure and MUST NOT use any change: an expansion that extends the base game's own files belongs in one archive with it (the first two rows above). The result, and so `expect`, is the files this archive adds, not the parent's. The parent's archive MUST exist before the installation; an implementation MUST report it missing rather than build it.
 
 `input` is typed once, from startup; waiting for the installer is written
 in it with `(wait:N)` and `(waitmodechange)`.

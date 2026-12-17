@@ -19,7 +19,7 @@ func TestProbeSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := Prepare(src, m)
+	s, err := Prepare(src, m, "")
 	if err != nil {
 		t.Fatal(err)
 	}

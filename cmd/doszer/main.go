@@ -1455,6 +1455,7 @@ func runInstall(args []string) error {
 	from := fs.String("from", "", "")
 	keep := fs.Bool("keep", false, "")
 	osImage := fs.String("os", "", "")
+	parent := fs.String("parent", "", "")
 	saveDir := fs.String("save-dir", "", "")
 	shots := fs.String("shots", "", "")
 	systemDir := fs.String("system-dir", "", "")
@@ -1473,6 +1474,7 @@ Options:
       --from FILE         extract from this .sav, .pure.zip, .vhd or .img instead
       --keep              keep the session's save files
       --os PATH           OS image to boot instead of boot.os (default: install.os, else boot.os)
+      --parent FILE       built archive of boot.parent (default: found in the ROM folders)
 ` + flagSaveDir + `      --shots DIR         save a screenshot every 2 s of an unattended install
 ` + flagSystemDir + `      --template FILE     pristine image to compare a --from image against
 ` + flagNoLog + flagFormatText + flagHelp
@@ -1485,17 +1487,19 @@ Options:
 		return err
 	}
 	opts := install.Options{
-		Source:    fs.Arg(0),
-		SystemDir: stringOr(*systemDir, cfg.Paths.System),
-		SaveDir:   stringOr(*saveDir, cfg.Paths.Saves),
-		Dir:       *dir,
-		Drive:     *drive,
-		OS:        *osImage,
-		InstallOS: cfg.Install.OS,
-		Force:     *force,
-		DryRun:    *dryRun,
-		Keep:      *keep,
-		ShotDir:   *shots,
+		Source:     fs.Arg(0),
+		SystemDir:  stringOr(*systemDir, cfg.Paths.System),
+		SaveDir:    stringOr(*saveDir, cfg.Paths.Saves),
+		Dir:        *dir,
+		Drive:      *drive,
+		OS:         *osImage,
+		Parent:     *parent,
+		ParentDirs: config.DirPaths(config.LibraryDirs(cfg.Layout, config.ROMDirsOf(cfg, ""))),
+		InstallOS:  cfg.Install.OS,
+		Force:      *force,
+		DryRun:     *dryRun,
+		Keep:       *keep,
+		ShotDir:    *shots,
 
 		ExpectFrom: *expectFrom,
 		From:       *from,

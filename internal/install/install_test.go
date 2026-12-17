@@ -275,7 +275,7 @@ func TestPrepare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := Prepare(src, m)
+	s, err := Prepare(src, m, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,7 +471,7 @@ func TestRunOSSession(t *testing.T) {
 	// The D: disk the session will build, to craft the guest's change: the
 	// game rewrote GAME.INI (same size, new time) on D:.
 	m, _ := manifest.Load(src)
-	s, err := Prepare(src, m)
+	s, err := Prepare(src, m, "")
 	if err != nil {
 		t.Fatal(err)
 	}

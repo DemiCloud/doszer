@@ -41,6 +41,9 @@ type Options struct {
 	Template  string            // pristine disk image a --from .vhd/.img is compared against
 	Templates map[string]string // configured templates by OS image path, the fallback for Template
 
+	Parent     string   // built archive of boot.parent, instead of one found in ParentDirs
+	ParentDirs []string // folders to find boot.parent's archive in
+
 	OS        string            // OS image an OS image session boots instead of boot.os (e.g. a plain install image)
 	InstallOS map[string]string // configured install images by boot.os, the fallback for OS
 
@@ -255,7 +258,11 @@ func runSession(opts Options, m *manifest.Manifest) (*Report, error) {
 			return nil, err
 		}
 	}
-	s, err := Prepare(opts.Source, m)
+	parent, err := FindParent(m, opts.Parent, opts.ParentDirs)
+	if err != nil {
+		return nil, err
+	}
+	s, err := Prepare(opts.Source, m, parent)
 	if err != nil {
 		return nil, err
 	}
@@ -326,6 +333,9 @@ func collectOS(rep *Report, s *Session, env Env, opts Options) ([]string, error)
 	defer zr.Close()
 	sf := s.SaveFiles(env.SaveDir, base)
 	var saves []string
+	if s.HasParent && opts.Drive != "C" && dChanged(s, sf, opts) {
+		return nil, errParentChanged
+	}
 
 	if _, err := os.Stat(sf.CDrive); err == nil {
 		saves = append(saves, sf.CDrive)

@@ -23,7 +23,10 @@ import (
 // Session is one install run's temporary content.
 type Session struct {
 	unregister func()
-	keep       bool // KeepContent: Close leaves Dir
+	keep       bool     // KeepContent: Close leaves Dir
+	regs       []string // the parent chain's registry files, imported before the first step
+
+	HasParent bool // the content has a parent: the installer must not change its files
 
 	Name    string // content name: also the prefix of every save file the run creates
 	Content string // the temporary .dosz
@@ -102,7 +105,7 @@ var sessionExcluded = []string{manifest.FileName, "AUTOBOOT.DBP", "DOSBOX.BAT"}
 // uncompressed for speed, plus an AUTOBOOT.DBP that boots the manifest's
 // OS image or shell (the plain model starts at DOSBox Pure's start menu,
 // to run the installer from).
-func Prepare(source string, m *manifest.Manifest) (*Session, error) {
+func Prepare(source string, m *manifest.Manifest, parent string) (*Session, error) {
 	status.Step("Packing the source for the session")
 	abs, err := filepath.Abs(source)
 	if err != nil {
@@ -126,6 +129,14 @@ func Prepare(source string, m *manifest.Manifest) (*Session, error) {
 		CoreOptions: coreOptions,
 	}
 	s.Content = filepath.Join(dir, s.Name+".dosz")
+	if parent != "" {
+		// Beside the content, where DOSBox Pure resolves its parent marker.
+		if s.regs, err = stageParent(dir, parent, m.Boot.Parent); err != nil {
+			s.Close()
+			return nil, err
+		}
+		s.HasParent = true
+	}
 	if m.Install != nil {
 		s.Timeout = m.Install.Limit()
 		if steps, err := manifest.InstallInput(m.Install.Input); err == nil && inputscript.HasMouse(steps) {
@@ -207,8 +218,11 @@ func (s *Session) writeContent(source string, m *manifest.Manifest) error {
 			}
 		}
 	}
+	if err == nil && s.HasParent {
+		err = addData(zw, m.Boot.Parent+".parent", nil)
+	}
 	if err == nil && m.Install != nil {
-		err = writeUnattended(zw, source, m)
+		err = writeUnattended(zw, source, m, s.regs)
 	}
 	if err == nil {
 		err = zw.Close()
@@ -223,7 +237,7 @@ func (s *Session) writeContent(source string, m *manifest.Manifest) error {
 // (spec §5.14): a DOS.YML whose run_input types install.input over the
 // source's own DOS.YML lines, and, under the shell and OS image models,
 // the WINDOWS.BAT that runs install.exec (§12).
-func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error {
+func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest, regs []string) error {
 	im := *m
 	im.Boot.Input = m.Install.Input
 	if steps, err := manifest.InstallInput(m.Install.Input); err == nil && inputscript.HasMouse(steps) {
@@ -239,7 +253,7 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 		}
 	}
 	if m.Model() != manifest.ModelPlain {
-		bat := "@ECHO OFF\r\n"
+		bat := "@ECHO OFF\r\n" + importRegs(regs)
 		for i, st := range m.Install.Steps() {
 			bat += waitForProgram(i, st, m.Model() == manifest.ModelOS)
 			// START /W: a batch file doesn't wait for a Windows program, and
