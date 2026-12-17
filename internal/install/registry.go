@@ -140,7 +140,7 @@ func hasPrefixFold(s, prefix string) bool {
 // (the OS image model's content drive) wherever it was installed, so
 // paths into it extracted from C: are moved to D: (retarget), and the
 // report names RegistryFile's D: path. Like Extract, it won't replace a
-// differing file without opts.Force, and writes nothing in a dry run.
+// differing file without opts.Force (an unattended install regenerates it), and writes nothing in a dry run.
 func exportRegistry(rep *Report, before, after fs.FS, opts Options) error {
 	if rep.Extracted == nil || rep.Dir == "" {
 		return nil
@@ -159,9 +159,13 @@ func exportRegistry(rep *Report, before, after fs.FS, opts Options) error {
 	}
 	target := filepath.Join(opts.Source, filepath.FromSlash(rep.Dir), RegistryFile)
 	old, err := os.ReadFile(target)
+	// An unattended install's folder is its recipe's output, and an installer
+	// may write a value that differs on every run (a machine GUID), so a rerun
+	// regenerates the file instead of treating the last one as an edit.
+	replace := opts.Force || opts.install != nil
 	switch {
 	case err == nil && bytes.Equal(old, buf.Bytes()):
-	case err == nil && !opts.Force:
+	case err == nil && !replace:
 		return fmt.Errorf("would overwrite %s, which differs (use --force)", target)
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return err

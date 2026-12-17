@@ -7,6 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/w9xreg"
 )
 
@@ -52,18 +53,20 @@ func TestExportRegistry(t *testing.T) {
 		"\"Volume\"=\"8\"\r\n"
 
 	tests := []struct {
-		name     string
-		existing string // INSTALL.REG already in the source
-		force    bool
-		dryRun   bool
-		wantErr  bool
-		wantFile string
+		name       string
+		existing   string // INSTALL.REG already in the source
+		force      bool
+		unattended bool
+		dryRun     bool
+		wantErr    bool
+		wantFile   string
 	}{
 		{name: "writes the program's entries", wantFile: want},
 		{name: "dry run writes nothing", dryRun: true},
 		{name: "identical file is fine", existing: want, wantFile: want},
 		{name: "differing file needs force", existing: "x", wantErr: true, wantFile: "x"},
 		{name: "force replaces it", existing: "x", force: true, wantFile: want},
+		{name: "unattended install regenerates it", existing: "x", unattended: true, wantFile: want},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -74,7 +77,11 @@ func TestExportRegistry(t *testing.T) {
 				os.WriteFile(target, []byte(tt.existing), 0o644)
 			}
 			rep := &Report{Drive: "D:", Dir: "GAME", Extracted: &Extracted{}}
-			err := exportRegistry(rep, before, after, Options{Source: src, Force: tt.force, DryRun: tt.dryRun})
+			opts := Options{Source: src, Force: tt.force, DryRun: tt.dryRun}
+			if tt.unattended {
+				opts.install = &manifest.Install{}
+			}
+			err := exportRegistry(rep, before, after, opts)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v", err)
 			}
