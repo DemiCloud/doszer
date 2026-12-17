@@ -497,10 +497,12 @@ func extract(rep *Report, src fs.FS, opts Options) error {
 		}
 	}
 	var err error
+	changes := rep.Changes
 	if opts.install != nil {
 		// Unattended (§5.14): the result is the captured files, checked
 		// against install.expect before anything is written.
 		captured := Captured(rep.Changes, rep.Dir, opts.trim)
+		changes = captured // trimmed files are not extracted, so a rerun can't conflict on them
 		sums, err := Sums(src, captured)
 		if err != nil {
 			return err
@@ -530,7 +532,7 @@ func extract(rep *Report, src fs.FS, opts Options) error {
 			return errors.New(msg)
 		}
 	}
-	rep.Extracted, err = Extract(src, rep.Changes, rep.Dir, opts.Source, opts.Force, opts.session, opts.DryRun)
+	rep.Extracted, err = Extract(src, changes, rep.Dir, opts.Source, opts.Force, opts.session, opts.DryRun)
 	return err
 }
 
