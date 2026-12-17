@@ -110,6 +110,7 @@ type Report struct {
 	Drive     string   // the drive extracted from, as the guest saw it ("C:" or "D:")
 	Detected  bool     // Drive was chosen by what changed: C:, as D: didn't
 	Dir       string   // folder extracted
+	More      []string // install.dir's folders after Dir
 	DirWhy    string   // why Dir was chosen, when install chose it
 	Changes   []Change // changes on that drive
 	Extracted *Extracted
@@ -490,7 +491,19 @@ func extract(rep *Report, src fs.FS, opts Options) error {
 		return nil
 	}
 	rep.Dir = strings.Trim(filepath.ToSlash(opts.Dir), "/.")
-	if opts.Dir == "" { // "/" asks for the root
+	var more []string // install.dir's folders after the first
+	if opts.Dir == "" && opts.install != nil && len(opts.install.Dir) > 0 {
+		for i, d := range opts.install.Dir {
+			d = strings.Trim(filepath.ToSlash(d), "/.")
+			if i == 0 {
+				rep.Dir = d
+			} else {
+				more = append(more, d)
+			}
+		}
+		rep.More = more
+		rep.DirWhy = "install.dir"
+	} else if opts.Dir == "" { // "/" asks for the root
 		var err error
 		if rep.Dir, rep.DirWhy, err = pickDir(rep.Changes, opts.name); err != nil {
 			return err
@@ -501,7 +514,7 @@ func extract(rep *Report, src fs.FS, opts Options) error {
 	if opts.install != nil {
 		// Unattended (§5.14): the result is the captured files, checked
 		// against install.expect before anything is written.
-		captured := Captured(rep.Changes, rep.Dir, opts.trim)
+		captured := Captured(rep.Changes, rep.Dir, opts.trim, more...)
 		changes = captured // trimmed files are not extracted, so a rerun can't conflict on them
 		sums, err := Sums(src, captured)
 		if err != nil {
@@ -510,7 +523,7 @@ func extract(rep *Report, src fs.FS, opts Options) error {
 		rep.Hash = HashSums(sums)
 		want, wantSums := opts.install.Expect, []FileSum(nil)
 		if opts.ExpectFrom != "" {
-			if wantSums, err = ArchiveSums(opts.ExpectFrom, rep.Dir, opts.trim); err != nil {
+			if wantSums, err = ArchiveSums(opts.ExpectFrom, rep.Dir, opts.trim, more...); err != nil {
 				return fmt.Errorf("--expect-from: %w", err)
 			}
 			wantSums = WithoutDerived(wantSums, rep.Changes)
@@ -532,7 +545,7 @@ func extract(rep *Report, src fs.FS, opts Options) error {
 			return errors.New(msg)
 		}
 	}
-	rep.Extracted, err = Extract(src, changes, rep.Dir, opts.Source, opts.Force, opts.session, opts.DryRun)
+	rep.Extracted, err = Extract(src, changes, rep.Dir, opts.Source, opts.Force, opts.session, opts.DryRun, more...)
 	return err
 }
 
@@ -658,7 +671,7 @@ func extractOverlay(rep *Report, image, sav string, opts Options) error {
 	if rep.Changes, err = Diff(bfs, afs); err != nil {
 		return err
 	}
-	if opts.Dir == "" {
+	if opts.Dir == "" && (opts.install == nil || len(opts.install.Dir) == 0) {
 		if opts.Dir, rep.DirWhy, err = osDriveDir(rep.Changes, opts.name); err != nil {
 			return err
 		}

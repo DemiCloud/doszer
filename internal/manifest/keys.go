@@ -54,7 +54,7 @@ var schema = &node{
 		"machine": {leaves: leaves(machineKeyNames()...)},
 		"ids":     {leaves: leaves("wikidata", "mobygames", "pcgamingwiki", "igdb")},
 		"install": {
-			leaves: leaves("input", "timeout", "media", "expect", "end_on_input"),
+			leaves: leaves("input", "timeout", "media", "expect", "end_on_input", "dir"),
 			tables: map[string]*node{
 				"step": {leaves: leaves("exec", "wait_for", "ready")},
 			},

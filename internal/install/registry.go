@@ -151,7 +151,9 @@ func exportRegistry(rep *Report, before, after fs.FS, opts Options) error {
 		return err
 	}
 	if !strings.EqualFold(rep.Drive, archiveDrive) {
-		retarget(groups, DOSPath(rep.Drive, rep.Dir))
+		for _, d := range append([]string{rep.Dir}, rep.More...) {
+			retarget(groups, DOSPath(rep.Drive, d))
+		}
 	}
 	var buf bytes.Buffer
 	if err := w9xreg.WriteReg(&buf, groups...); err != nil {

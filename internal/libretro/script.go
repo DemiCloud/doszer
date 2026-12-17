@@ -28,7 +28,8 @@ type script struct {
 	cornered bool   // the corner is reached; toX, toY follows
 	modeW    uint32 // the size a WaitMode waits to change
 	modeH    uint32
-	modeLeft int // frames a WaitMode may still wait; 0 when not waiting
+	modeLeft int  // frames a WaitMode may still wait; 0 when not waiting
+	insert   bool // a disc is ejected and goes in once wait has passed
 }
 
 func newScript(steps []inputscript.Step) *script {
@@ -40,7 +41,7 @@ func newScript(steps []inputscript.Step) *script {
 
 // done reports whether every step was carried out.
 func (s *script) done() bool {
-	return s == nil || (s.next >= len(s.steps) && s.wait == 0 && s.pendX == 0 && s.pendY == 0 && !s.cornered)
+	return s == nil || (s.next >= len(s.steps) && s.wait == 0 && !s.insert && s.pendX == 0 && s.pendY == 0 && !s.cornered)
 }
 
 // tick carries out what is due on one frame.
@@ -63,6 +64,10 @@ func (s *script) tick(h *host, fps float64) {
 	if s.wait > 0 {
 		s.wait--
 		return
+	}
+	if s.insert {
+		s.insert = false
+		h.insertDisc()
 	}
 	if s.modeLeft > 0 {
 		s.modeLeft--
@@ -101,7 +106,13 @@ func (s *script) tick(h *host, fps float64) {
 			s.cornered = true
 			return
 		case inputscript.Disc:
-			h.selectDisc(st.N)
+			if h.ejectDisc(st.N) {
+				// The core gets frames with the tray open, as a person's
+				// swap gives it, before the new disc goes in.
+				s.insert = true
+				s.wait = frames(2000)
+				return
+			}
 		case inputscript.MouseDown, inputscript.MouseUp:
 			if st.Button > 0 && st.Button < len(h.buttons) {
 				h.buttons[st.Button] = st.Kind == inputscript.MouseDown

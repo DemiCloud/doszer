@@ -241,7 +241,7 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 	if m.Model() != manifest.ModelPlain {
 		bat := "@ECHO OFF\r\n"
 		for i, st := range m.Install.Steps() {
-			bat += waitForProgram(i, st)
+			bat += waitForProgram(i, st, m.Model() == manifest.ModelOS)
 			// START /W: a batch file doesn't wait for a Windows program, and
 			// the guest would shut down under a running installer (§12).
 			run := "START /W " + st.Exec
@@ -285,13 +285,19 @@ func writeUnattended(zw *zipw.Writer, source string, m *manifest.Manifest) error
 // waitForProgram is the batch lines that hold step i (from 0) until the
 // program its exec names (or its ready file) exists: a later installer may be on a disc the
 // input has yet to put in the drive (spec §5.14, (disc:N)).
-func waitForProgram(i int, st manifest.InstallStep) string {
+func waitForProgram(i int, st manifest.InstallStep, fresh bool) string {
 	if i == 0 {
 		return ""
 	}
 	prog := st.Ready
 	if prog == "" {
 		prog, _, _ = strings.Cut(st.Exec, " ")
+	}
+	if fresh {
+		// Windows 98's DOS box keeps the drive as it was when the batch
+		// began: a disc put in since goes unseen (probe 2026-12-17). A new
+		// DOS box looks, and leaves a flag file the batch can see.
+		return fmt.Sprintf(":W%d\r\nSTART /W COMMAND.COM /C IF EXIST %s ECHO.>C:\\DZRDY.TMP\r\nIF EXIST C:\\DZRDY.TMP GOTO R%d\r\nGOTO W%d\r\n:R%d\r\nDEL C:\\DZRDY.TMP\r\n", i, prog, i, i, i)
 	}
 	return fmt.Sprintf(":W%d\r\nIF EXIST %s GOTO R%d\r\nGOTO W%d\r\n:R%d\r\n", i, prog, i, i, i)
 }
@@ -300,7 +306,7 @@ func waitForProgram(i int, st manifest.InstallStep) string {
 func plainRuns(in *manifest.Install) string {
 	var b strings.Builder
 	for i, st := range in.Steps() {
-		b.WriteString(waitForProgram(i, st))
+		b.WriteString(waitForProgram(i, st, false))
 		b.WriteString(st.Exec + "\r\n")
 	}
 	return b.String()

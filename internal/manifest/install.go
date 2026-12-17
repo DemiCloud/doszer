@@ -24,6 +24,7 @@ type Install struct {
 	Input      string        `toml:"input,omitempty" json:"input,omitempty" yaml:"input,omitempty"`
 	Timeout    int           `toml:"timeout,omitempty" json:"timeout,omitempty" yaml:"timeout,omitempty"`
 	EndOnInput bool          `toml:"end_on_input,omitempty" json:"end_on_input,omitempty" yaml:"end_on_input,omitempty"`
+	Dir        []string      `toml:"dir,omitempty" json:"dir,omitempty" yaml:"dir,omitempty"`
 	Media      []string      `toml:"media,omitempty" json:"media,omitempty" yaml:"media,omitempty"`
 	Expect     string        `toml:"expect,omitempty" json:"expect,omitempty" yaml:"expect,omitempty"`
 }
@@ -100,6 +101,11 @@ func (in *Install) validate(media map[string]bool, model Model) []error {
 	}
 	if in.Timeout < 0 || in.Timeout > MaxInstallTimeout {
 		errs = append(errs, fmt.Errorf("install.timeout: must be 1 to %d seconds, got %d", MaxInstallTimeout, in.Timeout))
+	}
+	for _, d := range in.Dir {
+		if d == "" || strings.HasPrefix(d, "/") || strings.Contains(d, `\`) || strings.Contains(d, "..") {
+			errs = append(errs, fmt.Errorf("install.dir: %q must be a folder path with forward slashes, like Program Files/Game", d))
+		}
 	}
 	seen := map[string]bool{}
 	for _, id := range in.Media {

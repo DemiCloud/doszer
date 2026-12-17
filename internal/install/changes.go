@@ -319,6 +319,19 @@ func gameNamed(folder, name string) bool {
 }
 
 // under reports whether p is dir or inside it, case-insensitively.
+// underAny reports whether p is inside any of dirs; no dirs is the root.
+func underAny(p string, dirs []string) bool {
+	if len(dirs) == 0 {
+		return true
+	}
+	for _, d := range dirs {
+		if under(p, d) {
+			return true
+		}
+	}
+	return false
+}
+
 func under(p, dir string) bool {
 	p, dir = strings.ToLower(p), strings.ToLower(strings.Trim(dir, "/"))
 	return dir == "" || p == dir || strings.HasPrefix(p, dir+"/")

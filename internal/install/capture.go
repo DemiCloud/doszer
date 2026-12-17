@@ -18,11 +18,12 @@ import (
 // Captured returns the changes an unattended installation's result holds
 // (specification §5.14): the files added or modified under dir that none
 // of the trim patterns (layout.trim) removes.
-func Captured(changes []Change, dir string, trim []string) []Change {
+func Captured(changes []Change, dir string, trim []string, more ...string) []Change {
+	dirs := append([]string{dir}, more...)
 	var out []Change
 next:
 	for _, c := range changes {
-		if c.Kind == Deleted || !under(c.Path, dir) {
+		if c.Kind == Deleted || !underAny(c.Path, dirs) {
 			continue
 		}
 		for _, p := range trim {
@@ -84,7 +85,8 @@ func HashSums(sums []FileSum) string {
 // hash covers: those under dir that none of the trim patterns removes,
 // leaving out DOSZ.TOML. It is what an installation that reproduces the
 // archive's files must give (--expect-from).
-func ArchiveSums(path, dir string, trim []string) ([]FileSum, error) {
+func ArchiveSums(path, dir string, trim []string, more ...string) ([]FileSum, error) {
+	dirs := append([]string{dir}, more...)
 	zr, err := zip.OpenReader(path)
 	if err != nil {
 		return nil, err
@@ -93,7 +95,7 @@ func ArchiveSums(path, dir string, trim []string) ([]FileSum, error) {
 	var out []FileSum
 next:
 	for _, e := range zr.File {
-		if strings.HasSuffix(e.Name, "/") || strings.EqualFold(e.Name, manifest.FileName) || !under(e.Name, dir) {
+		if strings.HasSuffix(e.Name, "/") || strings.EqualFold(e.Name, manifest.FileName) || !underAny(e.Name, dirs) {
 			continue
 		}
 		for _, p := range trim {

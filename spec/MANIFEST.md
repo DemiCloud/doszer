@@ -356,6 +356,7 @@ OPTIONAL and has no effect on the archive's contents or runtime files
 |---|---|---|
 | `input` | string | Keys to type and the mouse to move and click from startup, with the grammar and commands of §5.3 and the mouse commands below, to answer the installer's questions. |
 | `end_on_input` | boolean | `false` when absent. When `true`, the installation ends when `input` has been typed to its end, whether or not the installer has ended. Needs an `input` with a mouse command. |
+| `dir` | array of strings | The folders of the guest's drive, written with `/` (like `Program Files/Game`), whose files are the result: hashed by `expect` and extracted. Absent: the implementation picks the one folder the installer changed most. The first holds the generated registry file. A game with several installers, such as an expansion that installs apart from its base game, lists each one's folder. |
 | `timeout` | integer | Seconds of real time the installation MAY take: 1 to 3600, 600 when absent. |
 | `media` | array of strings | `id`s of `[[source.media]]` (§5.6) the installer needs, in the order the guest sees them (the first as the first disc or disk drive's medium). |
 | `expect` | string | SHA-256 of the installation's result (below), 64 lower-case hexadecimal digits. |
@@ -401,7 +402,7 @@ that only a mouse answers:
 | `(mouse:X,Y)` | Move the pointer to column X, row Y of the guest's screen, in its pixels from the top left corner (0,0) |
 | `(click)`, `(click:right)`, `(click:middle)` | Press and release that mouse button (the left when unnamed) |
 | `(doubleclick)` | Click the left button twice, quickly |
-| `(disc:N)` | Put the Nth medium of `media` (counting from 1) in the first disc drive, as a person swaps discs. `N` MUST NOT exceed the length of `media`. |
+| `(disc:N)` | Put the Nth medium of `media` (counting from 1) in the first disc drive, as a person swaps discs. `N` MUST NOT exceed the length of `media`. A guest OS may report the drive not ready when it first reads the new disc, and wait for a key; `input` then answers it (`r`, retry) after a `(wait:N)` long enough for the guest to notice the disc. |
 
 An implementation without a mouse for the guest MUST refuse an `input` that
 uses these commands. `[boot]` `input` MUST NOT use them: DOSBox Pure's
@@ -820,7 +821,7 @@ An implementation MUST reject a manifest that violates any of the following:
 | `[icon]` has a `path`; `[icon]` `media`, if set, refers to an existing `id`; `index` is not negative. |
 | Every `[machine]` value has §5.12's type and is one it allows; at most one CPU speed key is set. |
 | Every `[ids]` value has §5.13's type and form. |
-| `[install]`, if present, has at least one `[[install.step]]`, each with a non-empty `exec` with no control character (U+0000 to U+001F, U+007F); `input`, if set, is a sequence of characters and commands §5.3 and §5.14 define; `wait_for`, if set, is a non-empty file name with no control character, space, `\`, `/`, `:`, `*` or `?`, and `[boot]` `os` is set; `end_on_input`, if `true`, has an `input` that uses a mouse command; `timeout`, if set, is an integer from 1 to 3600; `media` lists each `[[source.media]]` `id` at most once and no other; `expect`, if set, is 64 lower-case hexadecimal digits. |
+| `[install]`, if present, has at least one `[[install.step]]`, each with a non-empty `exec` with no control character (U+0000 to U+001F, U+007F); `input`, if set, is a sequence of characters and commands §5.3 and §5.14 define; `wait_for`, if set, is a non-empty file name with no control character, space, `\`, `/`, `:`, `*` or `?`, and `[boot]` `os` is set; `end_on_input`, if `true`, has an `input` that uses a mouse command; `timeout`, if set, is an integer from 1 to 3600; `media` lists each `[[source.media]]` `id` at most once and no other; `dir`, if set, lists folder paths with `/` that are not absolute and have no `..`; `expect`, if set, is 64 lower-case hexadecimal digits. |
 
 An implementation MUST reject an archive build that would contain, under the
 shell model, `WINDOWS/WIN.INI`, `WINDOWS/SYSTEM.INI`, `WINDOWS/PROGMAN.INI` or

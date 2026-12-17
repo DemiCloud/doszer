@@ -31,7 +31,8 @@ type Extracted struct {
 // case-insensitive): a save's GAME/SETUP.CFG replaces the source's
 // game/setup.cfg rather than landing beside it on a case-sensitive file
 // system. A path that isn't relative and within dest is an error.
-func Extract(src fs.FS, changes []Change, dir, dest string, force, modifiedOK, dryRun bool) (*Extracted, error) {
+func Extract(src fs.FS, changes []Change, dir, dest string, force, modifiedOK, dryRun bool, more ...string) (*Extracted, error) {
+	dirs := append([]string{dir}, more...)
 	res := &Extracted{}
 	type job struct {
 		c      Change
@@ -41,7 +42,7 @@ func Extract(src fs.FS, changes []Change, dir, dest string, force, modifiedOK, d
 	var conflicts []string
 	targets := &targetResolver{dest: dest, dirs: map[string][]os.DirEntry{}}
 	for _, c := range changes {
-		if c.Kind == Deleted || !under(c.Path, dir) {
+		if c.Kind == Deleted || !underAny(c.Path, dirs) {
 			continue
 		}
 		if !fs.ValidPath(c.Path) || strings.Contains(c.Path, `\`) || c.Path == "." {
