@@ -105,6 +105,10 @@ func (img *Image) ReadDir(dir Entry) ([]Entry, error) {
 		}
 
 		e, err := parseDirRecord(data[pos : pos+length])
+		if err == nil && length > 25 && data[pos+25]&assocFlag != 0 {
+			pos += length
+			continue
+		}
 		if err != nil {
 			pos += length
 			continue // skip a malformed record rather than fail the whole read
@@ -222,6 +226,11 @@ func (img *Image) Extent(e Entry) (offset, size int64, err error) {
 
 // dirFlag is the File Flags bit marking a directory record (ECMA-119 §9.1.6).
 const dirFlag = 0x02
+
+// assocFlag marks an associated file, e.g. a Macintosh resource fork on a
+// hybrid disc, which shares its name with the file it belongs to. ReadDir
+// skips these records: the PC view of the disc has no such files.
+const assocFlag = 0x04
 
 // parseDirRecord parses one Directory Record (ECMA-119 §9.1).
 func parseDirRecord(b []byte) (Entry, error) {

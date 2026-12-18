@@ -214,7 +214,9 @@ Copies content from identified media into the build.
 
 In the data track's ISO 9660 file system, a file's name is its file
 identifier without the version number (`;1`) and, when its extension is
-empty, without the separator `.`: `README.;1` is the file `README`.
+empty, without the separator `.`: `README.;1` is the file `README`. A record
+whose Associated File flag is set (ECMA-119 §9.1.6, bit 2; the resource fork
+of a Macintosh hybrid disc) is not a file of that file system and is ignored.
 
 If `[[extract]]` is absent, media files present in the source are included
 whole (§6.4).

@@ -353,6 +353,32 @@ func TestReadDirSkipsUnsafeNames(t *testing.T) {
 	}
 }
 
+// A Macintosh hybrid disc lists a file's resource fork as an associated
+// file under the same name; it is not a file of the PC view.
+func TestReadDirSkipsAssociatedFiles(t *testing.T) {
+	b := newISOBuilder()
+	lba := b.addSector([]byte("x"))
+	assoc := dirRecord("DATA1.;1", false, lba, 1)
+	assoc[25] = 0x05
+	recs := [][]byte{
+		dirRecord("\x00", true, 0, 0), dirRecord("\x01", true, 0, 0),
+		dirRecord("DATA1.;1", false, 0, 0), assoc,
+	}
+	rootContent := bytes.Join(recs, nil)
+	rootLBA := b.addSector(rootContent)
+	img, err := Open(bytes.NewReader(b.build(dirRecord("\x00", true, rootLBA, uint32(len(rootContent))))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := img.ReadDir(img.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name != "DATA1" {
+		t.Errorf("entries = %v, want one DATA1", entries)
+	}
+}
+
 // A directory size past the image's end, or beyond any real directory,
 // is refused before it is allocated: one of 0xFFFFFFFF bytes once cost
 // 8 GB.
