@@ -16,7 +16,7 @@ func TestStart(t *testing.T) {
 		progs []Program
 		want  string // "" for none
 	}{
-		{"one", []Program{{"GAME/GAME.EXE", dos}, {"GAME/SETUP.EXE", dos}, {"GAME/DOS4GW.EXE", dos}, {"cd.iso:INSTALL/GO.EXE", dos}}, "GAME/GAME.EXE"},
+		{"one", []Program{{"GAME/GAME.EXE", dos}, {"GAME/SETUP.EXE", dos}, {"GAME/DOS4GW.EXE", dos}, {"GAME/BOOTDISK.EXE", dos}, {"cd.iso:INSTALL/GO.EXE", dos}}, "GAME/GAME.EXE"},
 		{"named like its folder", []Program{{"DESCENT2/DESCENT2.EXE", dos}, {"DESCENT2/PCXVIEW.EXE", dos}}, "DESCENT2/DESCENT2.EXE"},
 		{"named like the game", []Program{{"EXAMPLE/EXGAME.EXE", dos}, {"EXAMPLE/EDITOR.EXE", dos}}, "EXAMPLE/EXGAME.EXE"},
 		{"ambiguous", []Program{{"A/RUN.EXE", dos}, {"A/EDIT.EXE", dos}}, ""},
