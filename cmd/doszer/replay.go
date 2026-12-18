@@ -145,5 +145,13 @@ func replayScan(out string, discs, components, sets []string, loose bool, save s
 		fmt.Fprintf(stderr, "[WARN] %s\n", w)
 	}
 	fmt.Fprintf(stdout, "%d files written to %s (%s)\n", rep.Files, out, rep.Hash)
+	if res != nil && res.Disc {
+		// The game checks for its CD: keep the images in the source.
+		for _, d := range discs {
+			if err := runDump([]string{"--from", d, out}); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
