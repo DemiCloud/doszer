@@ -74,7 +74,7 @@ func Prepare(o Options) []Step {
 		} else {
 			steps = append(steps, Step{Args: append(args, o.Cork, o.Source)})
 		}
-		if o.KeepDisc {
+		if o.KeepDisc || o.Scan { // a scanned archive always carries its discs: the disc hashes validate it
 			for _, f := range o.Files {
 				steps = append(steps, Step{Args: []string{"dump", "--from", f, o.Source}})
 			}
