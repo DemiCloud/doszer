@@ -51,7 +51,7 @@ func TestInstrument(t *testing.T) {
 		"DATA.BIN":    "x",
 	})
 	dst := filepath.Join(t.TempDir(), "t.dosz")
-	if cork, err := Instrument(src, dst, 7, "5 e"); err != nil || !cork {
+	if cork, err := Instrument(src, dst, 7, "5 e", []byte("0 1 2 1\r\n")); err != nil || !cork {
 		t.Fatal(cork, err)
 	}
 	if got := readZip(t, dst, "CORK.TRC"); got != "7" {
@@ -59,6 +59,9 @@ func TestInstrument(t *testing.T) {
 	}
 	if got := readZip(t, dst, "CORK.SHT"); got != "5 e" {
 		t.Errorf("CORK.SHT = %q", got)
+	}
+	if got := readZip(t, dst, "CORK.INP"); got != "0 1 2 1\r\n" {
+		t.Errorf("CORK.INP = %q", got)
 	}
 	want := "@ECHO OFF\r\nSTART /W RUNDLL X.DLL,Y 640x480x8\r\nCD \\G\r\nSTART /W G.EXE > C:\\TRACE.TXT\r\n"
 	if got := readZip(t, dst, "WINDOWS.BAT"); got != want {
@@ -72,7 +75,7 @@ func TestInstrument(t *testing.T) {
 func TestInstrumentNotCork(t *testing.T) {
 	src := makeZip(t, map[string]string{"A.BAT": "x"})
 	dst := filepath.Join(t.TempDir(), "t.dosz")
-	if cork, err := Instrument(src, dst, 1, ""); err != nil || cork {
+	if cork, err := Instrument(src, dst, 1, "", nil); err != nil || cork {
 		t.Fatal("a plain archive:", cork, err)
 	}
 	if got := readZip(t, dst, "A.BAT"); got != "x" {

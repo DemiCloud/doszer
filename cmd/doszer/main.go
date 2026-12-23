@@ -1716,7 +1716,7 @@ func runTraced(archive, systemDir string, opts map[string]string) error {
 	name := strings.TrimSuffix(filepath.Base(archive), filepath.Ext(archive))
 	copyPath := filepath.Join(tmp, name+".dosz")
 	status.Step("Turning the tracer on")
-	cork, err := trace.Instrument(archive, copyPath, trace.Seconds, "")
+	cork, err := trace.Instrument(archive, copyPath, trace.Seconds, "", nil)
 	if err != nil {
 		return fmt.Errorf("%s: %w", archive, err)
 	}
@@ -1759,6 +1759,7 @@ func runTrace(args []string) error {
 	raw := fs.String("raw", "", "")
 	shot := fs.String("shot", "", "")
 	shotDir := fs.String("shot-dir", ".", "")
+	input := fs.String("input", "", "")
 	const help = `doszer trace - run a game with call tracing on and summarise what it did
 
 Usage: doszer trace [options] ARCHIVE.dosz
@@ -1769,6 +1770,7 @@ Options:
       --raw FILE          also write Cork's whole trace to FILE
       --shot LIST         save screenshots at present numbers, e.g. 10,200,e (e: at exit)
       --shot-dir DIR      where to write the shot PNGs (default .)
+      --input FILE        script the mouse from FILE (lines "MS X Y B"), injected as C:\CORK.INP
 ` + flagSystemDir + flagHelp
 	if ok, err := parse(fs, args, help, 1, 1); !ok {
 		return err
@@ -1781,8 +1783,12 @@ Options:
 	if err != nil {
 		return err
 	}
+	inp, err := trace.ReadInput(*input)
+	if err != nil {
+		return err
+	}
 	status.Step("Tracing %s", filepath.Base(fs.Arg(0)))
-	data, written, coreLog, err := trace.Headless(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), *frames, *seconds, shots, *shotDir)
+	data, written, coreLog, err := trace.Headless(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), *frames, *seconds, shots, *shotDir, inp)
 	endSteps(err)
 	if err != nil {
 		if coreLog != "" {

@@ -15,7 +15,7 @@ import (
 // Cork's for a Cork game), with no window, for frames frames (60 a
 // second), and returns Cork's trace (nil if not a Cork game), the PNG files
 // written to shotDir for the shots list (see ParseShots), and the core's log.
-func Headless(archive, systemDir string, frames, seconds int, shots, shotDir string) (trace []byte, written []string, coreLog string, err error) {
+func Headless(archive, systemDir string, frames, seconds int, shots, shotDir string, input []byte) (trace []byte, written []string, coreLog string, err error) {
 	core, sdlLibs, err := builtin.Extract()
 	if err != nil {
 		return nil, nil, "", err
@@ -27,7 +27,7 @@ func Headless(archive, systemDir string, frames, seconds int, shots, shotDir str
 	defer os.RemoveAll(tmp)
 	name := strings.TrimSuffix(filepath.Base(archive), filepath.Ext(archive))
 	content := filepath.Join(tmp, name+".dosz")
-	cork, err := Instrument(archive, content, seconds, shots)
+	cork, err := Instrument(archive, content, seconds, shots, input)
 	if err != nil {
 		return nil, nil, "", err
 	}

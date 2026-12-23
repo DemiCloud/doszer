@@ -45,6 +45,24 @@ func ParseShots(list string) (string, error) {
 	return strings.Join(out, " "), nil
 }
 
+// maxInput is the largest --input file; Cork reads at most 64 KiB of it.
+const maxInput = 64 << 10
+
+// ReadInput reads a --input scripted-mouse file; "" means none (nil).
+func ReadInput(path string) ([]byte, error) {
+	if path == "" {
+		return nil, nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("--input: %w", err)
+	}
+	if len(b) > maxInput {
+		return nil, fmt.Errorf("--input: %s is larger than %d KiB", path, maxInput>>10)
+	}
+	return b, nil
+}
+
 var shotName = regexp.MustCompile(`(?i)^SHOT(\d{4}|END)\.PPM$`)
 
 // WriteShots converts the SHOT*.PPM files the game left in the saved C:

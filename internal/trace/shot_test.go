@@ -3,8 +3,30 @@ package trace
 import (
 	"bytes"
 	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 )
+
+func TestReadInput(t *testing.T) {
+	d := t.TempDir()
+	ok := filepath.Join(d, "a.inp")
+	os.WriteFile(ok, []byte("0 1 2 1\n"), 0o644)
+	if b, err := ReadInput(ok); err != nil || string(b) != "0 1 2 1\n" {
+		t.Errorf("ok: %q %v", b, err)
+	}
+	if b, err := ReadInput(""); err != nil || b != nil {
+		t.Errorf("none: %q %v", b, err)
+	}
+	if _, err := ReadInput(filepath.Join(d, "missing")); err == nil {
+		t.Error("missing file accepted")
+	}
+	big := filepath.Join(d, "big.inp")
+	os.WriteFile(big, make([]byte, maxInput+1), 0o644)
+	if _, err := ReadInput(big); err == nil {
+		t.Error("oversized file accepted")
+	}
+}
 
 func TestParseShots(t *testing.T) {
 	for _, c := range []struct {
