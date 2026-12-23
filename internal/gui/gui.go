@@ -369,8 +369,6 @@ func (a *app) wheel(w int32) {
 		pe.wheelTop -= int(w)
 	} else if a.page == pageLogs && a.mx >= a.logSplit && !a.menuUp && a.add == nil {
 		a.scrollLog(-w * a.px(72))
-	} else if a.settingsOpen && !a.menuUp {
-		a.scrollSettings(-w * a.px(72))
 	} else if !a.menuUp && a.add == nil {
 		a.scrollBy(-w*a.px(72), a.contentH())
 	}
@@ -404,16 +402,6 @@ func (a *app) keyed(sc int32, ctrl bool) {
 	}
 	if a.edit != nil && a.dialog == nil {
 		a.editKey(sc, ctrl)
-		return
-	}
-	if a.settingsOpen {
-		if sc == scEscape {
-			if a.focused() != nil {
-				a.focusOn(nil)
-			} else {
-				a.closeSettings()
-			}
-		}
 		return
 	}
 	if a.add != nil {
@@ -532,7 +520,6 @@ func (a *app) render() {
 	a.popClip()
 	a.drawToolbar()
 	a.drawStatus()
-	a.drawSettingsDialog()
 	a.drawEditor()
 	a.drawPadEditor()
 	a.drawAddGame()

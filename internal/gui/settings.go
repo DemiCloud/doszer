@@ -26,8 +26,8 @@ type settings struct {
 	effective         map[string]config.Setting
 	cfgPath           string
 	settingsH         int32
-	settingsViewH     int32 // the form's visible height
-	settingsOpen      bool
+	settingsViewH     int32      // the form's visible height
+	settingsM         *pageModal // the open dialog
 	settingsScroll    int32
 }
 
@@ -212,8 +212,7 @@ func (a *app) saveSettings() {
 				return
 			}
 		}
-		a.settingsOpen = false
-		a.focusOn(nil)
+		a.settingsM.close()
 		a.say("Saved to "+p, false)
 		a.reload()
 	})
@@ -221,61 +220,72 @@ func (a *app) saveSettings() {
 
 // openSettings opens the Settings dialog on the configuration's values.
 func (a *app) openSettings() {
+	if a.settingsM != nil {
+		return
+	}
 	a.loadSettings()
-	a.settingsOpen, a.settingsScroll = true, 0
-	a.focusOn(nil)
+	a.settingsScroll = 0
+	m := &pageModal{
+		title: "Settings",
+		size:  ui.Size{W: 860, H: 540},
+		draw:  a.drawSettingsDialog,
+		event: a.settingsEvent,
+		buttons: []ui.DialogButton{
+			{Label: "Close", Cancel: true, Keep: true, Do: a.closeSettings},
+			{Label: "Save", Default: true, Keep: true, Do: a.saveSettings},
+		},
+	}
+	m.onClose = func() {
+		if a.settingsM == m {
+			a.settingsM = nil
+		}
+		a.focusOn(nil)
+	}
+	a.settingsM = m
+	a.openModal(m)
 }
 
 // closeSettings closes the dialog, asking first if there are unsaved
 // changes.
 func (a *app) closeSettings() {
 	if a.settingsChanged() {
+		m := a.settingsM
 		a.confirm("Discard your changes?", "Discard", func() {
-			a.settingsOpen = false
-			a.focusOn(nil)
+			m.close()
 			a.loadSettings()
 		}, "The settings you changed aren't saved.")
 		return
 	}
-	a.settingsOpen = false
-	a.focusOn(nil)
+	a.settingsM.close()
 }
 
-// drawSettingsDialog draws Settings as a modal dialog: the form scrolls,
-// Save and Close stay below it.
-func (a *app) drawSettingsDialog() {
-	if !a.settingsOpen {
-		return
+// settingsEvent is the page's own events: the wheel scrolls the form, and
+// Esc leaves a focused field first.
+func (a *app) settingsEvent(e ui.Event) bool {
+	switch e.Kind {
+	case ui.EventWheel:
+		a.scrollSettings(-e.Wheel * a.px(72))
+		a.dirty = true
+		return true
+	case ui.EventKey:
+		if e.Key == scEscape && a.focused() != nil {
+			a.focusOn(nil)
+			return true
+		}
 	}
-	a.layer = layerModal
-	defer func() { a.layer = layerPage }()
-	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
-	a.onClick(0, 0, a.w, a.h, func(bool) {})
-	w := min(a.w-a.px(40), a.px(900))
-	h := min(a.h-a.px(40), a.px(680))
-	x, y := (a.w-w)/2, (a.h-h)/2
-	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
-	a.round(x, y, w, h, a.px(14), colPopup)
-	p := a.px(24)
-	a.text("Settings", x+p, y+p, 19, true, colText)
-	a.text(a.ellipsize(a.settingsStatus(), w/2, 12, false), x+w-p-min(a.textWidth(a.settingsStatus(), 12, false), w/2), y+p+a.px(6), 12, false, colFaint)
-	top := y + p + a.lineHeight(19, true) + a.px(10)
-	bottom := y + h - p - a.px(44)
-	a.fill(x, top-a.px(1), w, a.px(1), colLine)
-	a.fill(x, bottom+a.px(4), w, a.px(1), colLine)
-	a.pushClip(x, top, w, bottom-top)
-	a.drawSettings(x, top, w, bottom-top)
+	return false
+}
+
+// drawSettingsDialog draws the dialog's body: where the settings live,
+// then the form, which scrolls.
+func (a *app) drawSettingsDialog(c *ui.Canvas, r ui.Rect) {
+	st := a.settingsStatus()
+	a.text(a.ellipsize(st, r.W, 12, false), r.X, r.Y, 12, false, colFaint)
+	top := r.Y + a.lineHeight(12, false) + a.px(6)
+	a.fill(r.X, top-a.px(1), r.W, a.px(1), colLine)
+	a.pushClip(r.X, top, r.W, r.Y+r.H-top)
+	a.drawSettings(c, r.X, top, r.W, r.Y+r.H-top)
 	a.popClip()
-	by := y + h - p - a.px(32)
-	bx := x + w - p
-	var save func()
-	if a.settingsChanged() {
-		save = func() { a.saveSettings() }
-	}
-	bx -= a.buttonW("Save")
-	a.button("Save", bx, by, btnAccent, save)
-	bx -= a.buttonW("Close") + a.px(8)
-	a.button("Close", bx, by, btnNormal, a.closeSettings)
 }
 
 func (a *app) settingsStatus() string {
@@ -289,7 +299,7 @@ func (a *app) settingsStatus() string {
 }
 
 // drawSettings draws the form in the rectangle, scrolled.
-func (a *app) drawSettings(ax, ay, aw, ah int32) {
+func (a *app) drawSettings(c *ui.Canvas, ax, ay, aw, ah int32) {
 	p := a.pad()
 	x := ax + p*2
 	w := aw - 4*p
@@ -298,9 +308,9 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 	fx := x + labelW
 	fw := w - labelW
 
-	note := func(s string, c rgba) { // wraps: notes are mostly paths
+	note := func(s string, col rgba) { // wraps: notes are mostly paths
 		for _, l := range a.wrapAny(s, fw, 12) {
-			a.text(l, fx, y, 12, false, c)
+			a.text(l, fx, y, 12, false, col)
 			y += a.lineHeight(12, false) + a.px(2)
 		}
 		y += a.px(12)
@@ -336,12 +346,12 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 	default:
 		label("Mode")
 		a.text("Not set up", fx, y+a.px(7), 13, true, colShell)
-		a.button("Set up…", fx+a.px(110), y, btnAccent, func() { a.openSetup() })
+		c.Button("Set up…", fx+a.px(110), y, ui.ButtonAccent, func() { a.openSetup() })
 		y += a.px(32)
 		note("Nothing is saved", colMuted)
 	}
 	if config.Configured() && canOpen() {
-		a.button("Open settings file", fx, y-a.px(8), btnNormal, func() { a.open(a.cfgPath) })
+		c.Button("Open settings file", fx, y-a.px(8), ui.ButtonNormal, func() { a.open(a.cfgPath) })
 		y += a.px(40)
 	}
 
@@ -354,9 +364,9 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 		if canPick() {
 			bw = a.buttonW("Browse…") + a.px(8)
 		}
-		a.drawField(f, fx, y, fw-bw)
+		c.Field(f, fx, y, fw-bw)
 		if bw > 0 {
-			a.button("Browse…", fx+fw-bw+a.px(8), y, btnNormal, func() {
+			c.Button("Browse…", fx+fw-bw+a.px(8), y, ui.ButtonNormal, func() {
 				start := f.Text
 				if start == "" {
 					start = a.effective[k].Value
@@ -381,10 +391,10 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 		if canPick() {
 			bw += a.buttonW("Browse…") + a.px(8)
 		}
-		a.drawField(f, fx, y, fw-bw)
+		c.Field(f, fx, y, fw-bw)
 		bx := fx + fw - bw + a.px(8)
 		if canPick() {
-			bx += a.button("Browse…", bx, y, btnNormal, func() {
+			bx += c.Button("Browse…", bx, y, ui.ButtonNormal, func() {
 				start := f.Text
 				if start == "" {
 					start = a.effective["paths.roms"].Value
@@ -396,7 +406,7 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 			}) + a.px(8)
 		}
 		idx := i
-		a.button("×", bx, y, btnGhost, func() {
+		c.Button("×", bx, y, ui.ButtonGhost, func() {
 			if len(a.fROMs) == 1 {
 				a.fROMs[0].Set("")
 				return
@@ -406,7 +416,7 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 		})
 		y += a.px(38)
 	}
-	a.button("Add a folder", fx, y-a.px(2), btnGhost, func() {
+	c.Button("Add a folder", fx, y-a.px(2), ui.ButtonGhost, func() {
 		a.fROMs = append(a.fROMs, a.romField(""))
 		a.focusOn(a.fROMs[len(a.fROMs)-1])
 	})
@@ -421,7 +431,7 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 		cur = 1
 	}
 	lx, ly := fx, y // y moves on before the click
-	a.button(layouts[cur]+" ▼", lx, ly, btnNormal, func() {
+	c.Button(layouts[cur]+" ▼", lx, ly, ui.ButtonNormal, func() {
 		a.openPopup(lx, ly, a.px(200), layouts, cur, func(i int) { a.layoutSystems = i == 1 })
 	})
 	y += a.px(38)
@@ -432,7 +442,7 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 	}
 	for i, name := range []string{"No runtime folder", "Shells folder", "Images folder"} {
 		label(name)
-		a.drawField(&a.fLayout[i], fx, y, a.px(240))
+		c.Field(&a.fLayout[i], fx, y, a.px(240))
 		y += a.px(38)
 	}
 	note("Subfolders of each games folder, with Folder per system", colFaint)
@@ -463,7 +473,7 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 			text = items[current] + " ▼"
 		}
 		bx, by := fx, y // y moves on before the click
-		a.button(text, bx, by, btnNormal, func() {
+		c.Button(text, bx, by, ui.ButtonNormal, func() {
 			a.openPopup(bx, by, a.px(260), items, current, func(i int) {
 				switch {
 				case i == 0:
@@ -484,18 +494,18 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 	y = a.heading("Building", x, y)
 	label("Ogg Vorbis quality")
 	sx := fx
-	sx += a.button("−", sx, y, btnNormal, func() { a.ogg = max(-1, a.ogg-1) }) + a.px(8)
+	sx += c.Button("−", sx, y, ui.ButtonNormal, func() { a.ogg = max(-1, a.ogg-1) }) + a.px(8)
 	q := strconv.Itoa(a.ogg)
 	a.text(q, sx+a.px(8), y+a.px(7), 13, true, colText)
 	sx += a.px(36)
-	a.button("+", sx, y, btnNormal, func() { a.ogg = min(10, a.ogg+1) })
+	c.Button("+", sx, y, ui.ButtonNormal, func() { a.ogg = min(10, a.ogg+1) })
 	y += a.px(38)
 	note("-1 to 10 (default 6)", colFaint)
 	label("Redump datfile")
-	a.drawField(&a.fDat, fx, y, fw)
+	c.Field(&a.fDat, fx, y, fw)
 	y += a.px(38)
 	label("Floppy datfile")
-	a.drawField(&a.fFloppyDat, fx, y, fw)
+	c.Field(&a.fFloppyDat, fx, y, fw)
 	y += a.px(38)
 
 	a.settingsH, a.settingsViewH = y+a.settingsScroll-ay+p, ah
