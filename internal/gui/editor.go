@@ -67,6 +67,8 @@ type editDialog struct {
 	iconCands   []string // the archive's ICO files, images and programs with icons
 	iconData    []byte   // the icon shown
 	iconTex     *texture
+
+	modal *pageModal // the open dialog
 }
 
 // Edit modes: the settings form (Edit), or a file's text (Tools >
@@ -143,7 +145,38 @@ func (a *app) openEditorMode(g *library.Game, mode int) {
 		}
 	}
 	a.edit = e
-	a.focusOn(nil)
+	title := g.Name
+	size := ui.Size{W: 940, H: 640}
+	switch mode {
+	case editBat:
+		title += ": WINDOWS.BAT"
+		size.H = 520
+	case editToml:
+		title += ": " + manifest.FileName
+		size.H = 520
+	}
+	pm := &pageModal{
+		title: title,
+		size:  size,
+		draw:  a.drawEditorBody,
+		event: a.editEvent,
+		buttons: []ui.DialogButton{
+			{Label: "Cancel", Cancel: true, Keep: true, Do: a.closeEditor},
+			{Label: "Save", Default: true, Keep: true, Do: a.trySaveEditor},
+		},
+	}
+	pm.onClose = func() {
+		if e.iconTex != nil {
+			destroyTexture(e.iconTex)
+			e.iconTex = nil
+		}
+		if a.edit == e {
+			a.edit = nil
+		}
+		a.focusOn(nil)
+	}
+	e.modal = pm
+	a.openModal(pm)
 	switch mode {
 	case editSettings:
 		a.focusOn(&e.fname)
@@ -387,15 +420,6 @@ func (e *editDialog) batChanged() bool { return e.bat.Text() != e.batText }
 // tomlChanged is the same for DOSZ.TOML (only the user edits it).
 func (e *editDialog) tomlChanged() bool { return e.toml.Changed() }
 
-func (a *app) editKey(sc int32, ctrl bool) {
-	switch {
-	case sc == scEscape:
-		a.closeEditor()
-	case ctrl && sc == scS:
-		a.saveEditor()
-	}
-}
-
 func (a *app) editChanged() bool {
 	e := a.edit
 	return e.changed || e.iconChanged || e.batChanged() || e.tomlChanged() || strings.TrimSpace(e.fname.Text) != e.m.Name ||
@@ -403,18 +427,12 @@ func (a *app) editChanged() bool {
 }
 
 func (a *app) closeEditor() {
-	done := func() {
-		if t := a.edit.iconTex; t != nil {
-			destroyTexture(t)
-		}
-		a.edit = nil
-		a.focusOn(nil)
-	}
+	m := a.edit.modal
 	if a.editChanged() {
-		a.confirm("Discard your changes?", "Discard", done, "")
+		a.confirm("Discard your changes?", "Discard", m.close, "")
 		return
 	}
-	done()
+	m.close()
 }
 
 // saveEditor checks the manifest and repacks the archive with it.
@@ -499,11 +517,7 @@ func (a *app) saveEditor() {
 	if e.iconAdd != "" {
 		args = append(args, "--add", e.iconPath+"="+e.iconAdd)
 	}
-	if e.iconTex != nil {
-		destroyTexture(e.iconTex)
-	}
-	a.edit = nil
-	a.focusOn(nil)
+	e.modal.close()
 	a.runBackground("Saving "+name, path, "Saved "+name, append(args, path, path), func(err error) {
 		os.Remove(tmp.Name())
 		if err == nil {
@@ -512,64 +526,56 @@ func (a *app) saveEditor() {
 	})
 }
 
-func (a *app) drawEditor() {
+// editEvent is the editor's own keys: Ctrl+S saves.
+func (a *app) editEvent(ev ui.Event) bool {
+	if ev.Kind == ui.EventKey && ev.Ctrl && ev.Key == scS {
+		a.trySaveEditor()
+		return true
+	}
+	return false
+}
+
+// trySaveEditor saves when there is something to save.
+func (a *app) trySaveEditor() {
+	if a.editChanged() {
+		a.saveEditor()
+	}
+}
+
+// drawEditorBody draws the dialog's body: the form or the file's text,
+// and below it what is wrong.
+func (a *app) drawEditorBody(c *ui.Canvas, r ui.Rect) {
 	e := a.edit
 	if e == nil {
 		return
 	}
-	a.layer = layerModal
-	defer func() { a.layer = layerPage }()
-	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
-	a.onClick(0, 0, a.w, a.h, func(bool) {})
-	w, h := min(a.w-a.px(60), a.px(980)), a.h-a.px(60)
-	x, y := (a.w-w)/2, (a.h-h)/2
-	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
-	a.round(x, y, w, h, a.px(14), colPopup)
-	p := a.px(20)
-	title := e.name
-	switch e.mode {
-	case editBat:
-		title += ": WINDOWS.BAT"
-	case editToml:
-		title += ": " + manifest.FileName
+	body := r
+	if e.err != "" {
+		lh := a.lineHeight(12, false) + a.px(8)
+		body.H -= lh
+		a.text(a.ellipsize(e.err, r.W, 12, false), r.X, r.Y+body.H+a.px(4), 12, false, colError)
 	}
-	a.text(a.ellipsize(title, w-2*p, 17, true), x+p, y+p, 17, true, colText)
-	top := y + p + a.px(40)
-	bottom := y + h - p - a.px(44)
 	switch e.mode {
 	case editSettings:
-		a.drawEditForm(e, x+p, top, w-2*p)
+		a.drawEditForm(c, e, body.X, body.Y, body.W)
 	case editBat:
-		a.drawTextArea(e.bat, ui.Rect{X: x + p, Y: top, W: w - 2*p, H: bottom - top})
+		c.TextArea(e.bat, body, c.Focused(e.bat))
 	case editToml:
-		a.drawTextArea(e.toml, ui.Rect{X: x + p, Y: top, W: w - 2*p, H: bottom - top})
+		c.TextArea(e.toml, body, c.Focused(e.toml))
 	}
-
-	by := y + h - p - a.px(32)
-	if e.err != "" {
-		a.text(a.ellipsize(e.err, w-2*p-a.px(200), 12, false), x+p, by+a.px(8), 12, false, colError)
-	}
-	bx := x + w - p - a.buttonW("Save")
-	var save func()
-	if a.editChanged() {
-		save = a.saveEditor
-	}
-	a.button("Save", bx, by, btnAccent, save)
-	bx -= a.buttonW("Cancel") + a.px(8)
-	a.button("Cancel", bx, by, btnNormal, a.closeEditor)
 }
 
 // drawEditForm draws the Settings tab: every row always there, the ones
 // that don't apply to the boot model greyed.
-func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
+func (a *app) drawEditForm(c *ui.Canvas, e *editDialog, x, y, w int32) {
 	labelW := a.px(160)
 	fx, fw := x+labelW, w-labelW
 	row := func(label string, on bool) {
-		c := colText
+		col := colText
 		if !on {
-			c = colFaint
+			col = colFaint
 		}
-		a.text(label, x, y+a.px(7), 13, false, c)
+		a.text(label, x, y+a.px(7), 13, false, col)
 	}
 	choose := func(on bool, items []string, cur string, none string, pick func(string)) {
 		label := cur
@@ -597,7 +603,7 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 				})
 			}
 		}
-		a.button(a.ellipsize(label, fw-a.px(40), 13, false)+" ▼", fx, y, btnNormal, fn)
+		c.Button(a.ellipsize(label, fw-a.px(40), 13, false)+" ▼", fx, y, ui.ButtonNormal, fn)
 		y += a.px(42)
 	}
 	names := func(shell bool) []string {
@@ -611,13 +617,13 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 	}
 
 	row("Name", true)
-	a.drawField(&e.fname, fx, y, fw)
+	c.Field(&e.fname, fx, y, fw)
 	y += a.px(48)
 
 	row("Runtime", true)
 	models := []string{"None", "Shell", "Image"}
 	mx, my := fx, y
-	a.button(models[e.model]+" ▼", fx, y, btnNormal, func() {
+	c.Button(models[e.model]+" ▼", fx, y, ui.ButtonNormal, func() {
 		a.openPopup(mx, my, a.px(200), models, e.model, func(i int) {
 			e.model, e.changed = i, true
 			a.regenerate()
@@ -641,7 +647,7 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 		toggle = func() { e.colors256, e.changed = !e.colors256, true; a.regenerate() }
 	}
 	row("256 colours", toggle != nil)
-	a.checkbox(fx, y, e.colors256, "", toggle)
+	c.Checkbox(fx, y, e.colors256, "", toggle)
 	y += a.px(48)
 
 	var flat func()
@@ -649,7 +655,7 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 		flat = func() { e.flatten, e.changed = !e.flatten, true }
 	}
 	row("Flatten folders", flat != nil)
-	a.checkbox(fx, y, e.flatten, "", flat)
+	c.Checkbox(fx, y, e.flatten, "", flat)
 	y += a.px(48)
 
 	var emb func()
@@ -657,7 +663,7 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 		emb = func() { e.embed, e.changed = !e.embed, true }
 	}
 	row("Embed shell", emb != nil)
-	a.checkbox(fx, y, e.embed && emb != nil, "", emb)
+	c.Checkbox(fx, y, e.embed && emb != nil, "", emb)
 	// The selected shell's version, and the runtime the archive holds now.
 	note := ""
 	for _, f := range a.files {
@@ -692,7 +698,7 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 		}
 	}
 	cx, cy := fx, y
-	a.button(years[cur]+" ▼", fx, y, btnNormal, func() {
+	c.Button(years[cur]+" ▼", fx, y, ui.ButtonNormal, func() {
 		a.openPopup(cx, cy, a.px(160), years, cur, func(i int) {
 			e.cpuYear, e.changed = 0, true
 			if i > 0 {
@@ -704,7 +710,7 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 
 	// boot.input: keys typed from startup, e.g. past a launcher.
 	row("Keys at start", e.model != 0 || e.exec != "")
-	a.drawField(&e.keys, fx, y, fw)
+	c.Field(&e.keys, fx, y, fw)
 	y += a.px(48)
 
 	// The icon: what it shows now, and where to take another from.
@@ -729,7 +735,7 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 	}
 	ix, iy := fx+is+a.px(12), y
 	items := append([]string{"From a file…", "None"}, e.iconCands...)
-	a.button(a.ellipsize(label, fw-is-a.px(60), 13, false)+" ▼", ix, iy, btnNormal, func() {
+	c.Button(a.ellipsize(label, fw-is-a.px(60), 13, false)+" ▼", ix, iy, ui.ButtonNormal, func() {
 		a.openPopup(ix, iy, a.px(260), items, -1, func(i int) {
 			switch i {
 			case 0:

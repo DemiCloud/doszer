@@ -400,10 +400,6 @@ func (a *app) keyed(sc int32, ctrl bool) {
 		a.padKey(sc, ctrl)
 		return
 	}
-	if a.edit != nil && a.dialog == nil {
-		a.editKey(sc, ctrl)
-		return
-	}
 	if a.add != nil {
 		a.addGameKey(sc)
 		return
@@ -520,7 +516,6 @@ func (a *app) render() {
 	a.popClip()
 	a.drawToolbar()
 	a.drawStatus()
-	a.drawEditor()
 	a.drawPadEditor()
 	a.drawAddGame()
 }
