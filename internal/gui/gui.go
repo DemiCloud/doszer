@@ -363,13 +363,11 @@ func (a *app) scrollBy(d, contentH int32) {
 // wheel scrolls what is under the mouse; up is positive.
 func (a *app) wheel(w int32) {
 	a.dirty = true
-	if a.add != nil && a.add.page == 2 {
-		a.add.scroll = max(0, a.add.scroll+int(w)*3)
-	} else if pe := a.padEd; pe != nil && !a.menuUp && a.mx >= pe.wheelRect[0] && a.mx < pe.wheelRect[0]+pe.wheelRect[2] && a.my >= pe.wheelRect[1] && a.my < pe.wheelRect[1]+pe.wheelRect[3] {
+	if pe := a.padEd; pe != nil && !a.menuUp && a.mx >= pe.wheelRect[0] && a.mx < pe.wheelRect[0]+pe.wheelRect[2] && a.my >= pe.wheelRect[1] && a.my < pe.wheelRect[1]+pe.wheelRect[3] {
 		pe.wheelTop -= int(w)
-	} else if a.page == pageLogs && a.mx >= a.logSplit && !a.menuUp && a.add == nil {
+	} else if a.page == pageLogs && a.mx >= a.logSplit && !a.menuUp {
 		a.scrollLog(-w * a.px(72))
-	} else if !a.menuUp && a.add == nil {
+	} else if !a.menuUp {
 		a.scrollBy(-w*a.px(72), a.contentH())
 	}
 }
@@ -398,10 +396,6 @@ func (a *app) key(sc int32, mod uint16) bool {
 func (a *app) keyed(sc int32, ctrl bool) {
 	if a.padEd != nil && a.dialog == nil {
 		a.padKey(sc, ctrl)
-		return
-	}
-	if a.add != nil {
-		a.addGameKey(sc)
 		return
 	}
 	switch {
@@ -517,7 +511,6 @@ func (a *app) render() {
 	a.drawToolbar()
 	a.drawStatus()
 	a.drawPadEditor()
-	a.drawAddGame()
 }
 
 func (a *app) drawToolbar() {

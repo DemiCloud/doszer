@@ -246,8 +246,8 @@ func TestScreenshot(t *testing.T) {
 		"about.png":     func(a *App) { a.showAbout() },
 		"folder.png":    func(a *App) { a.openBuildFolder() },
 		"installdir.png": func(a *App) { // install's changes span folders
-			a.add = &addGame{page: 3, plan: &addPlan{name: "Example Game", src: "/path/to/Example Game"}, dests: []string{"/path/to/roms"},
-				retry: &install.Retry{Drive: "C:", From: "x.pure.zip", Folders: []install.Folder{{Name: "GAME", Files: 120, Bytes: 48 << 20}, {Name: "TOOLS", Files: 9, Bytes: 20 << 20}}}}
+			a.showAdd(&addGame{page: 3, plan: &addPlan{name: "Example Game", src: "/path/to/Example Game"}, dests: []string{"/path/to/roms"},
+				retry: &install.Retry{Drive: "C:", From: "x.pure.zip", Folders: []install.Folder{{Name: "GAME", Files: 120, Bytes: 48 << 20}, {Name: "TOOLS", Files: 9, Bytes: 20 << 20}}}})
 		},
 		"playadv.png":   func(a *App) { a.playAdvanced("/path/to/Example Game.dosz") },
 		"export.png":    func(a *App) { a.openExport("Export all games", nil) },

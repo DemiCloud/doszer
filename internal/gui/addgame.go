@@ -64,6 +64,8 @@ type addGame struct {
 	windows9x  bool           // the game boots an OS image: start --display applies
 	retry      *install.Retry // page 3: install's changes span these folders
 	colors256  bool           // start --display 640x480x8
+
+	m *pageModal // the open dialog
 }
 
 // addPlan is where a game being added goes.
@@ -100,6 +102,9 @@ var bootChoices = []struct{ label, flag string }{
 
 // openAddGame starts the flow.
 func (a *app) openAddGame() {
+	if a.add != nil {
+		return
+	}
 	if len(a.romDirs) == 0 {
 		a.alert("No ROM folder", "Choose where games go first: Tools, Settings, Games (ROMs).")
 		return
@@ -122,8 +127,126 @@ func (a *app) openAddGame() {
 	for _, d := range a.romDirs {
 		g.dests = append(g.dests, d.Path)
 	}
+	a.showAdd(g)
+}
+
+// showAdd opens g's dialog, on its page.
+func (a *app) showAdd(g *addGame) {
+	m := &pageModal{
+		size:  ui.Size{W: 712, H: 440},
+		draw:  func(c *ui.Canvas, r ui.Rect) { a.drawAddGame(c, g, r) },
+		event: func(e ui.Event) bool { return a.addGameEvent(g, e) },
+		onClose: func() {
+			if a.add == g {
+				a.add = nil
+			}
+			a.focusOn(nil)
+		},
+	}
+	g.m = m
 	a.add = g
-	a.focusOn(nil)
+	a.addSync(g)
+	a.openModal(m)
+}
+
+// closeAdd closes g's dialog.
+func (a *app) closeAdd(g *addGame) {
+	g.m.close()
+	if a.add == g {
+		a.add = nil
+	}
+}
+
+// addSync makes the dialog's title and buttons those of g's page.
+func (a *app) addSync(g *addGame) {
+	m := g.m
+	if m == nil {
+		return
+	}
+	m.title = g.title()
+	m.buttons = a.addButtons(g)
+	if m.ud != nil {
+		m.ud.Title, m.ud.Right = m.title, m.buttons
+	}
+}
+
+// title is the dialog's title: the flow and the page's question.
+func (g *addGame) title() string {
+	what := "Import a disc"
+	if g.useFolder {
+		what = "Build a folder"
+	}
+	switch g.page {
+	case 1:
+		return what + ": how should it be built?"
+	case 2:
+		return what + ": which program starts it?"
+	case 3:
+		return what + ": which folder is the game?"
+	case 4:
+		return what + ": what to install?"
+	}
+	return what + ": where is it?"
+}
+
+// addButtons are the dialog's buttons for g's page.
+func (a *app) addButtons(g *addGame) []ui.DialogButton {
+	cancel := ui.DialogButton{Label: "Cancel", Cancel: true, Do: func() {
+		if g.retry != nil {
+			a.say("Save kept: "+g.retry.From, false)
+		} else if g.plan != nil {
+			a.say("The installed game is kept in "+g.plan.src, false)
+		}
+	}}
+	back := ui.DialogButton{Label: "Back", Keep: true, Do: func() { g.page = 0; a.focusOn(nil); a.addSync(g) }}
+	main := func(label string, fn func()) ui.DialogButton {
+		return ui.DialogButton{Label: label, Default: true, Keep: true, Do: fn}
+	}
+	switch g.page {
+	case 0:
+		return []ui.DialogButton{cancel, main("Next", a.addGameNext)}
+	case 1:
+		return []ui.DialogButton{cancel, back, main("Build", a.addGameRun)}
+	case 4:
+		return []ui.DialogButton{cancel, back, main("Build", a.addGameCorkRun)}
+	case 2:
+		if len(g.candidates) > 0 {
+			return []ui.DialogButton{cancel,
+				{Label: "Build without", Keep: true, Do: func() { a.addGameFinish(false) }},
+				main("Build", func() { a.addGameFinish(true) })}
+		}
+		return []ui.DialogButton{cancel,
+			{Label: "Build anyway", Keep: true, Do: func() { a.addGameFinish(false) }},
+			main("Install again", func() {
+				p := g.plan
+				a.closeAdd(g)
+				a.runPlan(p, p.install, a.installed(p))
+			})}
+	}
+	return []ui.DialogButton{cancel, main("Extract", a.addGameExtract)}
+}
+
+// addGameEvent is the page's own events: a disc dropped on page 0 is added,
+// the wheel scrolls install's report.
+func (a *app) addGameEvent(g *addGame, e ui.Event) bool {
+	switch e.Kind {
+	case ui.EventDropFile:
+		if g.page == 0 && !g.useFolder {
+			for _, p := range e.Files {
+				g.useFiles = true
+				g.addFile(p)
+			}
+			a.dirty = true
+			return true
+		}
+	case ui.EventWheel:
+		if g.page == 2 {
+			g.scroll = max(0, g.scroll+int(e.Wheel)*3)
+			a.dirty = true
+			return true
+		}
+	}
+	return false
 }
 
 // openBuildFolder starts the flow on a folder of the game's files.
@@ -131,6 +254,7 @@ func (a *app) openBuildFolder() {
 	a.openAddGame()
 	if g := a.add; g != nil {
 		g.useFolder, g.useFiles = true, false
+		a.addSync(g)
 		g.folder.Placeholder = "The folder with the game's files (and its discs)"
 		g.install = false
 		a.focusOn(&g.folder)
@@ -196,13 +320,6 @@ func suggestName(s string) string {
 // safeName makes name a file name on every system.
 func safeName(name string) string { return manifest.SafeName(name) }
 
-func (a *app) addGameKey(sc int32) {
-	switch sc {
-	case scEscape:
-		a.add = nil
-	}
-}
-
 // addGameNext moves from the source page to the options.
 func (a *app) addGameNext() {
 	g := a.add
@@ -223,6 +340,7 @@ func (a *app) addGameNext() {
 		// A folder of only discs needs installing; an installed game not.
 		g.install = !flow.HasInstalledPrograms(dir)
 		g.named, g.page = false, 1
+		a.addSync(g)
 		a.focusOn(&g.name)
 		return
 	}
@@ -270,6 +388,7 @@ func (a *app) addGameNext() {
 	}
 	g.named = false
 	g.page = 1
+	a.addSync(g)
 	a.focusOn(&g.name)
 }
 
@@ -315,7 +434,7 @@ func (a *app) addGameRun() {
 		// An installed game in a folder: choose (or change) what it starts
 		// with before building.
 		if g.useFolder && flow.HasInstalledPrograms(src) {
-			a.add = nil
+			a.closeAdd(g)
 			if len(steps) == 0 {
 				a.chooseStart(plan)
 				return
@@ -327,7 +446,7 @@ func (a *app) addGameRun() {
 			})
 			return
 		}
-		a.add = nil
+		a.closeAdd(g)
 		a.runPlan(plan, append(steps, a.buildStep(plan)), a.added(plan))
 		return
 	}
@@ -337,7 +456,7 @@ func (a *app) addGameRun() {
 	}
 	steps = append(steps, flowSteps(flow.Install(src, a.o.SystemDir, "", plan.result))...)
 	plan.install = steps[len(steps)-2:]
-	a.add = nil
+	a.closeAdd(g)
 	a.runPlan(plan, steps, a.installed(plan))
 }
 
@@ -348,8 +467,8 @@ func (a *app) installed(plan *addPlan) func(error) {
 	return func(err error) {
 		if err != nil {
 			if r := install.ReadRetry(plan.result); r != nil {
-				a.add = &addGame{page: 3, plan: plan, retry: r, dests: []string{plan.root}, useFolder: plan.folder}
 				a.closeDialog(a.dialog)
+				a.showAdd(&addGame{page: 3, plan: plan, retry: r, dests: []string{plan.root}, useFolder: plan.folder})
 				return
 			}
 			a.say("Kept in "+plan.src, true)
@@ -372,7 +491,7 @@ func (a *app) addGameExtract() {
 	p, r := g.plan, g.retry
 	ex := flow.Extract(p.src, a.o.SystemDir, r, r.Folders[g.choice].Name)
 	os.Remove(p.result) // a failure now is the extraction's, not the folder's
-	a.add = nil
+	a.closeAdd(g)
 	next := a.installed(p)
 	a.runPlan(p, flowSteps([]flow.Step{ex}), func(err error) {
 		if err == nil {
@@ -476,10 +595,10 @@ func (a *app) chooseStart(p *addPlan) {
 			g.choice = i
 		}
 	}
-	a.add = g
 	if a.dialog != nil {
 		a.closeDialog(a.dialog)
 	}
+	a.showAdd(g)
 }
 
 // addGameFinish sets the chosen program (doszer start) and builds.
@@ -495,112 +614,34 @@ func (a *app) addGameFinish(set bool) {
 		steps = append(steps, flowSteps([]flow.Step{flow.Start(p.src, g.candidates[g.choice].Path, display, "")})...)
 	}
 	steps = append(steps, a.buildStep(p))
-	a.add = nil
+	a.closeAdd(g)
 	a.runPlan(p, steps, a.added(p))
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-func (a *app) drawAddGame() {
-	g := a.add
-	if g == nil {
-		return
-	}
-	a.layer = layerModal
-	defer func() { a.layer = layerPage }()
-	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
-	a.onClick(0, 0, a.w, a.h, func(bool) {})
-
-	w := min(a.w-a.px(40), a.px(760))
-	h := min(a.h-a.px(40), a.px(560))
-	x, y := (a.w-w)/2, (a.h-h)/2
-	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
-	a.round(x, y, w, h, a.px(14), colPopup)
-	p := a.px(24)
-	ty := y + p
-	what := "Import a disc"
-	if g.useFolder {
-		what = "Build a folder"
-	}
-	title := what + ": where is it?"
-	switch g.page {
-	case 1:
-		title = what + ": how should it be built?"
-	case 2:
-		title = what + ": which program starts it?"
-	case 3:
-		title = what + ": which folder is the game?"
-	case 4:
-		title = what + ": what to install?"
-	}
-	a.text(title, x+p, ty, 19, true, colText)
-	ty += a.lineHeight(19, true) + a.px(16)
-	cx, cw := x+p, w-2*p
-
+// drawAddGame draws the dialog's body: g's page.
+func (a *app) drawAddGame(c *ui.Canvas, g *addGame, r ui.Rect) {
 	switch g.page {
 	case 0:
-		ty = a.addGameSource(g, cx, ty, cw)
+		a.addGameSource(c, g, r.X, r.Y, r.W)
 	case 1:
-		ty = a.addGameOptions(g, cx, ty, cw)
+		a.addGameOptions(c, g, r.X, r.Y, r.W)
 	case 2:
-		ty = a.addGameStart(g, cx, ty, cw, y+h-p-a.px(48))
+		a.addGameStart(c, g, r.X, r.Y, r.W, r.Y+r.H)
 	case 3:
-		ty = a.addGameFolder(g, cx, ty, cw, y+h-p-a.px(48))
+		a.addGameFolder(c, g, r.X, r.Y, r.W, r.Y+r.H)
 	case 4:
-		ty = a.addGameCork(g, cx, ty, cw, y+h-p-a.px(48))
+		a.addGameCork(c, g, r.X, r.Y, r.W, r.Y+r.H)
 	}
-
-	// Buttons.
-	by := y + h - p - a.px(32)
-	bx := x + w - p
-	place := func(label string, style int, fn func()) {
-		bx -= a.buttonW(label)
-		a.button(label, bx, by, style, fn)
-		bx -= a.px(8)
-	}
-	switch g.page {
-	case 0:
-		place("Next", btnAccent, a.addGameNext)
-	case 1:
-		place("Build", btnAccent, a.addGameRun)
-		place("Back", btnNormal, func() { g.page = 0; a.focusOn(nil) })
-	case 4:
-		place("Build", btnAccent, a.addGameCorkRun)
-		place("Back", btnNormal, func() { g.page = 0; a.focusOn(nil) })
-	case 2:
-		if g.windows9x && len(g.candidates) > 0 {
-			a.checkbox(x+p, by, g.colors256, "256 colours", func() { g.colors256 = !g.colors256 })
-		}
-		if len(g.candidates) > 0 {
-			place("Build", btnAccent, func() { a.addGameFinish(true) })
-			place("Build without", btnNormal, func() { a.addGameFinish(false) })
-		} else {
-			p := g.plan
-			place("Install again", btnAccent, func() {
-				a.add = nil
-				a.runPlan(p, p.install, a.installed(p))
-			})
-			place("Build anyway", btnNormal, func() { a.addGameFinish(false) })
-		}
-	}
-	if g.page == 3 {
-		place("Extract", btnAccent, a.addGameExtract)
-	}
-	place("Cancel", btnNormal, func() {
-		if g.retry != nil {
-			a.say("Save kept: "+g.retry.From, false)
-		} else if g.plan != nil {
-			a.say("The installed game is kept in "+g.plan.src, false)
-		}
-		a.add = nil
-	})
 }
 
 // option draws a selectable card and returns the y below it.
-func (a *app) option(x, y, w int32, on bool, title, detail string, fn func()) int32 {
+func (a *app) option(c *ui.Canvas, x, y, w int32, on bool, title, detail string, fn func()) int32 {
 	h := a.px(54)
 	bg := colCard
-	if a.hovered(x, y, w, h) {
+	rect := ui.Rect{X: x, Y: y, W: w, H: h}
+	if c.Hovered(rect) {
 		bg = colCardHover
 	}
 	if on {
@@ -615,20 +656,20 @@ func (a *app) option(x, y, w int32, on bool, title, detail string, fn func()) in
 	a.text(dot, x+a.px(14), y+a.px(9), 15, false, colAccent)
 	a.text(a.ellipsize(title, w-a.px(60), 14, true), x+a.px(40), y+a.px(8), 14, true, colText)
 	a.text(a.ellipsize(detail, w-a.px(60), 12, false), x+a.px(40), y+a.px(30), 12, false, colMuted)
-	a.onClick(x, y, w, h, func(bool) { fn() })
+	c.OnClick(rect, func(bool) { fn() })
 	return y + h + a.px(8)
 }
 
-func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
+func (a *app) addGameSource(c *ui.Canvas, g *addGame, x, y, w int32) int32 {
 	if g.useFolder {
 		y = a.heading("The game's folder", x, y)
 		bw := int32(0)
 		if canPick() {
 			bw = a.buttonW("Browse…") + a.px(8)
 		}
-		a.drawField(&g.folder, x, y, w-bw)
+		c.Field(&g.folder, x, y, w-bw)
 		if bw > 0 {
-			a.button("Browse…", x+w-bw+a.px(8), y, btnNormal, func() {
+			c.Button("Browse…", x+w-bw+a.px(8), y, ui.ButtonNormal, func() {
 				// From the sources folder, where imported discs are.
 				start := strings.TrimSpace(g.folder.Text)
 				if start == "" {
@@ -665,7 +706,7 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 			detail = "A disc (no label)"
 		}
 		idx := i
-		y = a.option(x, y, w, !g.useFiles && g.drive == i, d.path, detail, func() {
+		y = a.option(c, x, y, w, !g.useFiles && g.drive == i, d.path, detail, func() {
 			g.useFiles, g.drive, g.drivePicked = false, idx, true
 		})
 	}
@@ -682,18 +723,18 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 		}
 		a.text("Discs", x+a.px(14), y+a.px(7), 13, false, tc)
 		sx := x + a.px(70)
-		sx += a.button("−", sx, y, btnNormal, less) + a.px(8)
+		sx += c.Button("−", sx, y, ui.ButtonNormal, less) + a.px(8)
 		a.text(itoa(g.discs), sx+a.px(6), y+a.px(7), 13, true, tc)
 		sx += a.px(28)
-		a.button("+", sx, y, btnNormal, more)
+		c.Button("+", sx, y, ui.ButtonNormal, more)
 		y += a.px(40)
 	}
 	y += a.px(8)
 	y = a.heading("From disc image files", x, y)
-	y = a.option(x, y, w, g.useFiles && !g.useCork, "Image files", "A disc's .cue (with its .bin files), .iso or a .zip holding one, a floppy image, or a game's .zip; one per disc", func() {
+	y = a.option(c, x, y, w, g.useFiles && !g.useCork, "Image files", "A disc's .cue (with its .bin files), .iso or a .zip holding one, a floppy image, or a game's .zip; one per disc", func() {
 		g.useFiles, g.useCork = true, false
 	})
-	y = a.option(x, y, w, g.useCork, "Cork manifest", "Installs the game from its discs by a Cork manifest; no Windows install needed", func() {
+	y = a.option(c, x, y, w, g.useCork, "Cork manifest", "Installs the game from its discs by a Cork manifest; no Windows install needed", func() {
 		g.useFiles, g.useCork = true, true
 	})
 	if !g.useFiles {
@@ -704,9 +745,9 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 		if canPick() {
 			bw = a.buttonW("Browse…") + a.px(8)
 		}
-		a.drawField(&g.cork, x, y, w-bw)
+		c.Field(&g.cork, x, y, w-bw)
 		if bw > 0 {
-			a.button("Browse…", x+w-bw+a.px(8), y, btnNormal, func() {
+			c.Button("Browse…", x+w-bw+a.px(8), y, ui.ButtonNormal, func() {
 				if paths := pickFiles("Choose the manifest", fileCork); len(paths) > 0 {
 					g.cork.Set(paths[0])
 				}
@@ -719,10 +760,10 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 		if canPick() {
 			bw = a.buttonW("Browse…") + a.px(8)
 		}
-		a.drawField(f, x, y, w-bw)
+		c.Field(f, x, y, w-bw)
 		if bw > 0 {
 			idx := i
-			a.button("Browse…", x+w-bw+a.px(8), y, btnNormal, func() {
+			c.Button("Browse…", x+w-bw+a.px(8), y, ui.ButtonNormal, func() {
 				// One or several: a multi-disc game's discs at once.
 				if paths := pickFiles("Choose the discs", fileDisc); len(paths) > 0 {
 					g.setFiles(idx, paths)
@@ -731,7 +772,7 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 		}
 		y += a.px(38)
 	}
-	a.button("Add another disc", x, y, btnGhost, func() {
+	c.Button("Add another disc", x, y, ui.ButtonGhost, func() {
 		g.files = append(g.files, &ui.Field{Placeholder: "Disc " + itoa(len(g.files)+1) + "'s .cue"})
 		a.focusOn(g.files[len(g.files)-1])
 	})
@@ -822,7 +863,7 @@ func digits(s string) string {
 	return s[:i]
 }
 
-func (a *app) addGameOptions(g *addGame, x, y, w int32) int32 {
+func (a *app) addGameOptions(c *ui.Canvas, g *addGame, x, y, w int32) int32 {
 	labelW := a.px(150)
 	fx, fw := x+labelW, w-labelW
 	row := func(label string) {
@@ -838,14 +879,14 @@ func (a *app) addGameOptions(g *addGame, x, y, w int32) int32 {
 	dropdown := func(items []string, cur *int) {
 		bx, by := fx, y
 		label := items[*cur] + " ▼"
-		a.button(label, bx, by, btnNormal, func() {
+		c.Button(label, bx, by, ui.ButtonNormal, func() {
 			a.openPopup(bx, by, a.buttonW(label), items, *cur, func(i int) { *cur = i })
 		})
 		y += a.px(38)
 	}
 
 	row("Name")
-	a.drawField(&g.name, fx, y, fw)
+	c.Field(&g.name, fx, y, fw)
 	y += a.px(44)
 
 	if g.hasManifest {
@@ -891,15 +932,15 @@ func (a *app) addGameOptions(g *addGame, x, y, w int32) int32 {
 	}
 
 	row("Install first")
-	a.checkbox(fx, y, g.install, "", func() { g.install = !g.install })
+	c.Checkbox(fx, y, g.install, "", func() { g.install = !g.install })
 	y += a.px(44)
 
 	row("Flatten folders")
-	a.checkbox(fx, y, g.flatten, "", func() { g.flatten = !g.flatten })
+	c.Checkbox(fx, y, g.flatten, "", func() { g.flatten = !g.flatten })
 	y += a.px(44)
 
 	row("Embed shell")
-	a.checkbox(fx, y, g.embed, "", func() { g.embed = !g.embed })
+	c.Checkbox(fx, y, g.embed, "", func() { g.embed = !g.embed })
 	y += a.px(44)
 
 	srcs := config.SourcesDirOf(a.cfg)
@@ -911,7 +952,7 @@ func (a *app) addGameOptions(g *addGame, x, y, w int32) int32 {
 		a.text("Not kept (doszer isn't set up)", fx, y+a.px(7), 13, false, colMuted)
 		y += a.px(38)
 	} else {
-		a.checkbox(fx, y, g.keep, "", func() { g.keep = !g.keep })
+		c.Checkbox(fx, y, g.keep, "", func() { g.keep = !g.keep })
 		y += a.px(38)
 		note(filepath.Join(srcs.Path, safeName(g.name.Text)), colFaint)
 	}
@@ -919,7 +960,7 @@ func (a *app) addGameOptions(g *addGame, x, y, w int32) int32 {
 }
 
 // addGameStart lists the installed programs to choose from.
-func (a *app) addGameStart(g *addGame, x, y, w, bottom int32) int32 {
+func (a *app) addGameStart(c *ui.Canvas, g *addGame, x, y, w, bottom int32) int32 {
 	if len(g.candidates) == 0 {
 		a.text("No programs found", x, y, 14, true, colText)
 		y += a.px(28)
@@ -946,6 +987,11 @@ func (a *app) addGameStart(g *addGame, x, y, w, bottom int32) int32 {
 		a.popClip()
 		return bottom
 	}
+	if g.windows9x {
+		by := bottom - a.px(32)
+		c.Checkbox(x, by, g.colors256, "256 colours", func() { g.colors256 = !g.colors256 })
+		bottom = by - a.px(8)
+	}
 	for _, l := range a.wrap("Installed in "+g.plan.src+":", w, 13) {
 		a.text(l, x, y, 13, false, colMuted)
 		y += a.lineHeight(13, false) + a.px(4)
@@ -953,29 +999,29 @@ func (a *app) addGameStart(g *addGame, x, y, w, bottom int32) int32 {
 	y += a.px(8)
 	a.pushClip(x, y, w, bottom-y)
 	defer a.popClip()
-	for i, c := range g.candidates {
-		detail := c.Target
-		if c.Runs != "" {
-			detail += ", runs " + c.Runs
+	for i, cd := range g.candidates {
+		detail := cd.Target
+		if cd.Runs != "" {
+			detail += ", runs " + cd.Runs
 		}
-		if c.Likely {
+		if cd.Likely {
 			detail += " (likeliest)"
 		}
 		idx := i
-		y = a.option(x, y, w, g.choice == i, c.Path, detail, func() { g.choice = idx })
+		y = a.option(c, x, y, w, g.choice == i, cd.Path, detail, func() { g.choice = idx })
 	}
 	return y
 }
 
 // addGameFolder lists the folders install's changes span, the biggest
 // first (and chosen).
-func (a *app) addGameFolder(g *addGame, x, y, w, bottom int32) int32 {
+func (a *app) addGameFolder(c *ui.Canvas, g *addGame, x, y, w, bottom int32) int32 {
 	a.pushClip(x, y, w, bottom-y)
 	defer a.popClip()
 	for i, f := range g.retry.Folders {
 		idx := i
 		detail := itoa(f.Files) + " files, " + size(f.Bytes)
-		y = a.option(x, y, w, g.choice == i, g.retry.Drive+`\`+f.Name, detail, func() { g.choice = idx })
+		y = a.option(c, x, y, w, g.choice == i, g.retry.Drive+`\`+f.Name, detail, func() { g.choice = idx })
 	}
 	return y
 }
@@ -1023,38 +1069,39 @@ func (a *app) addGameCorkNext() {
 		g.name.Set(title)
 	}
 	g.named, g.page = false, 4
+	a.addSync(g)
 	a.focusOn(&g.name)
 }
 
 // addGameCork asks for the manifest's components and placeholders.
-func (a *app) addGameCork(g *addGame, x, y, w, bottom int32) int32 {
+func (a *app) addGameCork(c *ui.Canvas, g *addGame, x, y, w, bottom int32) int32 {
 	labelW := a.px(150)
 	fx, fw := x+labelW, w-labelW
 	a.pushClip(x, y, w, bottom-y)
 	defer a.popClip()
 	a.text("Name", x, y+a.px(7), 13, false, colText)
-	a.drawField(&g.name, fx, y, fw)
+	c.Field(&g.name, fx, y, fw)
 	y += a.px(44)
 	a.text("ROM folder", x, y+a.px(7), 13, false, colText)
 	bx, by := fx, y
 	label := g.dests[g.dest] + " ▼"
-	a.button(label, bx, by, btnNormal, func() {
+	c.Button(label, bx, by, ui.ButtonNormal, func() {
 		a.openPopup(bx, by, a.buttonW(label), g.dests, g.dest, func(i int) { g.dest = i })
 	})
 	y += a.px(44)
 	for i := range g.corkComp {
-		c := &g.corkComp[i]
+		cc := &g.corkComp[i]
 		if i == 0 {
 			a.text("Install", x, y+a.px(7), 13, false, colText)
 		}
-		a.checkbox(fx, y, c.on, c.name, func() { c.on = !c.on })
+		c.Checkbox(fx, y, cc.on, cc.name, func() { cc.on = !cc.on })
 		y += a.px(34)
 	}
 	for i := range g.corkPh {
 		ph := &g.corkPh[i]
 		a.text(a.ellipsize(ph.Name, labelW-a.px(8), 13, false), x, y+a.px(7), 13, false, colText)
 		ph.val.Placeholder = ph.Description
-		a.drawField(&ph.val, fx, y, fw)
+		c.Field(&ph.val, fx, y, fw)
 		y += a.px(40)
 	}
 	return y
@@ -1094,6 +1141,6 @@ func (a *app) addGameCorkRun() {
 		fo.Sets = append(fo.Sets, ph.Name+"="+v)
 	}
 	plan := &addPlan{name: g.name.Text, root: g.dests[g.dest], file: name + g.ext(), keep: true}
-	a.add = nil
+	a.closeAdd(g)
 	a.runPlan(plan, flowSteps([]flow.Step{flow.MakeCork(fo, plan.root)}), a.added(plan))
 }
