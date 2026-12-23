@@ -211,9 +211,9 @@ func (a *app) hasSystem(name string, shell bool) bool {
 
 func (a *app) systemsToolbar(x, y int32) {
 	if a.sysDir.Path != "" && canOpen() {
-		x += a.button("Open folder", x, y, btnNormal, func() { a.open(a.sysDir.Path) }) + a.px(4)
+		x += a.cv.Button("Open folder", x, y, ui.ButtonNormal, func() { a.open(a.sysDir.Path) }) + a.px(4)
 	}
-	a.button("Refresh", x, y, btnNormal, func() { a.rescanSystems() })
+	a.cv.Button("Refresh", x, y, ui.ButtonNormal, func() { a.rescanSystems() })
 }
 
 func (a *app) systemsStatus() string {
@@ -377,7 +377,7 @@ func (a *app) drawSystemRow(f *systemFile, i int, x, y, w, h int32) {
 	if buttons {
 		ax = rx - a.buttonW("Prepare…")
 		sf := *f
-		a.button("Prepare…", ax, by, btnNormal, func() { a.prepare(sf) })
+		a.cv.Button("Prepare…", ax, by, ui.ButtonNormal, func() { a.prepare(sf) })
 		gap = a.px(8)
 	}
 	if isCork(f) {
@@ -397,7 +397,7 @@ func (a *app) drawSystemRow(f *systemFile, i int, x, y, w, h int32) {
 	}
 	ax -= a.buttonW(label) + a.px(8)
 	name := f.Name
-	a.button(label, ax, by, btnAccent, func() {
+	a.cv.Button(label, ax, by, ui.ButtonAccent, func() {
 		a.whenSetUp(func() { a.saveKey(k, name) })
 	})
 }
@@ -462,7 +462,7 @@ func (a *app) saveKey(k, v string) {
 // else look for one (on the selected row). It returns the button's left
 // edge, or right when there is none.
 func (a *app) corkButton(f *systemFile, right, y int32, selected bool) int32 {
-	label, style, fn := "", btnAccent, func() {}
+	label, style, fn := "", ui.ButtonAccent, func() {}
 	switch {
 	case f.missing:
 		label, fn = "Download Cork", a.installCork
@@ -472,7 +472,7 @@ func (a *app) corkButton(f *systemFile, right, y int32, selected bool) int32 {
 	case a.corkUpdate(f):
 		label, fn = "Update to "+a.corkRel.Tag, a.installCork
 	case selected:
-		label, style = "Check for update", btnNormal
+		label, style = "Check for update", ui.ButtonNormal
 		fn = func() { a.checkCork(true) }
 		if a.corkBusy {
 			label, fn = "Checking…", func() {}
@@ -484,6 +484,6 @@ func (a *app) corkButton(f *systemFile, right, y int32, selected bool) int32 {
 		fn = func() {}
 	}
 	x := right - a.buttonW(label)
-	a.button(label, x, y, style, fn)
+	a.cv.Button(label, x, y, style, fn)
 	return x
 }

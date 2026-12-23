@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DemiCloud/DemiGlass/ui"
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/runlog"
 )
@@ -214,17 +215,17 @@ func (a *app) drawRunReport(r *runlog.Report, x, y, w int32) int32 {
 
 	// What can be done with it: each a doszer command.
 	bx := x
-	bx += a.button("Transcript", bx, rp.y, btnNormal, func() {
+	bx += a.cv.Button("Transcript", bx, rp.y, ui.ButtonNormal, func() {
 		a.runDoszer("Transcript", []string{"logs", "--transcript", r.ID}, nil)
 	}) + a.px(4)
-	bx += a.button("Export…", bx, rp.y, btnNormal, func() { a.exportRun(r) }) + a.px(4)
+	bx += a.cv.Button("Export…", bx, rp.y, ui.ButtonNormal, func() { a.exportRun(r) }) + a.px(4)
 	if canOpen() {
-		bx += a.button("Open folder", bx, rp.y, btnNormal, func() { a.open(r.Folder()) }) + a.px(4)
+		bx += a.cv.Button("Open folder", bx, rp.y, ui.ButtonNormal, func() { a.open(r.Folder()) }) + a.px(4)
 	}
 	if a.inSources(r.Source) {
 		if fi, err := os.Stat(r.Source); err == nil && fi.IsDir() {
 			src := r.Source
-			a.button("Source", bx, rp.y, btnNormal, func() { a.showSource(src) })
+			a.cv.Button("Source", bx, rp.y, ui.ButtonNormal, func() { a.showSource(src) })
 		}
 	}
 	rp.gap(50)
@@ -406,10 +407,10 @@ func (a *app) drawSessionReport(g *runGroup, x, y, w int32) int32 {
 
 	key := g.key
 	bx := x
-	bx += a.button("Transcript", bx, rp.y, btnNormal, func() {
+	bx += a.cv.Button("Transcript", bx, rp.y, ui.ButtonNormal, func() {
 		a.runDoszer("Transcript", []string{"logs", "--transcript", key}, nil)
 	}) + a.px(4)
-	a.button("Export…", bx, rp.y, btnNormal, func() { a.exportLogs(g.subject(), g.first().Started, key) })
+	a.cv.Button("Export…", bx, rp.y, ui.ButtonNormal, func() { a.exportLogs(g.subject(), g.first().Started, key) })
 	rp.gap(50)
 
 	if last.Error != "" {

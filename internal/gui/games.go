@@ -318,7 +318,7 @@ func (a *app) gamesKey(sc int32, ctrl bool) {
 func (a *app) gamesToolbar(x, y int32) {
 	sx := x
 	label := "Sort: " + a.sort.String() + " ▼"
-	x += a.button(label, x, y, btnNormal, func() {
+	x += a.cv.Button(label, x, y, ui.ButtonNormal, func() {
 		var items []string
 		for m := sortName; m < sortModes; m++ {
 			items = append(items, m.String())
@@ -333,7 +333,7 @@ func (a *app) gamesToolbar(x, y int32) {
 	if a.filter != "" {
 		flabel = "System: " + filterName(a.filter) + " ▼"
 	}
-	x += a.button(flabel, x, y, btnNormal, func() {
+	x += a.cv.Button(flabel, x, y, ui.ButtonNormal, func() {
 		values := a.filters()
 		items, cur := make([]string, len(values)), 0
 		for i, v := range values {
@@ -353,7 +353,7 @@ func (a *app) gamesToolbar(x, y int32) {
 	// the buttons before it.
 	fw := min(a.px(320), a.w/4, a.w-a.pad()-x-a.px(8))
 	if fw >= a.px(120) {
-		a.drawField(&a.search, a.w-a.pad()-fw, y, fw)
+		a.cv.Field(&a.search, a.w-a.pad()-fw, y, fw)
 	}
 }
 
@@ -446,7 +446,7 @@ func (a *app) drawGames() {
 func (a *app) centerButton(label string, fn func()) {
 	_, ay, aw, ah := a.area()
 	w := a.buttonW(label)
-	a.button(label, (aw-w)/2, ay+ah/2+a.px(56), btnAccent, fn)
+	a.cv.Button(label, (aw-w)/2, ay+ah/2+a.px(56), ui.ButtonAccent, fn)
 }
 
 // card draws an item's background.

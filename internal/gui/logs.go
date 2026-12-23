@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DemiCloud/DemiGlass/ui"
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/library"
 	"github.com/DemiCloud/doszer/internal/runlog"
@@ -349,12 +350,12 @@ func (a *app) logsKey(sc int32, ctrl bool) {
 
 func (a *app) logsToolbar(x, y int32) {
 	if dir := a.logsDir(); dir != "" && canOpen() {
-		x += a.button("Open folder", x, y, btnNormal, func() {
+		x += a.cv.Button("Open folder", x, y, ui.ButtonNormal, func() {
 			os.MkdirAll(dir, 0o755)
 			a.open(dir)
 		}) + a.px(4)
 	}
-	a.button("Refresh", x, y, btnNormal, a.readLogs)
+	a.cv.Button("Refresh", x, y, ui.ButtonNormal, a.readLogs)
 }
 
 func (a *app) logsStatus() string {

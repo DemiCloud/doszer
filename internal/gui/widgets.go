@@ -92,13 +92,8 @@ func (a *app) clipHit(x, y, w, h int32, fn func(bool)) {
 	a.onClick(x, y, w, h, fn)
 }
 
-// Button styles.
-const (
-	btnNormal = iota
-	btnOn     // a selected tab or toggle
-	btnAccent // the main action
-	btnGhost  // no background until hovered
-)
+// btnAccent is a dialog button's main-action style.
+const btnAccent = ui.ButtonAccent
 
 // buttonW is a button's width for label.
 func (a *app) buttonW(label string) int32 {
@@ -110,60 +105,7 @@ func (a *app) buttonW(label string) int32 {
 	return w
 }
 
-// button draws a button whose label may end in " ▼" (a dropdown), runs fn
-// when clicked, and returns its width.
-func (a *app) button(label string, x, y int32, style int, fn func()) int32 {
-	w, h := a.buttonW(label), a.px(32)
-	label, arrow := strings.CutSuffix(label, " ▼")
-	col, tc := colButton, colText
-	switch style {
-	case btnOn:
-		col = colButtonOn
-	case btnAccent:
-		col = colAccentDark
-	case btnGhost:
-		col = rgba{}
-	}
-	if fn == nil {
-		tc = colFaint
-		if style == btnAccent {
-			col = colButton
-		}
-	} else if a.hovered(x, y, w, h) {
-		col = colCardSel
-		if style == btnAccent {
-			col = colAccent
-		}
-	}
-	if col.a != 0 {
-		a.round(x, y, w, h, a.px(6), col)
-	}
-	lh := a.lineHeight(13, false)
-	tw := a.text(label, x+a.px(12), y+(h-lh)/2, 13, false, tc)
-	if arrow {
-		al := a.lineHeight(8, false)
-		a.text("▼", x+a.px(18)+tw, y+(h-al)/2, 8, false, colMuted)
-	}
-	if fn != nil {
-		a.clipHit(x, y, w, h, func(bool) { fn() })
-	}
-	return w
-}
-
-// drawField draws f. Only a field nothing covers takes the keyboard
-// and clicks; one under a dialog or popup is drawn disabled.
-func (a *app) drawField(f *ui.Field, x, y, w int32) {
-	if a.blocked() {
-		d := f.Disabled
-		f.Disabled = true
-		a.cv.Field(f, x, y, w)
-		f.Disabled = d
-		return
-	}
-	a.cv.Field(f, x, y, w)
-}
-
-// drawTextArea draws t in r, like drawField.
+// drawTextArea draws t in r; one under a dialog or popup is drawn disabled.
 func (a *app) drawTextArea(t *ui.TextArea, r ui.Rect) {
 	if a.blocked() {
 		d := t.Disabled

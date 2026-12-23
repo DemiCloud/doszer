@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/DemiCloud/DemiGlass/ui"
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/install"
 	"github.com/DemiCloud/doszer/internal/library"
@@ -225,9 +226,9 @@ func (a *app) sourcesH() int32 {
 func (a *app) sourcesToolbar(x, y int32) {
 	if a.sourcesDir != "" && canOpen() {
 		dir := a.sourcesDir
-		x += a.button("Open folder", x, y, btnNormal, func() { os.MkdirAll(dir, 0o755); a.open(dir) }) + a.px(4)
+		x += a.cv.Button("Open folder", x, y, ui.ButtonNormal, func() { os.MkdirAll(dir, 0o755); a.open(dir) }) + a.px(4)
 	}
-	a.button("Refresh", x, y, btnNormal, a.rescanStorage)
+	a.cv.Button("Refresh", x, y, ui.ButtonNormal, a.rescanStorage)
 }
 
 func (a *app) sourcesStatus() string {
@@ -487,9 +488,9 @@ func (a *app) savesH() int32 {
 
 func (a *app) savesToolbar(x, y int32) {
 	if a.saveGame != "" {
-		x += a.button("All saves", x, y, btnNormal, func() { a.saveGame, a.saveSel = "", 0; a.saveMulti.clear() }) + a.px(4)
+		x += a.cv.Button("All saves", x, y, ui.ButtonNormal, func() { a.saveGame, a.saveSel = "", 0; a.saveMulti.clear() }) + a.px(4)
 	}
-	a.button("Refresh", x, y, btnNormal, a.rescanStorage)
+	a.cv.Button("Refresh", x, y, ui.ButtonNormal, a.rescanStorage)
 }
 
 func (a *app) savesStatus() string {

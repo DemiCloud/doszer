@@ -532,11 +532,11 @@ func (a *app) drawToolbar() {
 	y := mh + (th-a.px(32))/2
 	x := p
 	tab := func(label string, on bool, pg page) {
-		style := btnNormal
+		style := ui.ButtonNormal
 		if on {
-			style = btnOn
+			style = ui.ButtonOn
 		}
-		x += a.button(label, x, y, style, func() { a.show(pg); a.refresh() }) + a.px(4)
+		x += a.cv.Button(label, x, y, style, func() { a.show(pg); a.refresh() }) + a.px(4)
 	}
 	sep := func() {
 		x += a.px(16)
@@ -552,12 +552,12 @@ func (a *app) drawToolbar() {
 			label string
 			pg    page
 		}{{"Games", pageGames}, {"Parents", pageParents}, {"Runtimes", pageSystems}, {"Sources", pageSources}, {"Saves", pageSaves}} {
-			style := btnNormal
+			style := ui.ButtonNormal
 			if a.page == v.pg {
-				style = btnOn
+				style = ui.ButtonOn
 			}
 			pg := v.pg
-			x += a.button(v.label, x, y, style, func() { a.show(pg) }) + a.px(2)
+			x += a.cv.Button(v.label, x, y, style, func() { a.show(pg) }) + a.px(2)
 		}
 		x += a.px(2)
 		sep()

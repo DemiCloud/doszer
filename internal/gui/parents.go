@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/DemiCloud/DemiGlass/ui"
 	"github.com/DemiCloud/doszer/internal/library"
 )
 
@@ -37,7 +38,7 @@ func (a *app) parentsKey(sc int32) {
 }
 
 func (a *app) parentsToolbar(x, y int32) {
-	a.button("Refresh", x, y, btnNormal, a.rescan)
+	a.cv.Button("Refresh", x, y, ui.ButtonNormal, a.rescan)
 }
 
 func (a *app) drawParents() {
