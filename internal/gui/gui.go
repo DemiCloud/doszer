@@ -115,7 +115,7 @@ type app struct {
 	sysDir  config.Dir
 
 	page          page
-	layer         int
+	window        bool // drawing the window's own buttons (titlebar.go)
 	inModal       bool // a pageModal body is drawing
 	hits          []hit
 	clips         []clipRect
@@ -480,7 +480,6 @@ func (a *app) render() {
 	a.hits = a.hits[:0]
 	a.dragRows = a.dragRows[:0]
 	clear(a.selN)
-	a.layer = layerPage
 	a.fill(0, 0, a.w, a.h, colBackground)
 
 	ax, ay, aw, ah := a.area()

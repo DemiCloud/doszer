@@ -82,12 +82,6 @@ func (a *app) menus() []menu {
 	return []menu{{"&File", file}, {"&View", view}, {"&Build", build}, {"&Tools", tools}, {"&Help", help}}
 }
 
-// overlay reports whether a page of doszer's own (setup, import,
-// settings, a dialog...) covers the window: the menu bar then sleeps.
-func (a *app) overlay() bool {
-	return a.modalOpen() || a.dialog != nil
-}
-
 func (a *app) drawMenuBar() {
 	mh := a.menuH()
 	a.fill(0, 0, a.w, mh, colMenuBar)
@@ -96,24 +90,12 @@ func (a *app) drawMenuBar() {
 		x = a.drawTitleIcon()
 	}
 	menus := a.menus()
-	if a.overlay() {
-		// Under a page of ours the bar is only drawn: DemiGlass's would
-		// still open its menus on a click.
-		lh := a.lineHeight(13, false)
-		x += a.px(6)
-		for _, m := range menus {
-			t := strings.ReplaceAll(m.title, "&", "")
-			a.text(t, x+a.px(10), (mh-lh)/2, 13, false, colText)
-			x += a.textWidth(t, 13, false) + a.px(20)
-		}
-	} else {
-		a.bar.Menus = a.bar.Menus[:0]
-		for _, m := range menus {
-			a.bar.Menus = append(a.bar.Menus, ui.Menu{Label: m.title, Items: uiItems(m.items)})
-		}
-		a.bar.Draw(a.cv, ui.Rect{X: x, Y: 0, W: a.w - x, H: mh})
-		x = a.bar.EndX()
+	a.bar.Menus = a.bar.Menus[:0]
+	for _, m := range menus {
+		a.bar.Menus = append(a.bar.Menus, ui.Menu{Label: m.title, Items: uiItems(m.items)})
 	}
+	a.bar.Draw(a.cv, ui.Rect{X: x, Y: 0, W: a.w - x, H: mh})
+	x = a.bar.EndX()
 	if a.customTitle {
 		a.drawTitleRest(x)
 	}

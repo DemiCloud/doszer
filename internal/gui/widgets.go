@@ -6,51 +6,37 @@ import (
 	"github.com/DemiCloud/DemiGlass/ui"
 )
 
-// Layers, drawn in order: a click goes to the topmost. layerPopup is an
-// open DemiGlass menu or dropdown: it blocks the layers below.
-const (
-	layerPage = iota
-	layerModal
-	layerPopup
-	layerWindow // the window's own buttons (titlebar.go): above everything, a dialog open or not
-)
-
 // hit is a clickable area drawn this frame.
 type hit struct {
 	x, y, w, h int32
-	layer      int
+	window     bool // one of the window's own buttons
 	fn         func(double bool)
 }
 
-// onClick registers fn for a click in the rectangle, on the layer being
-// drawn.
+// onClick registers fn for a click in the rectangle.
 func (a *app) onClick(x, y, w, h int32, fn func(double bool)) {
-	a.hits = append(a.hits, hit{x, y, w, h, a.layer, fn})
+	a.hits = append(a.hits, hit{x, y, w, h, a.window, fn})
 }
 
-// top is the topmost layer open: clicks and hover below it are blocked.
-func (a *app) top() int {
-	switch {
-	case a.menuUp:
-		return layerPopup
-	case a.modalOpen() || a.dialog != nil:
-		return layerModal
-	}
-	return layerPage
+// blocked is whether a menu, a dropdown or a modal is open: the page
+// below takes no clicks and no hover. The window's own buttons (a.window)
+// are above everything.
+func (a *app) blocked() bool {
+	return !a.window && (a.menuUp || a.modalOpen() || a.dialog != nil)
 }
 
-// hovered reports whether the mouse is over the rectangle, on a layer
-// that can be hovered.
+// hovered reports whether the mouse is over the rectangle, and nothing
+// covers it.
 func (a *app) hovered(x, y, w, h int32) bool {
-	return a.layer >= a.top() && a.mx >= x && a.mx < x+w && a.my >= y && a.my < y+h && a.inClip(a.mx, a.my)
+	return !a.blocked() && a.mx >= x && a.mx < x+w && a.my >= y && a.my < y+h && a.inClip(a.mx, a.my)
 }
 
 func (a *app) click(double bool) {
-	top := a.top()
+	blocked := a.blocked()
 	for i := len(a.hits) - 1; i >= 0; i-- {
 		h := a.hits[i]
-		if h.layer < top {
-			break
+		if blocked && !h.window {
+			continue
 		}
 		if a.mx >= h.x && a.mx < h.x+h.w && a.my >= h.y && a.my < h.y+h.h {
 			h.fn(double)
@@ -58,7 +44,7 @@ func (a *app) click(double bool) {
 		}
 	}
 	// A click outside every field ends editing.
-	if top == layerPage {
+	if !blocked {
 		a.blur()
 	}
 }
@@ -164,10 +150,10 @@ func (a *app) button(label string, x, y int32, style int, fn func()) int32 {
 	return w
 }
 
-// drawField draws f. Only a field on the top layer takes the keyboard
+// drawField draws f. Only a field nothing covers takes the keyboard
 // and clicks; one under a dialog or popup is drawn disabled.
 func (a *app) drawField(f *ui.Field, x, y, w int32) {
-	if a.layer < a.top() {
+	if a.blocked() {
 		d := f.Disabled
 		f.Disabled = true
 		a.cv.Field(f, x, y, w)
@@ -179,7 +165,7 @@ func (a *app) drawField(f *ui.Field, x, y, w int32) {
 
 // drawTextArea draws t in r, like drawField.
 func (a *app) drawTextArea(t *ui.TextArea, r ui.Rect) {
-	if a.layer < a.top() {
+	if a.blocked() {
 		d := t.Disabled
 		t.Disabled = true
 		a.cv.TextArea(t, r, false)
@@ -372,7 +358,7 @@ func (a *app) selNext(id string) int {
 
 // selOn reports whether text drawn now can take the mouse: not on a layer
 // below an open dialog of ours, which DemiGlass doesn't know of.
-func (a *app) selOn() bool { return a.cv != nil && (a.layer >= a.top() || a.inModal) }
+func (a *app) selOn() bool { return a.cv != nil && (!a.blocked() || a.inModal) }
 
 // stext draws s like text and makes it selectable, as the next line of
 // region id.

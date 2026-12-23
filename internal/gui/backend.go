@@ -69,7 +69,7 @@ func (r *root) Event(e ui.Event) bool {
 func (a *app) uiEvent(e ui.Event) bool {
 	a.dirty = true
 	heldMods = modsOf(e)
-	if !a.overlay() && a.bar.Event(e) {
+	if a.bar.Event(e) {
 		return true
 	}
 	if a.away && e.Kind != ui.EventFocusLost {

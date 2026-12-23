@@ -75,9 +75,9 @@ func (a *app) drawTitleRest(menusEnd int32) {
 
 	maximized := a.ui != nil && a.ui.Maximized()
 	cy := mh / 2
-	prev := a.layer
-	a.layer = layerWindow
-	defer func() { a.layer = prev }()
+	prev := a.window
+	a.window = true
+	defer func() { a.window = prev }()
 	for i := 0; i < 3; i++ {
 		x := bx + int32(i)*bw
 		hover := a.hovered(x, 0, bw, mh)
@@ -121,7 +121,7 @@ func (a *app) drawTitleRest(menusEnd int32) {
 // tooltip shows text by the mouse once it rests over x, y, w, h: what a
 // short label doesn't say.
 func (a *app) tooltip(x, y, w, h int32, text string) {
-	if a.cv != nil && a.layer >= a.top() {
+	if a.cv != nil && !a.blocked() {
 		a.cv.Tooltip(ui.Rect{X: x, Y: y, W: w, H: h}, text)
 	}
 }
