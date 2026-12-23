@@ -3,6 +3,8 @@ package gui
 import (
 	"path/filepath"
 
+	"github.com/DemiCloud/DemiGlass/ui"
+
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/env"
 )
@@ -12,11 +14,37 @@ import (
 // nowhere.
 type setupDialog struct {
 	then func() // what the user was doing that needed a configuration
+	m    *pageModal
 }
 
 // openSetup opens the first-run dialog.
-func (a *app) openSetup() {
-	a.setup = &setupDialog{}
+func (a *app) openSetup() { a.openSetupThen(nil) }
+
+// openSetupThen opens the first-run dialog; then runs once doszer is set up.
+func (a *app) openSetupThen(then func()) {
+	a.closeSetup()
+	s := &setupDialog{then: then}
+	a.setup = s
+	s.m = &pageModal{
+		title: "Welcome to doszer",
+		size:  ui.Size{W: 672, H: int32(40 + 114*len(setupChoices()))},
+		draw:  a.drawSetup,
+		event: a.setupEvent,
+		onClose: func() {
+			if a.setup == s {
+				a.setup = nil
+			}
+		},
+	}
+	a.openModal(s.m)
+}
+
+// closeSetup closes the first-run dialog, if it is open.
+func (a *app) closeSetup() {
+	if s := a.setup; s != nil {
+		a.setup = nil
+		s.m.close()
+	}
 }
 
 // whenSetUp runs fn now if doszer is configured, else after the user
@@ -26,7 +54,7 @@ func (a *app) whenSetUp(fn func()) {
 		fn()
 		return
 	}
-	a.setup = &setupDialog{then: fn}
+	a.openSetupThen(fn)
 }
 
 // Setup choices, in the dialog's order (setupChoices).
@@ -50,19 +78,29 @@ func setupChoices() []int {
 	return []int{setupPortable, setupUser, setupNone}
 }
 
-func (a *app) setupKey(sc int32) {
+// setupEvent is the dialog's keys: 1 to 4 choose, Esc is Don't save.
+func (a *app) setupEvent(e ui.Event) bool {
+	if e.Kind != ui.EventKey {
+		return false
+	}
 	choices := setupChoices()
-	switch {
+	switch sc := e.Key; {
 	case sc == scEscape:
 		a.setupChoose(setupNone)
 	case sc >= sc1 && int(sc-sc1) < len(choices):
 		a.setupChoose(choices[sc-sc1])
+	default:
+		return false
 	}
+	return true
 }
 
 // setupChoose applies a setup choice.
 func (a *app) setupChoose(choice int) {
-	then := a.setup.then
+	var then func()
+	if a.setup != nil {
+		then = a.setup.then
+	}
 	switch choice {
 	case setupPortable:
 		dir := config.ExeDir()
@@ -99,39 +137,23 @@ func (a *app) setupChoose(choice int) {
 		}
 		a.say("Set up: settings in "+p, false)
 	default:
-		a.setup = nil
+		a.closeSetup()
 		a.say("Not set up: nothing will be saved", false)
 		return
 	}
-	a.setup = nil
+	a.closeSetup()
 	a.reload()
 	if then != nil {
 		then()
 	}
 }
 
-func (a *app) drawSetup() {
-	if a.setup == nil {
-		return
-	}
-	a.layer = layerModal
-	defer func() { a.layer = layerPage }()
-	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
-	a.onClick(0, 0, a.w, a.h, func(bool) {}) // the page below is out of reach
-
+func (a *app) drawSetup(c *ui.Canvas, r ui.Rect) {
 	choices := setupChoices()
-	w := min(a.w-a.px(40), a.px(720))
+	x, w := r.X, r.W
 	cardH := a.px(104)
-	h := a.px(120) + int32(len(choices))*(cardH+a.px(10))
-	x, y := (a.w-w)/2, max(a.px(20), (a.h-h)/2)
-	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
-	a.round(x, y, w, h, a.px(14), colPopup)
-
-	p := a.px(24)
-	ty := y + p
-	a.text("Welcome to doszer", x+p, ty, 20, true, colText)
-	ty += a.lineHeight(20, true) + a.px(6)
-	a.text(a.ellipsize("Where should doszer keep its settings, saves and play time? You can change this later in Settings.", w-2*p, 13, false), x+p, ty, 13, false, colMuted)
+	ty := r.Y
+	a.text(a.ellipsize("Where should doszer keep its settings, saves and play time? You can change this later in Settings.", w, 13, false), x, ty, 13, false, colMuted)
 	ty += a.lineHeight(13, false) + a.px(22)
 
 	exe := config.ExeDir()
@@ -175,8 +197,8 @@ func (a *app) drawSetup() {
 		options = append(options, all[c])
 	}
 	for i, o := range options {
-		cx, cw := x+p, w-2*p
-		hover := a.hovered(cx, ty, cw, cardH)
+		cx, cw := x, w
+		hover := c.Hovered(ui.Rect{X: cx, Y: ty, W: cw, H: cardH})
 		bg := colCard
 		if hover && o.ok {
 			bg = colCardHover
@@ -204,16 +226,16 @@ func (a *app) drawSetup() {
 		}
 		a.text(a.ellipsize(line2, inner, 12, false), lx, ly, 12, false, c2)
 
-		style := btnNormal
+		style := ui.ButtonNormal
 		if o.accent {
-			style = btnAccent
+			style = ui.ButtonAccent
 		}
 		var fn func()
 		if o.ok {
 			choice := choices[i]
 			fn = func() { a.setupChoose(choice) }
 		}
-		a.button("Choose", cx+cw-a.px(18)-a.buttonW("Choose"), ty+(cardH-a.px(32))/2, style, fn)
+		c.Button("Choose", cx+cw-a.px(18)-a.buttonW("Choose"), ty+(cardH-a.px(32))/2, style, fn)
 		ty += cardH + a.px(10)
 	}
 }

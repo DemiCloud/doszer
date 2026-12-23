@@ -368,11 +368,11 @@ func (a *app) wheel(w int32) {
 		a.add.scroll = max(0, a.add.scroll+int(w)*3)
 	} else if pe := a.padEd; pe != nil && !a.menuUp && a.mx >= pe.wheelRect[0] && a.mx < pe.wheelRect[0]+pe.wheelRect[2] && a.my >= pe.wheelRect[1] && a.my < pe.wheelRect[1]+pe.wheelRect[3] {
 		pe.wheelTop -= int(w)
-	} else if a.page == pageLogs && a.mx >= a.logSplit && !a.menuUp && a.setup == nil && a.add == nil {
+	} else if a.page == pageLogs && a.mx >= a.logSplit && !a.menuUp && a.add == nil {
 		a.scrollLog(-w * a.px(72))
 	} else if a.settingsOpen && !a.menuUp {
 		a.scrollSettings(-w * a.px(72))
-	} else if !a.menuUp && a.setup == nil && a.add == nil {
+	} else if !a.menuUp && a.add == nil {
 		a.scrollBy(-w*a.px(72), a.contentH())
 	}
 }
@@ -399,10 +399,6 @@ func (a *app) key(sc int32, mod uint16) bool {
 }
 
 func (a *app) keyed(sc int32, ctrl bool) {
-	if a.setup != nil {
-		a.setupKey(sc)
-		return
-	}
 	if a.info != nil {
 		a.infoKey(sc, ctrl)
 		return
@@ -413,14 +409,6 @@ func (a *app) keyed(sc int32, ctrl bool) {
 	}
 	if a.edit != nil && a.dialog == nil {
 		a.editKey(sc, ctrl)
-		return
-	}
-	if a.child != nil && a.dialog == nil {
-		a.childKey(sc, ctrl)
-		return
-	}
-	if a.padv != nil && a.dialog == nil {
-		a.advKey(sc, ctrl)
 		return
 	}
 	if a.exp != nil && a.dialog == nil {
@@ -557,9 +545,6 @@ func (a *app) render() {
 	a.drawEditor()
 	a.drawPadEditor()
 	a.drawExport()
-	a.drawPlayAdv()
-	a.drawChild()
-	a.drawSetup()
 	a.drawAddGame()
 	a.drawInfo()
 }

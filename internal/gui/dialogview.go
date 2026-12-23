@@ -317,23 +317,7 @@ func (b *dialogBody) Event(e ui.Event) bool {
 			return true
 		}
 	case ui.EventMouseDown:
-		if e.Button == 1 && a.ui != nil && e.Y < a.title.height.Load() {
-			if bx, bw := a.title.buttonsStart.Load(), a.titleButtonW(); e.X >= bx && bw > 0 {
-				switch (e.X - bx) / bw {
-				case 0:
-					a.ui.Minimize()
-				case 1:
-					if a.ui.Maximized() {
-						a.ui.Restore()
-					} else {
-						a.ui.Maximize()
-					}
-				case 2:
-					a.quit = true
-				}
-				return true
-			}
-		}
+		return a.windowButtons(e)
 	}
 	return false
 }
