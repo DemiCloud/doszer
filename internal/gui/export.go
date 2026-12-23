@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/DemiCloud/DemiGlass/ui"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,12 +23,12 @@ var exportSystems = []string{"No runtime", "Shells", "Images"}
 // the games.
 type exportDialog struct {
 	title     string
-	files     []string // the games; nil: every game in the ROM folders
-	layout    int      // index into export.Layouts
-	toZip     bool     // into a new ZIP (export --zip)
-	folders   []field  // a root per layout
-	zipDir    field    // the ZIP's folder
-	systems   []bool   // by install.Systems
+	files     []string   // the games; nil: every game in the ROM folders
+	layout    int        // index into export.Layouts
+	toZip     bool       // into a new ZIP (export --zip)
+	folders   []ui.Field // a root per layout
+	zipDir    ui.Field   // the ZIP's folder
+	systems   []bool     // by install.Systems
 	overwrite bool
 	saves     bool // export --saves
 	prune     bool // export --delete: folder, every game only
@@ -41,7 +42,7 @@ func (a *app) openExport(title string, files []string) {
 		a.alert("No ROM folder", "Choose where games go first: Tools, Settings.")
 		return
 	}
-	e := &exportDialog{title: title, files: files, toZip: a.exportToZip, folders: make([]field, len(export.Layouts)), systems: make([]bool, len(install.Systems))}
+	e := &exportDialog{title: title, files: files, toZip: a.exportToZip, folders: make([]ui.Field, len(export.Layouts)), systems: make([]bool, len(install.Systems))}
 	for i := range e.systems {
 		e.systems[i] = true
 	}
@@ -55,14 +56,15 @@ func (a *app) openExport(title string, files []string) {
 				dir = filepath.Dir(t.ROMs)
 			}
 		}
-		e.folders[i].set(dir)
+		e.folders[i].Set(dir)
 	}
-	e.zipDir.set(a.exportZipDir)
-	a.exp, a.focus, a.popup = e, nil, nil
+	e.zipDir.Set(a.exportZipDir)
+	a.exp, a.popup = e, nil
+	a.focusOn(nil)
 }
 
 // folder is the field of the folder the export writes into.
-func (e *exportDialog) folder() *field {
+func (e *exportDialog) folder() *ui.Field {
 	if e.toZip {
 		return &e.zipDir
 	}
@@ -72,7 +74,7 @@ func (e *exportDialog) folder() *field {
 // folderOK reports whether the export's folder will do: the layout's
 // root (its ROM and BIOS folders there), or any folder for a ZIP.
 func (e *exportDialog) folderOK() bool {
-	dir := e.folder().text
+	dir := e.folder().Text
 	if dir == "" {
 		return false
 	}
@@ -100,7 +102,7 @@ func (e *exportDialog) ready() bool { return e.folderOK() && len(e.chosen()) > 0
 func (a *app) runExport() {
 	e := a.exp
 	l := export.Layouts[e.layout]
-	dir := e.folder().text
+	dir := e.folder().Text
 	args := []string{"export", "--to", l.Name, "--dir", dir, "--systems", strings.Join(e.chosen(), ",")}
 	if e.toZip {
 		args = append(args, "--zip")
@@ -131,7 +133,8 @@ func (a *app) runExport() {
 	}
 	a.saveState()
 	run := func() {
-		a.exp, a.focus = nil, nil
+		a.exp = nil
+		a.focusOn(nil)
 		a.runDoszer(e.title, args, nil)
 	}
 	if prune {
@@ -142,13 +145,10 @@ func (a *app) runExport() {
 }
 
 func (a *app) exportKey(sc int32, ctrl bool) {
-	if a.focus != nil && sc != scEscape && sc != scReturn && a.focus.key(sc, ctrl) {
-		return
-	}
 	switch sc {
 	case scEscape:
-		if a.focus != nil {
-			a.focus = nil
+		if a.focused() != nil {
+			a.focusOn(nil)
 		} else {
 			a.exp = nil
 		}
@@ -167,12 +167,12 @@ func (a *app) drawExport() {
 	a.layer = layerModal
 	defer func() { a.layer = layerPage }()
 	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
-	a.onClick(0, 0, a.w, a.h, func(bool) { a.focus = nil })
+	a.onClick(0, 0, a.w, a.h, func(bool) { a.focusOn(nil) })
 	w, h := min(a.w-a.px(40), a.px(720)), min(a.h-a.px(40), a.px(418))
 	x, y := (a.w-w)/2, (a.h-h)/2
 	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
 	a.round(x, y, w, h, a.px(14), colPopup)
-	a.onClick(x, y, w, h, func(bool) { a.focus = nil })
+	a.onClick(x, y, w, h, func(bool) { a.focusOn(nil) })
 	p := a.px(24)
 	a.text(a.ellipsize(e.title, w-2*p, 17, true), x+p, y+p, 17, true, colText)
 	fx := x + p + a.px(120)
@@ -187,7 +187,7 @@ func (a *app) drawExport() {
 		label := items[cur] + " ▼"
 		dx, dy := fx, ry // the closure keeps these
 		a.button(label, dx, dy, btnNormal, func() {
-			a.openPopup(dx, dy, max(a.buttonW(label), a.px(160)), items, cur, func(i int) { set(i); a.focus = nil })
+			a.openPopup(dx, dy, max(a.buttonW(label), a.px(160)), items, cur, func(i int) { set(i); a.focusOn(nil) })
 		})
 		ry += a.px(44)
 	}
@@ -218,12 +218,12 @@ func (a *app) drawExport() {
 		if e.toZip {
 			title = "ZIP's"
 		}
-		if dir, ok := pickFolder(title, folder.text); ok {
-			folder.set(dir)
+		if dir, ok := pickFolder(title, folder.Text); ok {
+			folder.Set(dir)
 		}
 	})
 	ry += a.px(36)
-	dir := folder.text
+	dir := folder.Text
 	switch {
 	case dir == "":
 	case e.toZip && e.folderOK():
@@ -280,5 +280,5 @@ func (a *app) drawExport() {
 	}
 	a.button("Export", bx, by, btnAccent, run)
 	bx -= a.buttonW("Cancel") + a.px(8)
-	a.button("Cancel", bx, by, btnNormal, func() { a.exp, a.focus = nil, nil })
+	a.button("Cancel", bx, by, btnNormal, func() { a.exp = nil; a.focusOn(nil) })
 }

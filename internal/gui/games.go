@@ -3,6 +3,7 @@ package gui
 import (
 	"bytes"
 	"errors"
+	"github.com/DemiCloud/DemiGlass/ui"
 	"image"
 	"image/draw"
 	"os/exec"
@@ -56,7 +57,7 @@ type games struct {
 	pureDOS  *puredos.DB      // the Pure DOS DAT, once loaded; nil until then (or without one)
 	pureCh   chan *puredos.DB // a load or refresh finished
 
-	search field
+	search ui.Field
 	filter string // only games whose systemLabel is this, "" for all
 	sort   sortMode
 	grid   bool
@@ -74,15 +75,15 @@ func (a *app) initGames(st guiState) {
 			a.sort = m
 		}
 	}
-	a.search = field{placeholder: "Type to search…", nav: true, onChange: func() { a.refilter(a.keepPath()) }}
-	a.focus = &a.search
+	a.search = ui.Field{Placeholder: "Type to search…", Nav: true, OnChange: func() { a.refilter(a.keepPath()) }}
+	a.focusOn(&a.search)
 }
 
 // Select selects the n-th game shown (Options.Setup).
 func (a *app) Select(n int) { a.sel = min(n, len(a.view)-1); a.reveal() }
 
 // Search types q into the search field (Options.Setup).
-func (a *app) Search(q string) { a.search.set(q); a.refilter(a.keepPath()) }
+func (a *app) Search(q string) { a.search.Set(q); a.refilter(a.keepPath()) }
 
 // Grid switches to the grid view (Options.Setup).
 func (a *app) Grid(on bool) { a.grid = on; a.reveal() }
@@ -138,7 +139,7 @@ func (a *app) scanned(r scanResult) {
 	}
 	if a.selectAfterScan != "" {
 		keep, a.selectAfterScan = a.selectAfterScan, ""
-		a.search.set("")
+		a.search.Set("")
 		a.filter = ""
 	}
 	a.refilter(keep)
@@ -149,7 +150,7 @@ func (a *app) scanned(r scanResult) {
 // refilter recomputes the view after the games, query or sort changed,
 // keeping keep (an archive path) selected if it is still shown.
 func (a *app) refilter(keep string) {
-	q := strings.ToLower(strings.TrimSpace(a.search.text))
+	q := strings.ToLower(strings.TrimSpace(a.search.Text))
 	a.view = a.view[:0]
 	for i, g := range a.list {
 		if a.filter != "" && !a.matchesFilter(&g) {
@@ -287,8 +288,8 @@ func (a *app) gamesKey(sc int32, ctrl bool) {
 	case sc == scReturn || sc == scKPEnter:
 		a.play()
 	case sc == scEscape:
-		if a.search.text != "" {
-			a.search.set("")
+		if a.search.Text != "" {
+			a.search.Set("")
 			a.refilter(a.keepPath())
 		}
 	case ctrl && sc == scG:
@@ -398,7 +399,7 @@ func (a *app) drawGames() {
 		}
 		return
 	case len(a.view) == 0:
-		a.emptyMessage("No matches", "No game matches “"+a.search.text+"” (Esc clears the search)")
+		a.emptyMessage("No matches", "No game matches “"+a.search.Text+"” (Esc clears the search)")
 		return
 	}
 	_, ay, _, ah := a.area()

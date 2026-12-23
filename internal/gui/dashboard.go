@@ -47,7 +47,7 @@ func (a *app) problem(g *library.Game, f string) bool {
 func (a *app) showGame(path string) {
 	a.show(pageGames)
 	a.filter = ""
-	a.search.set("")
+	a.search.Set("")
 	a.refilter(path)
 	a.reveal()
 }
@@ -55,7 +55,7 @@ func (a *app) showGame(path string) {
 // showFilter shows Games filtered by f.
 func (a *app) showFilter(f string) {
 	a.show(pageGames)
-	a.search.set("")
+	a.search.Set("")
 	a.Filter(f)
 }
 

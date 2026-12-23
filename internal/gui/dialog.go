@@ -3,6 +3,7 @@ package gui
 import (
 	"errors"
 	"fmt"
+	"github.com/DemiCloud/DemiGlass/ui"
 	"os"
 	"os/exec"
 	"strings"
@@ -22,9 +23,9 @@ type dialog struct {
 	lines   []string // the message, or the command line above the output
 	buttons []dialogButton
 	job     *job
-	scroll  int    // output lines scrolled up from the end
-	seen    int    // output lines last drawn: a scrolled-up view holds still as more come
-	field   *field // an input below the lines (a file name), or nil
+	scroll  int       // output lines scrolled up from the end
+	seen    int       // output lines last drawn: a scrolled-up view holds still as more come
+	field   *ui.Field // an input below the lines (a file name), or nil
 	rows    []dialogRow
 	image   *texture // shown above the lines, centred (About)
 	imageS  int32    // its size, logical pixels

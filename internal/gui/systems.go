@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/DemiCloud/DemiGlass/ui"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -406,8 +407,8 @@ func (a *app) drawSystemRow(f *systemFile, i int, x, y, w, h int32) {
 func (a *app) prepare(f systemFile) {
 	in := filepath.Join(a.sysDir.Path, filepath.FromSlash(f.File))
 	ext := filepath.Ext(in)
-	out := &field{}
-	out.set(strings.TrimSuffix(filepath.Base(in), ext) + " (games)" + ext)
+	out := &ui.Field{}
+	out.Set(strings.TrimSuffix(filepath.Base(in), ext) + " (games)" + ext)
 	kind, what := "os", "image"
 	lines := []string{
 		"Makes a copy of " + filepath.Base(in) + " that runs a game's WINDOWS.BAT at",
@@ -423,7 +424,7 @@ func (a *app) prepare(f systemFile) {
 	}
 	d := &dialog{title: "Prepare a game-ready " + what, lines: lines, field: out}
 	run := func() {
-		name := strings.TrimSpace(out.text)
+		name := strings.TrimSpace(out.Text)
 		if name == "" || strings.ContainsAny(name, `/\`) {
 			a.say("Prepare: a file name, without folders", true)
 			return
@@ -432,9 +433,10 @@ func (a *app) prepare(f systemFile) {
 			a.rescanSystems()
 		})
 	}
-	out.onEnter = func() { a.dialog = nil; run() }
+	out.OnEnter = func() { a.dialog = nil; run() }
 	d.buttons = []dialogButton{{label: "Cancel"}, {label: "Prepare", style: btnAccent, fn: run}}
-	a.dialog, a.focus = d, out
+	a.dialog = d
+	a.focusOn(out)
 }
 
 // saveKey sets one setting in the user config file and reloads.

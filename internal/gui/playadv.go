@@ -1,6 +1,10 @@
 package gui
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/DemiCloud/DemiGlass/ui"
+)
 
 // Play (advanced): core options for one run as controls. Each control
 // left on Default is not passed; the rest become `run --option` flags, so
@@ -24,8 +28,8 @@ var advOptions = []advOption{
 
 type advDialog struct {
 	path   string
-	sel    []int // per advOptions: 0 Default, else index+1 into choices
-	cycles field // open value: auto, max, or a number
+	sel    []int    // per advOptions: 0 Default, else index+1 into choices
+	cycles ui.Field // open value: auto, max, or a number
 	diag   bool
 	flush  bool // diag_flush
 	nolink bool // diag_nolink
@@ -36,8 +40,9 @@ type advDialog struct {
 
 func (a *app) playAdvanced(path string) {
 	d := &advDialog{path: path, sel: make([]int, len(advOptions))}
-	d.cycles.placeholder = "Default"
-	a.padv, a.focus = d, nil
+	d.cycles.Placeholder = "Default"
+	a.padv = d
+	a.focusOn(nil)
 }
 
 // flags are the `run` flags for the controls changed from Default.
@@ -48,7 +53,7 @@ func (d *advDialog) flags() []string {
 			out = append(out, "--option", o.key+"="+o.choices[d.sel[i]-1].value)
 		}
 	}
-	if c := strings.TrimSpace(d.cycles.text); c != "" {
+	if c := strings.TrimSpace(d.cycles.Text); c != "" {
 		out = append(out, "--option", "cycles="+c)
 	}
 	if d.diag {
@@ -71,18 +76,16 @@ func (d *advDialog) flags() []string {
 
 func (a *app) advRun() {
 	d := a.padv
-	a.padv, a.focus = nil, nil
+	a.padv = nil
+	a.focusOn(nil)
 	a.playWith(d.path, d.fresh, d.flags())
 }
 
 func (a *app) advKey(sc int32, ctrl bool) {
-	if a.focus != nil && sc != scEscape && sc != scReturn && a.focus.key(sc, ctrl) {
-		return
-	}
 	switch sc {
 	case scEscape:
-		if a.focus != nil {
-			a.focus = nil
+		if a.focused() != nil {
+			a.focusOn(nil)
 		} else {
 			a.padv = nil
 		}
@@ -99,13 +102,13 @@ func (a *app) drawPlayAdv() {
 	a.layer = layerModal
 	defer func() { a.layer = layerPage }()
 	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
-	a.onClick(0, 0, a.w, a.h, func(bool) { a.focus = nil })
+	a.onClick(0, 0, a.w, a.h, func(bool) { a.focusOn(nil) })
 	w := min(a.w-a.px(40), a.px(460))
 	h := min(a.h-a.px(40), a.px(float64(150+44*(len(advOptions)+2)+36+144)))
 	x, y := (a.w-w)/2, (a.h-h)/2
 	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
 	a.round(x, y, w, h, a.px(14), colPopup)
-	a.onClick(x, y, w, h, func(bool) { a.focus = nil })
+	a.onClick(x, y, w, h, func(bool) { a.focusOn(nil) })
 	p := a.px(24)
 	a.text("Play (advanced)", x+p, y+p, 17, true, colText)
 	fx := x + p + a.px(110)
@@ -119,7 +122,7 @@ func (a *app) drawPlayAdv() {
 		label := items[d.sel[i]] + " ▼"
 		dx, dy, cur, idx := fx, ry, d.sel[i], i
 		a.button(label, dx, dy, btnNormal, func() {
-			a.openPopup(dx, dy, max(a.buttonW(label), a.px(160)), items, cur, func(j int) { d.sel[idx] = j; a.focus = nil })
+			a.openPopup(dx, dy, max(a.buttonW(label), a.px(160)), items, cur, func(j int) { d.sel[idx] = j; a.focusOn(nil) })
 		})
 		ry += a.px(44)
 	}
@@ -141,5 +144,5 @@ func (a *app) drawPlayAdv() {
 	bx := x + w - p - a.buttonW("Play")
 	a.button("Play", bx, by, btnAccent, a.advRun)
 	bx -= a.buttonW("Cancel") + a.px(8)
-	a.button("Cancel", bx, by, btnNormal, func() { a.padv, a.focus = nil, nil })
+	a.button("Cancel", bx, by, btnNormal, func() { a.padv = nil; a.focusOn(nil) })
 }

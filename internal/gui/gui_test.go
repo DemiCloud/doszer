@@ -2,6 +2,7 @@ package gui
 
 import (
 	"archive/zip"
+	"github.com/DemiCloud/DemiGlass/ui"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -42,7 +43,7 @@ func TestRefilter(t *testing.T) {
 		{"nothing", sortName, nil},
 	}
 	for _, tt := range tests {
-		a.search.text, a.sort = tt.query, tt.sort
+		a.search.Text, a.sort = tt.query, tt.sort
 		a.refilter("/r/c.dosz")
 		got := names()
 		if len(got) != len(tt.want) {
@@ -143,18 +144,18 @@ func TestSetupChoices(t *testing.T) {
 }
 
 func TestSortFiles(t *testing.T) {
-	g := &addGame{files: []*field{{}}}
+	g := &addGame{files: []*ui.Field{{}}}
 	g.setFiles(0, []string{"/d/Game (USA) (Disc 10).zip", "/d/Game (USA) (Disc 2).zip", "/d/Game (USA) (Disc 1).zip"})
 	g.addFile("/d/Game (USA) (Disc 2).zip") // dropped again: once
 	var got []string
 	for _, f := range g.files {
-		got = append(got, filepath.Base(f.text))
+		got = append(got, filepath.Base(f.Text))
 	}
 	want := []string{"Game (USA) (Disc 1).zip", "Game (USA) (Disc 2).zip", "Game (USA) (Disc 10).zip"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("discs = %v, want %v", got, want)
 	}
-	if n := suggestName(g.files[0].text); n != "Game" {
+	if n := suggestName(g.files[0].Text); n != "Game" {
 		t.Errorf("name = %q", n)
 	}
 }
@@ -183,7 +184,7 @@ func TestEditForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &editDialog{name: m.Name, m: m, bat: newTextArea(""), toml: newTextArea(""),
+	e := &editDialog{name: m.Name, m: m, bat: ui.NewTextArea(""), toml: ui.NewTextArea(""),
 		files: map[string]bool{"SIERRA/INSTALL.REG": true, "SIERRA/ANTARA/ANTARAR.EXE": true}}
 	e.fromManifest()
 	a := &app{edit: e}
@@ -194,7 +195,7 @@ func TestEditForm(t *testing.T) {
 	e.program, e.colors256 = "SIERRA/ANTARA/ANTARAR.EXE", true
 	a.regenerate()
 	want := "@ECHO OFF\r\nSTART /W C:\\WINDOWS\\REGEDIT.EXE /S D:\\SIERRA\\INSTALL.REG\r\nSTART /W RUNDLL DESKCP16.DLL,QUICKRES_RUNDLLENTRY 640x480x8\r\nD:\r\nCD \\SIERRA\\ANTARA\r\nSTART /W ANTARAR.EXE\r\n"
-	if got := e.bat.text(); got != strings.ReplaceAll(want, "\r", "") && got != want {
+	if got := e.bat.Text(); got != strings.ReplaceAll(want, "\r", "") && got != want {
 		t.Errorf("WINDOWS.BAT =\n%q", got)
 	}
 	// Read back, the form finds them again.
@@ -250,10 +251,10 @@ func TestEditMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &editDialog{m: m, bat: newTextArea(""), toml: newTextArea("")}
+	e := &editDialog{m: m, bat: ui.NewTextArea(""), toml: ui.NewTextArea("")}
 	e.fromManifest()
 	e.cpuYear = 1995
-	e.keys.set("(wait:1000)(enter)")
+	e.keys.Set("(wait:1000)(enter)")
 	e.toManifest()
 	if _, ok := m.Machine["cpu_cycles"]; ok || m.Machine["cpu_max_year"] != int64(1995) || m.Machine["mem_ems"] != false || m.Boot.Input != "(wait:1000)(enter)" {
 		t.Errorf("machine %v, input %q", m.Machine, m.Boot.Input)
@@ -298,47 +299,5 @@ func TestSameSizes(t *testing.T) {
 	}
 	if sameSizes(write([]byte("format = 1\nname = \"Game\"\n")), &ids, nil) {
 		t.Error("an unpadded archive kept the size")
-	}
-}
-
-func TestFieldSelection(t *testing.T) {
-	f := &field{}
-	f.set("Example Game")
-	f.key(scA, true)
-	if lo, hi := f.span(); lo != 0 || hi != len(f.text) {
-		t.Fatalf("select all: span %d,%d", lo, hi)
-	}
-	f.insert("X")
-	if f.text != "X" {
-		t.Fatalf("typing over a selection: %q", f.text)
-	}
-	f.set("abc")
-	shiftHeld = true
-	f.key(scLeft, false)
-	shiftHeld = false
-	f.key(scBackspace, false)
-	if f.text != "ab" {
-		t.Fatalf("shift+left, backspace: %q", f.text)
-	}
-}
-
-func TestTextAreaSelection(t *testing.T) {
-	ta := newTextArea("one\ntwo\nthree")
-	ta.key(scA, true, 5)
-	if got := ta.selected(); got != "one\ntwo\nthree" {
-		t.Fatalf("select all: %q", got)
-	}
-	ta.set("one\ntwo\nthree")
-	ta.row, ta.col = 0, 1
-	shiftHeld = true
-	ta.key(scDown, false, 5)
-	ta.key(scDown, false, 5)
-	shiftHeld = false
-	if got := ta.selected(); got != "ne\ntwo\nt" {
-		t.Fatalf("shift+down: %q", got)
-	}
-	ta.key(scBackspace, false, 5)
-	if got := ta.text(); got != "ohree" {
-		t.Fatalf("delete selection: %q", got)
 	}
 }

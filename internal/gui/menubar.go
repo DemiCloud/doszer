@@ -195,7 +195,7 @@ func (a *app) drop(p string) {
 	case fi.IsDir():
 		a.openBuildFolder()
 		if a.add != nil {
-			a.add.folder.set(p)
+			a.add.folder.Set(p)
 		}
 	case dump.IsArchive(p):
 		st, err := dump.Inspect(p)

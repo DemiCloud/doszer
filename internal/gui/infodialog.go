@@ -3,6 +3,7 @@ package gui
 import (
 	"archive/zip"
 	"fmt"
+	"github.com/DemiCloud/DemiGlass/ui"
 	"io"
 	"net/url"
 	"os"
@@ -86,7 +87,7 @@ type infoDialog struct {
 	// Find IDs: searching the Wikidata snapshot by hand, for a game whose
 	// archive name doesn't match a title exactly.
 	finding    bool
-	query      field
+	query      ui.Field
 	found      []wikidata.Game
 	findOnRead bool // open Find IDs once read (screenshots)
 }
@@ -122,14 +123,11 @@ func (a *app) infoKey(sc int32, ctrl bool) {
 	if d.finding {
 		switch {
 		case sc == scEscape:
-			d.finding, a.focus = false, nil
+			d.finding = false
+			a.focusOn(nil)
 		case sc == scReturn || sc == scKPEnter:
 			if len(d.found) > 0 {
 				a.saveIDs(d, d.found[0].IDs, d.found[0].Label)
-			}
-		default:
-			if a.focus == &d.query {
-				a.focus.key(sc, ctrl)
 			}
 		}
 		return
@@ -142,10 +140,10 @@ func (a *app) infoKey(sc int32, ctrl bool) {
 // startFind opens Find IDs, the search filled with the game's name.
 func (a *app) startFind(d *infoDialog) {
 	d.finding = true
-	d.query = field{placeholder: "Title", onChange: func() { d.found = wikidata.Search(d.query.text, 30) }}
-	d.query.set(d.rep.Manifest.Name)
-	d.found = wikidata.Search(d.query.text, 30)
-	a.focus = &d.query
+	d.query = ui.Field{Placeholder: "Title", OnChange: func() { d.found = wikidata.Search(d.query.Text, 30) }}
+	d.query.Set(d.rep.Manifest.Name)
+	d.found = wikidata.Search(d.query.Text, 30)
+	a.focusOn(&d.query)
 }
 
 // drawFind draws Find IDs over the body: the search, then each game it
@@ -286,7 +284,7 @@ func (a *app) drawInfo() {
 	if d.finding {
 		a.drawFind(d, x+p, top+a.px(8), w-2*p, bottom-top-a.px(8))
 		cw := a.buttonW("Back")
-		a.button("Back", x+(w-cw)/2, y+h-p-a.px(34), btnNormal, func() { d.finding, a.focus = false, nil })
+		a.button("Back", x+(w-cw)/2, y+h-p-a.px(34), btnNormal, func() { d.finding = false; a.focusOn(nil) })
 		return
 	}
 	a.pushClip(x, top, w, bottom-top)
@@ -372,7 +370,8 @@ func (a *app) saveIDs(d *infoDialog, ids manifest.IDs, name string) {
 	tmp.Write(data)
 	tmp.Close()
 	path, name := d.g.Path, d.g.Name
-	a.info, a.focus = nil, nil
+	a.info = nil
+	a.focusOn(nil)
 	title := m.Name
 	rename := title != d.g.Name && name != ""
 	a.runBackground("Saving "+name, path, done, []string{"repack", "--manifest", tmp.Name(), path, path}, func(err error) {

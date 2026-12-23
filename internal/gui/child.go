@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/DemiCloud/DemiGlass/ui"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,7 +17,7 @@ type childDialog struct {
 	parent, parentName string
 	cands              []start.Candidate
 	choice             int
-	name               field
+	name               ui.Field
 	named              bool // the name was typed, not suggested
 }
 
@@ -32,9 +33,10 @@ func (a *app) openChild(p, name string) {
 		return
 	}
 	c := &childDialog{parent: p, parentName: name, cands: cs}
-	c.name.set(programName(cs[0].Path))
-	c.name.onChange = func() { c.named = true }
-	a.child, a.focus, a.popup = c, &c.name, nil
+	c.name.Set(programName(cs[0].Path))
+	c.name.OnChange = func() { c.named = true }
+	a.child, a.popup = c, nil
+	a.focusOn(&c.name)
 }
 
 // programName suggests a game's name from its program: JEZZBALL.EXE is
@@ -49,12 +51,12 @@ func programName(p string) string {
 }
 
 func (c *childDialog) output() string {
-	return filepath.Join(filepath.Dir(c.parent), safeName(c.name.text)+".dosz")
+	return filepath.Join(filepath.Dir(c.parent), safeName(c.name.Text)+".dosz")
 }
 
 func (a *app) createChild() {
 	c := a.child
-	name := strings.TrimSpace(c.name.text)
+	name := strings.TrimSpace(c.name.Text)
 	if safeName(name) == "" {
 		return
 	}
@@ -64,7 +66,8 @@ func (a *app) createChild() {
 		args = append(args, "-f")
 	}
 	args = append(args, c.parent, c.cands[c.choice].Path, out)
-	a.child, a.focus = nil, nil
+	a.child = nil
+	a.focusOn(nil)
 	a.runDoszer("Create "+name, args, func(err error) {
 		if err == nil {
 			a.selectAfterScan = out
@@ -74,12 +77,10 @@ func (a *app) createChild() {
 }
 
 func (a *app) childKey(sc int32, ctrl bool) {
-	if a.focus != nil && sc != scEscape && sc != scReturn && sc != scKPEnter && a.focus.key(sc, ctrl) {
-		return
-	}
 	switch sc {
 	case scEscape:
-		a.child, a.focus = nil, nil
+		a.child = nil
+		a.focusOn(nil)
 	case scReturn, scKPEnter:
 		a.createChild()
 	}
@@ -116,7 +117,7 @@ func (a *app) drawChild() {
 		a.openPopup(dx, dy, max(a.buttonW(label), a.px(320)), items, c.choice, func(i int) {
 			c.choice = i
 			if !c.named {
-				c.name.set(programName(c.cands[i].Path))
+				c.name.Set(programName(c.cands[i].Path))
 			}
 		})
 	})
@@ -126,7 +127,7 @@ func (a *app) drawChild() {
 	a.drawField(&c.name, fx, ry, fw)
 	ry += a.px(36)
 	out := c.output()
-	if _, err := os.Stat(out); err == nil && safeName(c.name.text) != "" {
+	if _, err := os.Stat(out); err == nil && safeName(c.name.Text) != "" {
 		a.text(a.ellipsize("Replaces "+filepath.Base(out), fw, 12, false), fx, ry, 12, false, colShell)
 	} else {
 		a.text(a.ellipsize(filepath.Base(out), fw, 12, false), fx, ry, 12, false, colFaint)
@@ -135,10 +136,10 @@ func (a *app) drawChild() {
 	by := y + h - p - a.px(32)
 	bx := x + w - p - a.buttonW("Create")
 	var create func()
-	if safeName(strings.TrimSpace(c.name.text)) != "" {
+	if safeName(strings.TrimSpace(c.name.Text)) != "" {
 		create = a.createChild
 	}
 	a.button("Create", bx, by, btnAccent, create)
 	bx -= a.buttonW("Cancel") + a.px(8)
-	a.button("Cancel", bx, by, btnNormal, func() { a.child, a.focus = nil, nil })
+	a.button("Cancel", bx, by, btnNormal, func() { a.child = nil; a.focusOn(nil) })
 }

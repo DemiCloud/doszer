@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/DemiCloud/DemiGlass/ui"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,12 +14,12 @@ import (
 // file (the one the page writes), not the effective ones, which show as
 // placeholders.
 type settings struct {
-	fROMs             []*field // paths.roms: one field per folder
-	fSys, fSave, fDat field
-	fFloppyDat        field // build.floppy_dat
-	fSources          field
-	layoutSystems     bool     // layout.systems
-	fLayout           [3]field // layout.dos, layout.windows3x, layout.windows9x
+	fROMs             []*ui.Field // paths.roms: one field per folder
+	fSys, fSave, fDat ui.Field
+	fFloppyDat        ui.Field // build.floppy_dat
+	fSources          ui.Field
+	layoutSystems     bool        // layout.systems
+	fLayout           [3]ui.Field // layout.dos, layout.windows3x, layout.windows9x
 	defOS, defShell   string
 	ogg               int
 	saved             map[string]string // the file's values when loaded; paths.roms joined by NUL
@@ -31,15 +32,15 @@ type settings struct {
 }
 
 func (a *app) initSettings() {
-	for _, f := range []*field{&a.fSys, &a.fSave, &a.fDat, &a.fFloppyDat, &a.fSources, &a.fLayout[0], &a.fLayout[1], &a.fLayout[2]} {
-		f.onEnter = a.saveSettings
+	for _, f := range []*ui.Field{&a.fSys, &a.fSave, &a.fDat, &a.fFloppyDat, &a.fSources, &a.fLayout[0], &a.fLayout[1], &a.fLayout[2]} {
+		f.OnEnter = a.saveSettings
 	}
 }
 
 // romField is a new ROM folder field.
-func (a *app) romField(v string) *field {
-	f := &field{onEnter: a.saveSettings}
-	f.set(v)
+func (a *app) romField(v string) *ui.Field {
+	f := &ui.Field{OnEnter: a.saveSettings}
+	f.Set(v)
 	return f
 }
 
@@ -79,8 +80,8 @@ func (a *app) loadSettings() {
 	for i, k := range layoutKeys {
 		v := str(k, []string{file.Layout.DOS, file.Layout.Windows3x, file.Layout.Windows9x}[i])
 		a.saved[k] = v
-		a.fLayout[i].set(v)
-		a.fLayout[i].placeholder = []string{def.DOS, def.Windows3x, def.Windows9x}[i]
+		a.fLayout[i].Set(v)
+		a.fLayout[i].Placeholder = []string{def.DOS, def.Windows3x, def.Windows9x}[i]
 	}
 	a.layoutSystems = file.Layout.Systems
 	a.fROMs = nil
@@ -88,13 +89,13 @@ func (a *app) loadSettings() {
 		a.fROMs = append(a.fROMs, a.romField(r))
 	}
 	if len(a.fROMs) == 0 {
-		a.fROMs = []*field{a.romField("")}
+		a.fROMs = []*ui.Field{a.romField("")}
 	}
-	a.fSys.set(a.saved["paths.system"])
-	a.fSave.set(a.saved["paths.saves"])
-	a.fSources.set(a.saved["paths.sources"])
-	a.fDat.set(a.saved["build.redump_dat"])
-	a.fFloppyDat.set(a.saved["build.floppy_dat"])
+	a.fSys.Set(a.saved["paths.system"])
+	a.fSave.Set(a.saved["paths.saves"])
+	a.fSources.Set(a.saved["paths.sources"])
+	a.fDat.Set(a.saved["build.redump_dat"])
+	a.fFloppyDat.Set(a.saved["build.floppy_dat"])
 	a.defOS, a.defShell = a.saved["defaults.os"], a.saved["defaults.shell"]
 	a.ogg = file.Build.OggQuality
 
@@ -106,36 +107,36 @@ func (a *app) loadSettings() {
 			}
 		}
 	}
-	a.fROMs[0].placeholder = a.defaultHint("paths.roms")
-	a.fSys.placeholder = a.defaultHint("paths.system")
-	a.fSave.placeholder = a.defaultHint("paths.saves")
-	a.fSources.placeholder = a.defaultHint("paths.sources")
-	a.fDat.placeholder = "Redump's own, embedded and updated weekly"
-	a.fFloppyDat.placeholder = "None: e.g. TOSEC's IBM PC Compatibles [IMG]"
+	a.fROMs[0].Placeholder = a.defaultHint("paths.roms")
+	a.fSys.Placeholder = a.defaultHint("paths.system")
+	a.fSave.Placeholder = a.defaultHint("paths.saves")
+	a.fSources.Placeholder = a.defaultHint("paths.sources")
+	a.fDat.Placeholder = "Redump's own, embedded and updated weekly"
+	a.fFloppyDat.Placeholder = "None: e.g. TOSEC's IBM PC Compatibles [IMG]"
 }
 
 // form is the page's values, keyed like the config file.
 func (a *app) form() map[string]string {
 	var roms []string
 	for _, f := range a.fROMs {
-		if t := strings.TrimSpace(f.text); t != "" {
+		if t := strings.TrimSpace(f.Text); t != "" {
 			roms = append(roms, t)
 		}
 	}
 	m := map[string]string{
 		"paths.roms":        strings.Join(roms, "\x00"),
-		"paths.system":      a.fSys.text,
-		"paths.saves":       a.fSave.text,
-		"paths.sources":     a.fSources.text,
-		"build.redump_dat":  a.fDat.text,
-		"build.floppy_dat":  a.fFloppyDat.text,
+		"paths.system":      a.fSys.Text,
+		"paths.saves":       a.fSave.Text,
+		"paths.sources":     a.fSources.Text,
+		"build.redump_dat":  a.fDat.Text,
+		"build.floppy_dat":  a.fFloppyDat.Text,
 		"defaults.os":       a.defOS,
 		"defaults.shell":    a.defShell,
 		"build.ogg_quality": strconv.Itoa(a.ogg),
 		"layout.systems":    strconv.FormatBool(a.layoutSystems),
 	}
 	for i, k := range layoutKeys {
-		m[k] = strings.TrimSpace(a.fLayout[i].text)
+		m[k] = strings.TrimSpace(a.fLayout[i].Text)
 	}
 	return m
 }
@@ -152,7 +153,7 @@ func (a *app) settingsChanged() bool {
 	return false
 }
 
-// defaultHint is a folder field's placeholder: what doszer uses unset.
+// defaultHint is a folder field's Placeholder: what doszer uses unset.
 func (a *app) defaultHint(k string) string {
 	if k == "paths.saves" && !config.Configured() {
 		return "None: a temporary folder, deleted after each game"
@@ -211,7 +212,8 @@ func (a *app) saveSettings() {
 				return
 			}
 		}
-		a.focus, a.settingsOpen = nil, false
+		a.settingsOpen = false
+		a.focusOn(nil)
 		a.say("Saved to "+p, false)
 		a.reload()
 	})
@@ -220,7 +222,8 @@ func (a *app) saveSettings() {
 // openSettings opens the Settings dialog on the configuration's values.
 func (a *app) openSettings() {
 	a.loadSettings()
-	a.settingsOpen, a.settingsScroll, a.popup, a.focus = true, 0, nil, nil
+	a.settingsOpen, a.settingsScroll, a.popup = true, 0, nil
+	a.focusOn(nil)
 }
 
 // closeSettings closes the dialog, asking first if there are unsaved
@@ -228,12 +231,14 @@ func (a *app) openSettings() {
 func (a *app) closeSettings() {
 	if a.settingsChanged() {
 		a.confirm("Discard your changes?", "Discard", func() {
-			a.settingsOpen, a.focus = false, nil
+			a.settingsOpen = false
+			a.focusOn(nil)
 			a.loadSettings()
 		}, "The settings you changed aren't saved.")
 		return
 	}
-	a.settingsOpen, a.focus = false, nil
+	a.settingsOpen = false
+	a.focusOn(nil)
 }
 
 // drawSettingsDialog draws Settings as a modal dialog: the form scrolls,
@@ -343,7 +348,7 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 	// Folders.
 	y += a.px(10)
 	y = a.heading("Folders", x, y)
-	folder := func(name, k string, f *field) {
+	folder := func(name, k string, f *ui.Field) {
 		label(name)
 		bw := int32(0)
 		if canPick() {
@@ -352,13 +357,13 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 		a.drawField(f, fx, y, fw-bw)
 		if bw > 0 {
 			a.button("Browse…", fx+fw-bw+a.px(8), y, btnNormal, func() {
-				start := f.text
+				start := f.Text
 				if start == "" {
 					start = a.effective[k].Value
 				}
 				if dir, ok := pickFolder(name, start); ok {
-					f.set(dir)
-					a.focus = nil
+					f.Set(dir)
+					a.focusOn(nil)
 				}
 			})
 		}
@@ -380,30 +385,30 @@ func (a *app) drawSettings(ax, ay, aw, ah int32) {
 		bx := fx + fw - bw + a.px(8)
 		if canPick() {
 			bx += a.button("Browse…", bx, y, btnNormal, func() {
-				start := f.text
+				start := f.Text
 				if start == "" {
 					start = a.effective["paths.roms"].Value
 				}
 				if dir, ok := pickFolder("games", start); ok {
-					f.set(dir)
-					a.focus = nil
+					f.Set(dir)
+					a.focusOn(nil)
 				}
 			}) + a.px(8)
 		}
 		idx := i
 		a.button("×", bx, y, btnGhost, func() {
 			if len(a.fROMs) == 1 {
-				a.fROMs[0].set("")
+				a.fROMs[0].Set("")
 				return
 			}
 			a.fROMs = append(a.fROMs[:idx], a.fROMs[idx+1:]...)
-			a.fROMs[0].placeholder = a.defaultHint("paths.roms")
+			a.fROMs[0].Placeholder = a.defaultHint("paths.roms")
 		})
 		y += a.px(38)
 	}
 	a.button("Add a folder", fx, y-a.px(2), btnGhost, func() {
 		a.fROMs = append(a.fROMs, a.romField(""))
-		a.focus = a.fROMs[len(a.fROMs)-1]
+		a.focusOn(a.fROMs[len(a.fROMs)-1])
 	})
 	y += a.px(38)
 	overridden("paths.roms")

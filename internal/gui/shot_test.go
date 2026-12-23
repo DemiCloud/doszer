@@ -315,8 +315,8 @@ func TestScreenshot(t *testing.T) {
 			for i := range a.list {
 				if strings.Contains(a.list[i].Name, "Pad") {
 					a.openPadEditor(&a.list[i])
-					a.padEd.binding.set("enter")
-					a.padEd.label.set("Go")
+					a.padEd.binding.Set("enter")
+					a.padEd.label.Set("Go")
 					a.padBindingChanged(a.padEd)
 					a.savePadEditor()
 					break
@@ -331,9 +331,9 @@ func TestScreenshot(t *testing.T) {
 			a.openAddGame()
 			if a.add != nil {
 				a.add.useFiles = true
-				a.add.files[0].set(cue)
+				a.add.files[0].Set(cue)
 				a.addGameNext()
-				a.add.name.set("Test Game")
+				a.add.name.Set("Test Game")
 				a.addGameRun()
 			}
 		}
@@ -343,7 +343,7 @@ func TestScreenshot(t *testing.T) {
 			a.openAddGame()
 			if a.add != nil {
 				a.add.useFiles = true
-				a.add.files[0].set(cue)
+				a.add.files[0].Set(cue)
 				a.addGameNext()
 			}
 		}

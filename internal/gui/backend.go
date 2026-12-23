@@ -59,12 +59,13 @@ func (r *root) Draw(c *ui.Canvas, rc ui.Rect) {
 	a.render()
 }
 
+// Event handles e, reporting whether doszer took it; a key or text for
+// the field or text area that has the keyboard is left to DemiGlass.
 func (r *root) Event(e ui.Event) bool {
-	r.a.uiEvent(e)
-	return true
+	return r.a.uiEvent(e)
 }
 
-func (a *app) uiEvent(e ui.Event) {
+func (a *app) uiEvent(e ui.Event) bool {
 	a.dirty = true
 	heldMods = modsOf(e)
 	if a.away && e.Kind != ui.EventFocusLost {
@@ -84,13 +85,9 @@ func (a *app) uiEvent(e ui.Event) {
 		}
 		a.ui.Raise()
 	case ui.EventText:
-		if a.focusArea != nil && a.popup == nil && a.dialog == nil {
-			a.focusArea.insert(e.Text)
-		} else if a.focus != nil && a.popup == nil && (a.dialog == nil || a.focus == a.dialog.field) {
-			a.focus.insert(e.Text)
-		}
+		return !a.editing()
 	case ui.EventKey:
-		a.key(e.Key, modsOf(e))
+		return a.key(e.Key, modsOf(e))
 	case ui.EventMouseMove:
 		a.mx, a.my = e.X, e.Y
 		a.selDrag()
@@ -104,6 +101,7 @@ func (a *app) uiEvent(e ui.Event) {
 		a.mx, a.my = e.X, e.Y
 		a.mouseDown(e.Button, int(e.Clicks))
 	}
+	return true
 }
 
 // padEvent handles a controller event forwarded from the SDL thread.

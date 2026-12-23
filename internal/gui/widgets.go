@@ -168,254 +168,78 @@ func (a *app) button(label string, x, y int32, style int, fn func()) int32 {
 	return w
 }
 
-// field is an editable line of text.
-type field struct {
-	text        string
-	cur         int // caret, a byte offset
-	placeholder string
-	onEnter     func()
-	onChange    func()
-	nav         bool // Up, Down, Left, Right, Home and End move a list, not the caret (the search field)
-	selection
+// drawField draws f. Only a field on the top layer takes the keyboard
+// and clicks; one under a dialog or popup is drawn disabled.
+func (a *app) drawField(f *ui.Field, x, y, w int32) {
+	if a.layer < a.top() {
+		d := f.Disabled
+		f.Disabled = true
+		a.cv.Field(f, x, y, w)
+		f.Disabled = d
+		return
+	}
+	a.fields = append(a.fields, f)
+	a.cv.Field(f, x, y, w)
 }
 
-// pos is a caret position: a line and a byte offset in it. A field has
-// one line.
-type pos struct{ row, col int }
-
-func (p pos) before(q pos) bool { return p.row < q.row || p.row == q.row && p.col < q.col }
-
-// selection is the selected range of any text control: the fixed end,
-// and whether there is a range. Fields and text areas share it, so a
-// selection behaves the same in both.
-type selection struct {
-	anchor pos
-	on     bool
+// drawTextArea draws t in r, like drawField.
+func (a *app) drawTextArea(t *ui.TextArea, r ui.Rect) {
+	if a.layer < a.top() {
+		d := t.Disabled
+		t.Disabled = true
+		a.cv.TextArea(t, r, false)
+		t.Disabled = d
+		return
+	}
+	a.areas = append(a.areas, t)
+	a.cv.TextArea(t, r, a.cv.Focused(t))
 }
 
-// shiftHeld is whether Shift was down for the key being handled.
-var shiftHeld bool
-
-// begin is called before the caret at cur moves: Shift keeps or starts
-// a selection there, anything else drops it.
-func (s *selection) begin(cur pos) {
-	if !shiftHeld {
-		s.on = false
-	} else if !s.on {
-		s.anchor, s.on = cur, true
+// focusOn gives the keyboard to f (a *ui.Field or *ui.TextArea); nil takes it away.
+func (a *app) focusOn(f ui.Focusable) {
+	if u := uiApp.Load(); u != nil {
+		u.Focus(f)
 	}
 }
 
-// bounds orders the selection's ends; with no selection both are cur.
-func (s *selection) bounds(cur pos) (lo, hi pos) {
-	if !s.on {
-		return cur, cur
+// focused is the field that has the keyboard, among those drawn last, or nil.
+func (a *app) focused() *ui.Field {
+	if a.cv == nil {
+		return nil
 	}
-	if cur.before(s.anchor) {
-		return cur, s.anchor
+	for _, f := range a.fields {
+		if a.cv.Focused(f) {
+			return f
+		}
 	}
-	return s.anchor, cur
+	return nil
 }
 
-// clipboard puts text on the clipboard.
-func clipboard(text string) {
-	if text != "" {
-		setClip(text)
+// focusedArea is the text area that has the keyboard, or nil.
+func (a *app) focusedArea() *ui.TextArea {
+	if a.cv == nil {
+		return nil
 	}
-}
-
-func (f *field) set(s string) { f.text, f.cur, f.on = s, len(s), false }
-
-// span is the selected byte range.
-func (f *field) span() (int, int) {
-	lo, hi := f.bounds(pos{0, f.cur})
-	return min(lo.col, len(f.text)), min(hi.col, len(f.text))
-}
-
-// deleteSel removes the selection, reporting whether there was one.
-func (f *field) deleteSel() bool {
-	lo, hi := f.span()
-	f.on = false
-	if lo == hi {
-		return false
-	}
-	f.text, f.cur = f.text[:lo]+f.text[hi:], lo
-	return true
-}
-
-// move sets the caret, extending the selection while Shift is held.
-func (f *field) move(to int) {
-	f.begin(pos{0, f.cur})
-	f.cur = to
-}
-
-func (f *field) insert(s string) {
-	f.deleteSel()
-	s = strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\r' || r == '\t' {
-			return -1
-		}
-		return r
-	}, s)
-	f.text = f.text[:f.cur] + s + f.text[f.cur:]
-	f.cur += len(s)
-	if f.onChange != nil {
-		f.onChange()
-	}
-}
-
-// key handles an editing key, reporting whether it was one.
-func (f *field) key(sc int32, ctrl bool) bool {
-	changed := false
-	switch sc {
-	case scA:
-		if !ctrl {
-			return false
-		}
-		f.anchor, f.cur, f.on = pos{}, len(f.text), true
-		return true
-	case scC, scX:
-		if !ctrl {
-			return false
-		}
-		if lo, hi := f.span(); lo != hi {
-			clipboard(f.text[lo:hi])
-			if sc == scX {
-				f.deleteSel()
-				changed = true
-			}
-		}
-	case scBackspace:
-		if f.deleteSel() {
-			changed = true
-		} else if f.cur > 0 {
-			if ctrl {
-				f.text, f.cur = f.text[f.cur:], 0
-			} else {
-				_, n := utf8.DecodeLastRuneInString(f.text[:f.cur])
-				f.text = f.text[:f.cur-n] + f.text[f.cur:]
-				f.cur -= n
-			}
-			changed = true
-		}
-	case scDelete:
-		if f.deleteSel() {
-			changed = true
-		} else if f.cur < len(f.text) {
-			_, n := utf8.DecodeRuneInString(f.text[f.cur:])
-			f.text = f.text[:f.cur] + f.text[f.cur+n:]
-			changed = true
-		}
-	case scLeft:
-		if f.nav {
-			return false
-		}
-		if lo, hi := f.span(); lo != hi && !shiftHeld {
-			f.move(lo)
-		} else if f.cur > 0 {
-			_, n := utf8.DecodeLastRuneInString(f.text[:f.cur])
-			f.move(f.cur - n)
-		}
-	case scRight:
-		if f.nav {
-			return false
-		}
-		if lo, hi := f.span(); lo != hi && !shiftHeld {
-			f.move(hi)
-		} else if f.cur < len(f.text) {
-			_, n := utf8.DecodeRuneInString(f.text[f.cur:])
-			f.move(f.cur + n)
-		}
-	case scHome:
-		if f.nav {
-			return false
-		}
-		f.move(0)
-	case scEnd:
-		if f.nav {
-			return false
-		}
-		f.move(len(f.text))
-	case scV:
-		if !ctrl {
-			return false
-		}
-		f.insert(clipText())
-		return true
-	case scReturn, scKPEnter:
-		if f.onEnter == nil {
-			return false
-		}
-		f.onEnter()
-	default:
-		return false
-	}
-	if changed && f.onChange != nil {
-		f.onChange()
-	}
-	return true
-}
-
-// drawField draws f in a box and makes a click focus it.
-func (a *app) drawField(f *field, x, y, w int32) {
-	h := a.px(32)
-	focused := a.focus == f
-	border := colLine
-	if focused {
-		border = colAccent
-	}
-	a.outline(x, y, w, h, a.px(6), a.px(1), border, colField)
-	lh := a.lineHeight(13, false)
-	ty := y + (h-lh)/2
-	inner := w - a.px(24)
-	a.pushClip(x+a.px(8), y, w-a.px(16), h)
-	defer a.popClip()
-	if f.text == "" {
-		a.text(a.ellipsize(f.placeholder, inner, 13, false), x+a.px(12), ty, 13, false, colFaint)
-		if focused {
-			a.fill(x+a.px(12), ty, a.px(1.5), lh, colAccent)
-		}
-	} else {
-		// Scrolled so the caret stays in view.
-		cx := a.textWidth(f.text[:f.cur], 13, false)
-		shift := int32(0)
-		if focused {
-			shift = max(0, cx-inner)
-		}
-		tx := x + a.px(12) - shift
-		if lo, hi := f.span(); focused && lo != hi {
-			x0 := a.textWidth(f.text[:lo], 13, false)
-			a.fill(tx+x0, ty, a.textWidth(f.text[:hi], 13, false)-x0, lh, colSel)
-		}
-		a.text(f.text, tx, ty, 13, false, colText)
-		if focused {
-			a.fill(tx+cx, ty, a.px(1.5), lh, colAccent)
+	for _, t := range a.areas {
+		if a.cv.Focused(t) {
+			return t
 		}
 	}
-	a.clipHit(x, y, w, h, func(bool) {
-		a.focus, a.focusArea = f, nil
-		f.on = false
-		// The caret goes where the click was.
-		rel := a.mx - (x + a.px(12))
-		if focused {
-			rel += max(0, a.textWidth(f.text[:f.cur], 13, false)-inner)
-		}
-		f.cur = len(f.text)
-		for i := range f.text {
-			if a.textWidth(f.text[:i], 13, false) >= rel {
-				f.cur = i
-				break
-			}
-		}
-	})
+	return nil
 }
+
+// focusedIs is whether f has the keyboard.
+func (a *app) focusedIs(f *ui.Field) bool { return a.cv != nil && a.cv.Focused(f) }
+
+// editing is whether a text field or area has the keyboard.
+func (a *app) editing() bool { return a.focused() != nil || a.focusedArea() != nil }
 
 func (a *app) blur() {
-	if a.focus != nil && a.focus != &a.search {
-		a.focus = nil
+	if f := a.focused(); f != nil && f != &a.search {
+		a.focusOn(nil)
 	}
 	if a.page == pageGames {
-		a.focus = &a.search
+		a.focusOn(&a.search)
 	}
 }
 
@@ -554,8 +378,39 @@ func (a *app) drawPopupLevel(p *popup) {
 	}
 }
 
+// textKey is whether the field or text area that has the keyboard uses
+// the key: DemiGlass edits with it, so doszer leaves it alone.
+func (a *app) textKey(sc int32, ctrl bool) bool {
+	if sc == scEscape {
+		return false
+	}
+	if ctrl && (sc == scA || sc == scC || sc == scX || sc == scV || sc == scZ || sc == scY) {
+		return a.editing()
+	}
+	if f := a.focused(); f != nil && !f.Disabled {
+		switch sc {
+		case scBackspace, scDelete:
+			return !f.ReadOnly
+		case scLeft, scRight, scHome, scEnd:
+			return !f.Nav
+		case scReturn, scKPEnter:
+			return f.OnEnter != nil && !f.ReadOnly
+		}
+		return false
+	}
+	if t := a.focusedArea(); t != nil && !t.Disabled {
+		switch sc {
+		case scBackspace, scDelete, scLeft, scRight, scUp, scDown, scHome, scEnd, scPageUp, scPageDown, scReturn, scKPEnter, scTab:
+			return true
+		}
+	}
+	return false
+}
+
 // SDL scancodes.
 const (
+	scY         = 28
+	scZ         = 29
 	scA         = 4
 	scG         = 10
 	scC         = 6
@@ -900,7 +755,7 @@ func (a *app) copyText(text string) {
 	if text == "" {
 		return
 	}
-	clipboard(text)
+	setClip(text)
 	a.say("Copied", false)
 }
 

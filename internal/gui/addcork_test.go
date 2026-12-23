@@ -43,14 +43,14 @@ title = "Example Game"
 	}
 	a := &app{}
 	g := &addGame{useCork: true, dests: []string{"roms"}}
-	g.cork.set(m)
+	g.cork.Set(m)
 	a.add = g
 	a.addGameCorkNext()
-	if g.page != 4 || g.name.text != "Example Game" || len(g.corkPh) != 1 || g.corkPh[0].val.text != "640x480" {
-		t.Errorf("page %d, name %q, placeholders %v, message %q", g.page, g.name.text, g.corkPh, a.message)
+	if g.page != 4 || g.name.Text != "Example Game" || len(g.corkPh) != 1 || g.corkPh[0].val.Text != "640x480" {
+		t.Errorf("page %d, name %q, placeholders %v, message %q", g.page, g.name.Text, g.corkPh, a.message)
 	}
 
-	g.cork.set(filepath.Join(t.TempDir(), "none.toml"))
+	g.cork.Set(filepath.Join(t.TempDir(), "none.toml"))
 	g.page = 0
 	a.addGameCorkNext()
 	if g.page != 0 || !a.msgErr {

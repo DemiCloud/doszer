@@ -113,29 +113,27 @@ type app struct {
 	libDirs []config.Dir // where games are listed: romDirs, or their system subfolders (config.LibraryDirs)
 	sysDir  config.Dir
 
-	page      page
-	layer     int
-	hits      []hit
-	clips     []clipRect
-	focus     *field
-	popup     *popup
-	setup     *setupDialog
-	add       *addGame
-	driveCh   chan []drive // Import's drives with their media (driveMedia)
-	edit      *editDialog
-	padEd     *padEditor
-	padArtTex *texture // the gamepad editor's controller art, for padArtKey
-	padArtKey string
-	pads      *gamepad.Set // controllers, for the gamepad editor
-	// The text area typing goes to (the editor's), and the one under the
-	// mouse (the wheel scrolls it).
-	focusArea, areaUnderMouse *textArea
-	dialog                    *dialog
-	jobs                      []*dialog // dialogs whose command is still running
-	bgWaiting                 []bgItem  // background jobs waiting their turn
-	menuAt                    func()    // the right-click menu of what was clicked last
-	rightClicking             bool      // the click being handled is a right click's
-	dragRows                  []dragRow // items a drag selection can reach, this frame
+	page          page
+	layer         int
+	hits          []hit
+	clips         []clipRect
+	fields        []*ui.Field    // the fields drawn on the top layer, last frame: which one has the keyboard
+	areas         []*ui.TextArea // and the text areas
+	popup         *popup
+	setup         *setupDialog
+	add           *addGame
+	driveCh       chan []drive // Import's drives with their media (driveMedia)
+	edit          *editDialog
+	padEd         *padEditor
+	padArtTex     *texture // the gamepad editor's controller art, for padArtKey
+	padArtKey     string
+	pads          *gamepad.Set // controllers, for the gamepad editor
+	dialog        *dialog
+	jobs          []*dialog // dialogs whose command is still running
+	bgWaiting     []bgItem  // background jobs waiting their turn
+	menuAt        func()    // the right-click menu of what was clicked last
+	rightClicking bool      // the click being handled is a right click's
+	dragRows      []dragRow // items a drag selection can reach, this frame
 
 	// Several items selected, per list.
 	gameMulti, parentMulti, sysMulti, logMulti multiSel
@@ -219,9 +217,9 @@ func Run(o Options) error {
 				a.page = p
 			}
 		}
-		a.focus = nil
+		a.focusOn(nil)
 		if a.page == pageGames {
-			a.focus = &a.search
+			a.focusOn(&a.search)
 		}
 	}
 	a.initSettings()
@@ -370,11 +368,6 @@ func (a *app) wheel(w int32) {
 		a.dialog.scroll = max(0, a.dialog.scroll+int(w)*3)
 	} else if a.info != nil && a.popup == nil {
 		a.info.scroll = max(0, a.info.scroll-w*a.px(48))
-	} else if t := a.areaUnderMouse; t != nil && a.edit != nil {
-		t.top = max(0, min(len(t.lines)-1, t.top-int(w)*3))
-		if t.row < t.top {
-			t.row = t.top
-		}
 	} else if a.add != nil && a.add.page == 2 {
 		a.add.scroll = max(0, a.add.scroll+int(w)*3)
 	} else if pe := a.padEd; pe != nil && a.popup == nil && a.mx >= pe.wheelRect[0] && a.mx < pe.wheelRect[0]+pe.wheelRect[2] && a.my >= pe.wheelRect[1] && a.my < pe.wheelRect[1]+pe.wheelRect[3] {
@@ -409,9 +402,18 @@ func (a *app) mouseDown(button uint8, clicks int) {
 	}
 }
 
-func (a *app) key(sc int32, mod uint16) {
+// key handles a key press, reporting whether doszer took it: a key the
+// focused field or text area edits with is left to DemiGlass.
+func (a *app) key(sc int32, mod uint16) bool {
 	ctrl := mod&sdl.KmodCtrl != 0
-	shiftHeld = mod&sdl.KmodShift != 0
+	if a.textKey(sc, ctrl) && !(ctrl && sc == scC && a.tsel.active) {
+		return false
+	}
+	a.keyed(sc, ctrl)
+	return true
+}
+
+func (a *app) keyed(sc int32, ctrl bool) {
 	if ctrl && sc == scC && a.tsel.active {
 		a.copyText(a.selected_())
 		return
@@ -423,9 +425,6 @@ func (a *app) key(sc int32, mod uint16) {
 		return
 	}
 	if a.dialog != nil {
-		if f := a.dialog.field; f != nil && a.focus == f && sc != scEscape && f.key(sc, ctrl) {
-			return
-		}
 		a.dialogKey(sc)
 		return
 	}
@@ -464,12 +463,9 @@ func (a *app) key(sc int32, mod uint16) {
 		return
 	}
 	if a.settingsOpen {
-		if a.focus != nil && sc != scEscape && a.focus.key(sc, ctrl) {
-			return
-		}
 		if sc == scEscape {
-			if a.focus != nil {
-				a.focus = nil
+			if a.focused() != nil {
+				a.focusOn(nil)
 			} else {
 				a.closeSettings()
 			}
@@ -477,9 +473,6 @@ func (a *app) key(sc int32, mod uint16) {
 		return
 	}
 	if a.add != nil {
-		if a.focus != nil && sc != scEscape && a.focus.key(sc, ctrl) {
-			return
-		}
 		a.addGameKey(sc)
 		return
 	}
@@ -512,9 +505,6 @@ func (a *app) key(sc int32, mod uint16) {
 		a.refresh()
 		return
 	}
-	if a.focus != nil && a.focus.key(sc, ctrl) {
-		return
-	}
 	switch a.page {
 	case pageGames:
 		a.gamesKey(sc, ctrl)
@@ -542,9 +532,9 @@ func (a *app) show(p page) {
 	if inLibrary(p) {
 		a.libView = p
 	}
-	a.focus = nil
+	a.focusOn(nil)
 	if p == pageGames {
-		a.focus = &a.search
+		a.focusOn(&a.search)
 	}
 }
 
@@ -574,7 +564,7 @@ func (a *app) render() {
 	a.hits = a.hits[:0]
 	a.selHits = a.selHits[:0]
 	a.dragRows = a.dragRows[:0]
-	a.areaUnderMouse = nil
+	a.fields, a.areas = a.fields[:0], a.areas[:0]
 	clear(a.selText)
 	clear(a.selSeps)
 	a.layer = layerPage

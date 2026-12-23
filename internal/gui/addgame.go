@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/DemiCloud/DemiGlass/ui"
 	"github.com/DemiCloud/doszer/internal/repack"
 	"os"
 	"os/exec"
@@ -31,8 +32,8 @@ type addGame struct {
 	useFiles    bool
 	drive       int
 	discs       int
-	files       []*field
-	name        field
+	files       []*ui.Field
+	name        ui.Field
 	boot        int // index into bootChoices
 	audio       int // 0 Ogg Vorbis, 1 WAV
 	dest        int // index into dests
@@ -45,13 +46,13 @@ type addGame struct {
 
 	// From a Cork manifest: the files are its discs; page 4 asks what it offers.
 	useCork  bool
-	cork     field
+	cork     ui.Field
 	corkComp []corkComp
 	corkPh   []corkPh
 
 	// Build a folder: game files already on disk, built where they are.
 	useFolder   bool
-	folder      field
+	folder      ui.Field
 	hasManifest bool // it has a DOSZ.TOML: init isn't run
 	kind        int  // Build a folder: 0 a game (.dosz), 1 a parent (.dosp), files games share
 
@@ -87,7 +88,7 @@ type corkComp struct {
 
 type corkPh struct {
 	corkinstall.Placeholder
-	val field
+	val ui.Field
 }
 
 var bootChoices = []struct{ label, flag string }{
@@ -112,17 +113,17 @@ func (a *app) openAddGame() {
 	// The CDs' labels, read in the background: a drive spinning up
 	// doesn't hold up the window.
 	go func(ds []drive) { a.driveCh <- driveMedia(ds) }(g.drives)
-	g.files = []*field{{placeholder: "A disc image, a floppy image or a game's archive"}}
-	g.name.placeholder = "The game's name"
-	g.cork.placeholder = "The Cork manifest (.toml)"
-	g.name.onChange = func() { g.named = true }
+	g.files = []*ui.Field{{Placeholder: "A disc image, a floppy image or a game's archive"}}
+	g.name.Placeholder = "The game's name"
+	g.cork.Placeholder = "The Cork manifest (.toml)"
+	g.name.OnChange = func() { g.named = true }
 	// Where it can go: each ROM folder (its system's subfolder in it, by
 	// the layout, once init has chosen the boot model).
 	for _, d := range a.romDirs {
 		g.dests = append(g.dests, d.Path)
 	}
 	a.add, a.popup = g, nil
-	a.focus = nil
+	a.focusOn(nil)
 }
 
 // openBuildFolder starts the flow on a folder of the game's files.
@@ -130,9 +131,9 @@ func (a *app) openBuildFolder() {
 	a.openAddGame()
 	if g := a.add; g != nil {
 		g.useFolder, g.useFiles = true, false
-		g.folder.placeholder = "The folder with the game's files (and its discs)"
+		g.folder.Placeholder = "The folder with the game's files (and its discs)"
 		g.install = false
-		a.focus = &g.folder
+		a.focusOn(&g.folder)
 	}
 }
 
@@ -206,7 +207,7 @@ func (a *app) addGameKey(sc int32) {
 func (a *app) addGameNext() {
 	g := a.add
 	if g.useFolder {
-		dir := strings.TrimSpace(g.folder.text)
+		dir := strings.TrimSpace(g.folder.Text)
 		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 			a.say("Choose the game's folder first", true)
 			return
@@ -217,18 +218,18 @@ func (a *app) addGameNext() {
 			g.hasManifest, name = true, m.Name
 		}
 		if !g.named {
-			g.name.set(name)
+			g.name.Set(name)
 		}
 		// A folder of only discs needs installing; an installed game not.
 		g.install = !flow.HasInstalledPrograms(dir)
 		g.named, g.page = false, 1
-		a.focus = &g.name
+		a.focusOn(&g.name)
 		return
 	}
 	if g.useFiles {
-		var files []*field
+		var files []*ui.Field
 		for _, f := range g.files {
-			if strings.TrimSpace(f.text) != "" {
+			if strings.TrimSpace(f.Text) != "" {
 				files = append(files, f)
 			}
 		}
@@ -237,7 +238,7 @@ func (a *app) addGameNext() {
 			return
 		}
 		for _, f := range files {
-			if _, err := os.Stat(strings.TrimSpace(f.text)); err != nil {
+			if _, err := os.Stat(strings.TrimSpace(f.Text)); err != nil {
 				a.say(err.Error(), true)
 				return
 			}
@@ -248,11 +249,11 @@ func (a *app) addGameNext() {
 			return
 		}
 		if !g.named {
-			g.name.set(suggestName(strings.TrimSpace(files[0].text)))
+			g.name.Set(suggestName(strings.TrimSpace(files[0].Text)))
 		}
 		// A game's archive holds it installed: no setup to run.
 		for _, f := range files {
-			if p := strings.TrimSpace(f.text); dump.IsArchive(p) {
+			if p := strings.TrimSpace(f.Text); dump.IsArchive(p) {
 				if k, err := dump.ArchiveKind(p); err == nil && k == dump.ArchiveFiles {
 					g.install = false
 				}
@@ -264,18 +265,18 @@ func (a *app) addGameNext() {
 			return
 		}
 		if !g.named && g.drives[g.drive].label != "" && runtime.GOOS == "windows" {
-			g.name.set(suggestName(g.drives[g.drive].label))
+			g.name.Set(suggestName(g.drives[g.drive].label))
 		}
 	}
 	g.named = false
 	g.page = 1
-	a.focus = &g.name
+	a.focusOn(&g.name)
 }
 
 // addGameRun runs the commands.
 func (a *app) addGameRun() {
 	g := a.add
-	name := safeName(g.name.text)
+	name := safeName(g.name.Text)
 	if name == "" {
 		a.say("The game needs a name", true)
 		return
@@ -284,7 +285,7 @@ func (a *app) addGameRun() {
 	temp := srcs.Path == "" && !g.useFolder
 	src := filepath.Join(srcs.Path, name)
 	if g.useFolder {
-		src = strings.TrimSpace(g.folder.text)
+		src = strings.TrimSpace(g.folder.Text)
 	}
 	if temp {
 		dir, err := os.MkdirTemp("", "doszer-source-")
@@ -294,7 +295,7 @@ func (a *app) addGameRun() {
 		}
 		src = filepath.Join(dir, name)
 	}
-	fo := flow.Options{Name: g.name.text, Source: src, Folder: g.useFolder, Init: !g.hasManifest,
+	fo := flow.Options{Name: g.name.Text, Source: src, Folder: g.useFolder, Init: !g.hasManifest,
 		Boot: bootChoices[g.boot].flag, SystemDir: a.o.SystemDir}
 	if g.audio == 1 {
 		fo.Audio = "wav"
@@ -303,13 +304,13 @@ func (a *app) addGameRun() {
 	case g.useFolder:
 	case g.useFiles:
 		for _, f := range g.files {
-			fo.Files = append(fo.Files, strings.TrimSpace(f.text))
+			fo.Files = append(fo.Files, strings.TrimSpace(f.Text))
 		}
 	default:
 		fo.Drive, fo.Floppy, fo.Discs = g.drives[g.drive].path, g.drives[g.drive].floppy, g.discs
 	}
 	steps := flowSteps(flow.Prepare(fo))
-	plan := &addPlan{name: g.name.text, src: src, root: g.dests[g.dest], file: name + g.ext(), temp: temp, keep: (g.keep || g.useFolder) && !temp, folder: g.useFolder, flatten: g.flatten, embed: g.embed}
+	plan := &addPlan{name: g.name.Text, src: src, root: g.dests[g.dest], file: name + g.ext(), temp: temp, keep: (g.keep || g.useFolder) && !temp, folder: g.useFolder, flatten: g.flatten, embed: g.embed}
 	if !g.install {
 		// An installed game in a folder: choose (or change) what it starts
 		// with before building.
@@ -559,10 +560,10 @@ func (a *app) drawAddGame() {
 		place("Next", btnAccent, a.addGameNext)
 	case 1:
 		place("Build", btnAccent, a.addGameRun)
-		place("Back", btnNormal, func() { g.page = 0; a.focus = nil })
+		place("Back", btnNormal, func() { g.page = 0; a.focusOn(nil) })
 	case 4:
 		place("Build", btnAccent, a.addGameCorkRun)
-		place("Back", btnNormal, func() { g.page = 0; a.focus = nil })
+		place("Back", btnNormal, func() { g.page = 0; a.focusOn(nil) })
 	case 2:
 		if g.windows9x && len(g.candidates) > 0 {
 			a.checkbox(x+p, by, g.colors256, "256 colours", func() { g.colors256 = !g.colors256 })
@@ -626,12 +627,12 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 		if bw > 0 {
 			a.button("Browse…", x+w-bw+a.px(8), y, btnNormal, func() {
 				// From the sources folder, where imported discs are.
-				start := strings.TrimSpace(g.folder.text)
+				start := strings.TrimSpace(g.folder.Text)
 				if start == "" {
 					start = config.SourcesDirOf(a.cfg).Path
 				}
 				if p, ok := pickFolder("game's", start); ok {
-					g.folder.set(p)
+					g.folder.Set(p)
 				}
 			})
 		}
@@ -704,7 +705,7 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 		if bw > 0 {
 			a.button("Browse…", x+w-bw+a.px(8), y, btnNormal, func() {
 				if paths := pickFiles("Choose the manifest", fileCork); len(paths) > 0 {
-					g.cork.set(paths[0])
+					g.cork.Set(paths[0])
 				}
 			})
 		}
@@ -728,8 +729,8 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 		y += a.px(38)
 	}
 	a.button("Add another disc", x, y, btnGhost, func() {
-		g.files = append(g.files, &field{placeholder: "Disc " + itoa(len(g.files)+1) + "'s .cue"})
-		a.focus = g.files[len(g.files)-1]
+		g.files = append(g.files, &ui.Field{Placeholder: "Disc " + itoa(len(g.files)+1) + "'s .cue"})
+		a.focusOn(g.files[len(g.files)-1])
 	})
 	return y + a.px(40)
 }
@@ -737,10 +738,10 @@ func (a *app) addGameSource(g *addGame, x, y, w int32) int32 {
 // setFiles puts paths in the disc list: the first in field i, the rest
 // added, then the list sorted by name (Disc 1, Disc 2, ... Disc 10).
 func (g *addGame) setFiles(i int, paths []string) {
-	g.files[i].set(paths[0])
+	g.files[i].Set(paths[0])
 	for _, p := range paths[1:] {
-		f := &field{}
-		f.set(p)
+		f := &ui.Field{}
+		f.Set(p)
 		g.files = append(g.files, f)
 	}
 	g.sortFiles()
@@ -749,14 +750,14 @@ func (g *addGame) setFiles(i int, paths []string) {
 // addFile adds a disc (a drop), into an empty field if there is one.
 func (g *addGame) addFile(p string) {
 	for _, f := range g.files {
-		if strings.TrimSpace(f.text) == "" {
-			f.set(p)
+		if strings.TrimSpace(f.Text) == "" {
+			f.Set(p)
 			g.sortFiles()
 			return
 		}
 	}
-	f := &field{}
-	f.set(p)
+	f := &ui.Field{}
+	f.Set(p)
 	g.files = append(g.files, f)
 	g.sortFiles()
 }
@@ -765,9 +766,9 @@ func (g *addGame) addFile(p string) {
 // fields last, dropping duplicates.
 func (g *addGame) sortFiles() {
 	seen := map[string]bool{}
-	var full, empty []*field
+	var full, empty []*ui.Field
 	for _, f := range g.files {
-		t := strings.TrimSpace(f.text)
+		t := strings.TrimSpace(f.Text)
 		switch {
 		case t == "":
 			empty = append(empty, f)
@@ -777,7 +778,7 @@ func (g *addGame) sortFiles() {
 		}
 	}
 	sort.SliceStable(full, func(i, j int) bool {
-		return naturalLess(filepath.Base(full[i].text), filepath.Base(full[j].text))
+		return naturalLess(filepath.Base(full[i].Text), filepath.Base(full[j].Text))
 	})
 	if len(full) > 0 && len(empty) > 0 {
 		empty = empty[:0]
@@ -877,10 +878,10 @@ func (a *app) addGameOptions(g *addGame, x, y, w int32) int32 {
 		y += a.px(4)
 	}
 
-	out := filepath.Join(g.dests[g.dest], safeName(g.name.text)+g.ext())
+	out := filepath.Join(g.dests[g.dest], safeName(g.name.Text)+g.ext())
 	if a.cfg.Layout.Systems { // the folder waits on init's boot model
 		note(filepath.Join("(its system's folder)", filepath.Base(out)), colFaint)
-	} else if _, err := os.Stat(out); err == nil && safeName(g.name.text) != "" {
+	} else if _, err := os.Stat(out); err == nil && safeName(g.name.Text) != "" {
 		note("Replaces "+filepath.Base(out), colShell)
 	} else {
 		note(filepath.Base(out), colFaint)
@@ -909,7 +910,7 @@ func (a *app) addGameOptions(g *addGame, x, y, w int32) int32 {
 	} else {
 		a.checkbox(fx, y, g.keep, "", func() { g.keep = !g.keep })
 		y += a.px(38)
-		note(filepath.Join(srcs.Path, safeName(g.name.text)), colFaint)
+		note(filepath.Join(srcs.Path, safeName(g.name.Text)), colFaint)
 	}
 	return y
 }
@@ -991,7 +992,7 @@ func (g *addGame) ext() string {
 // addGameCorkNext reads the manifest and moves to what it offers.
 func (a *app) addGameCorkNext() {
 	g := a.add
-	path := strings.TrimSpace(g.cork.text)
+	path := strings.TrimSpace(g.cork.Text)
 	if path == "" {
 		a.say("Choose the manifest first", true)
 		return
@@ -1007,17 +1008,17 @@ func (a *app) addGameCorkNext() {
 	}
 	for _, ph := range phs {
 		q := corkPh{Placeholder: ph}
-		q.val.set(ph.Default)
+		q.val.Set(ph.Default)
 		g.corkPh = append(g.corkPh, q)
 	}
 	if !g.named {
 		if title == "" {
 			title = suggestName(path)
 		}
-		g.name.set(title)
+		g.name.Set(title)
 	}
 	g.named, g.page = false, 4
-	a.focus = &g.name
+	a.focusOn(&g.name)
 }
 
 // addGameCork asks for the manifest's components and placeholders.
@@ -1047,7 +1048,7 @@ func (a *app) addGameCork(g *addGame, x, y, w, bottom int32) int32 {
 	for i := range g.corkPh {
 		ph := &g.corkPh[i]
 		a.text(a.ellipsize(ph.Name, labelW-a.px(8), 13, false), x, y+a.px(7), 13, false, colText)
-		ph.val.placeholder = ph.Description
+		ph.val.Placeholder = ph.Description
 		a.drawField(&ph.val, fx, y, fw)
 		y += a.px(40)
 	}
@@ -1057,14 +1058,14 @@ func (a *app) addGameCork(g *addGame, x, y, w, bottom int32) int32 {
 // addGameCorkRun runs doszer make --cork.
 func (a *app) addGameCorkRun() {
 	g := a.add
-	name := safeName(g.name.text)
+	name := safeName(g.name.Text)
 	if name == "" {
 		a.say("The game needs a name", true)
 		return
 	}
-	fo := flow.Options{Name: g.name.text, Cork: strings.TrimSpace(g.cork.text), SystemDir: a.o.SystemDir}
+	fo := flow.Options{Name: g.name.Text, Cork: strings.TrimSpace(g.cork.Text), SystemDir: a.o.SystemDir}
 	for _, f := range g.files {
-		fo.Files = append(fo.Files, strings.TrimSpace(f.text))
+		fo.Files = append(fo.Files, strings.TrimSpace(f.Text))
 	}
 	for _, c := range g.corkComp {
 		if c.on {
@@ -1077,7 +1078,7 @@ func (a *app) addGameCorkRun() {
 	}
 	for i := range g.corkPh {
 		ph := &g.corkPh[i]
-		v := strings.TrimSpace(ph.val.text)
+		v := strings.TrimSpace(ph.val.Text)
 		if v == "" {
 			if ph.Default == "" {
 				a.say(ph.Name+" needs a value", true)
@@ -1087,7 +1088,7 @@ func (a *app) addGameCorkRun() {
 		}
 		fo.Sets = append(fo.Sets, ph.Name+"="+v)
 	}
-	plan := &addPlan{name: g.name.text, root: g.dests[g.dest], file: name + g.ext(), keep: true}
+	plan := &addPlan{name: g.name.Text, root: g.dests[g.dest], file: name + g.ext(), keep: true}
 	a.add = nil
 	a.runPlan(plan, flowSteps([]flow.Step{flow.MakeCork(fo, plan.root)}), a.added(plan))
 }

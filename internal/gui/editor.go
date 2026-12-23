@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"github.com/DemiCloud/DemiGlass/ui"
 	"image"
 	"image/draw"
 	"io"
@@ -36,19 +37,21 @@ type editDialog struct {
 	path, name string
 	m          *manifest.Manifest
 	mode       int // editSettings, editBat, editToml
-	bat, toml  *textArea
+	bat, toml  *ui.TextArea
+	batText    string // their text as opened, to tell an edit
+	tomlText   string
 	err        string
 	changed    bool // the form changed
 
 	// The form.
-	fname     field
+	fname     ui.Field
 	model     int    // 0 no runtime (DOS), 1 shell, 2 image
 	exec      string // DOS: boot.exec
 	shell, os string
 	parent    string
 	program   string // Windows: what WINDOWS.BAT starts (a path in the archive)
 	colors256 bool
-	keys      field    // boot.input: keys typed from startup
+	keys      ui.Field // boot.input: keys typed from startup
 	cpuYear   int      // [machine] cpu_max_year, 0 for none (another speed key is kept)
 	flatten   bool     // layout.flatten: once on, it stays (the files have moved)
 	embed     bool     // repack --embed: the shell's files go into the archive
@@ -104,7 +107,8 @@ func (a *app) openEditorMode(g *library.Game, mode int) {
 			bat = []byte(*f.Text)
 		}
 	}
-	e := &editDialog{path: g.Path, name: g.Name, m: m, mode: mode, bat: newTextArea(string(bat)), toml: newTextArea(string(data)), files: map[string]bool{}}
+	e := &editDialog{path: g.Path, name: g.Name, m: m, mode: mode, bat: ui.NewTextArea(string(bat)), toml: ui.NewTextArea(string(data)), files: map[string]bool{}}
+	e.batText, e.tomlText = e.bat.Text(), e.toml.Text()
 	if m.Icon != nil {
 		e.iconPath = m.Icon.Path
 	}
@@ -139,14 +143,15 @@ func (a *app) openEditorMode(g *library.Game, mode int) {
 			e.parents = append(e.parents, n)
 		}
 	}
-	a.edit, a.focus, a.focusArea, a.popup = e, nil, nil, nil
+	a.edit, a.popup = e, nil
+	a.focusOn(nil)
 	switch mode {
 	case editSettings:
-		a.focus = &e.fname
+		a.focusOn(&e.fname)
 	case editBat:
-		a.focusArea = e.bat
+		a.focusOn(e.bat)
 	case editToml:
-		a.focusArea = e.toml
+		a.focusOn(e.toml)
 	}
 }
 
@@ -282,7 +287,7 @@ func (a *app) chooseIconFile(e *editDialog) {
 // fromManifest fills the form from e.m and the WINDOWS.BAT text.
 func (e *editDialog) fromManifest() {
 	m := e.m
-	e.fname.set(m.Name)
+	e.fname.Set(m.Name)
 	e.exec, e.shell, e.os, e.parent = m.Boot.Exec, m.Boot.Shell, m.Boot.OS, m.Boot.Parent
 	switch m.Model() {
 	case manifest.ModelShell:
@@ -292,11 +297,11 @@ func (e *editDialog) fromManifest() {
 	default:
 		e.model = 0
 	}
-	p, d := start.ParseBatch(e.bat.text())
+	p, d := start.ParseBatch(e.bat.Text())
 	e.program, e.colors256 = p, d == "640x480x8"
 	e.flatten = m.Layout.Flatten
-	e.keys.placeholder = "e.g. (wait:45000)(enter)"
-	e.keys.set(m.Boot.Input)
+	e.keys.Placeholder = "e.g. (wait:45000)(enter)"
+	e.keys.Set(m.Boot.Input)
 	e.cpuYear = 0
 	if y, ok := m.Machine["cpu_max_year"].(int64); ok {
 		e.cpuYear = int(y)
@@ -307,7 +312,7 @@ func (e *editDialog) fromManifest() {
 // toManifest writes the form into e.m.
 func (e *editDialog) toManifest() {
 	m := e.m
-	m.Name = strings.TrimSpace(e.fname.text)
+	m.Name = strings.TrimSpace(e.fname.Text)
 	m.Boot.Exec, m.Boot.Shell, m.Boot.OS = "", "", ""
 	switch e.model {
 	case 0:
@@ -318,7 +323,7 @@ func (e *editDialog) toManifest() {
 		m.Boot.OS = e.os
 	}
 	m.Boot.Parent = e.parent
-	m.Boot.Input = strings.TrimSpace(e.keys.text)
+	m.Boot.Input = strings.TrimSpace(e.keys.Text)
 	if e.cpuYear > 0 || m.Machine["cpu_max_year"] != nil {
 		if m.Machine == nil {
 			m.Machine = manifest.Machine{}
@@ -367,16 +372,21 @@ func (a *app) regenerate() {
 		display = "640x480x8"
 	}
 	reg := start.FindRegistry(e.program, func(p string) bool { return e.files[strings.ToUpper(p)] })
-	wait := strings.Contains(strings.ToUpper(e.bat.text()), "WAITEXE") // keep a wait line
+	wait := strings.Contains(strings.ToUpper(e.bat.Text()), "WAITEXE") // keep a wait line
 	text, err := start.Batch(model, false, e.program, reg, display, wait)
 	if err != nil {
 		e.err = err.Error()
 		return
 	}
-	e.bat.set(text)
-	e.bat.changed = true
+	e.bat.Set(text)
 	e.err = ""
 }
+
+// batChanged is whether WINDOWS.BAT differs from how it was opened.
+func (e *editDialog) batChanged() bool { return e.bat.Text() != e.batText }
+
+// tomlChanged is the same for DOSZ.TOML.
+func (e *editDialog) tomlChanged() bool { return e.toml.Text() != e.tomlText }
 
 func (a *app) editKey(sc int32, ctrl bool) {
 	switch {
@@ -384,17 +394,13 @@ func (a *app) editKey(sc int32, ctrl bool) {
 		a.closeEditor()
 	case ctrl && sc == scS:
 		a.saveEditor()
-	case a.focusArea != nil:
-		a.focusArea.key(sc, ctrl, 20)
-	case a.focus != nil:
-		a.focus.key(sc, ctrl)
 	}
 }
 
 func (a *app) editChanged() bool {
 	e := a.edit
-	return e.changed || e.iconChanged || e.bat.changed || e.toml.changed || strings.TrimSpace(e.fname.text) != e.m.Name ||
-		strings.TrimSpace(e.keys.text) != e.m.Boot.Input
+	return e.changed || e.iconChanged || e.batChanged() || e.tomlChanged() || strings.TrimSpace(e.fname.Text) != e.m.Name ||
+		strings.TrimSpace(e.keys.Text) != e.m.Boot.Input
 }
 
 func (a *app) closeEditor() {
@@ -402,7 +408,8 @@ func (a *app) closeEditor() {
 		if t := a.edit.iconTex; t != nil {
 			destroyTexture(t)
 		}
-		a.edit, a.focusArea, a.focus = nil, nil, nil
+		a.edit = nil
+		a.focusOn(nil)
 	}
 	if a.editChanged() {
 		a.confirm("Discard your changes?", "Discard", done, "")
@@ -418,7 +425,7 @@ func (a *app) saveEditor() {
 	// WINDOWS.BAT, the icon or flattening (which moves files): then
 	// DOSZ.TOML and DOS.YML decide. Text edits always ask.
 	keeps := func() bool {
-		if e.mode != editSettings || e.bat.changed || e.iconChanged || e.embed || e.static != "" || e.flatten != e.m.Layout.Flatten {
+		if e.mode != editSettings || e.batChanged() || e.iconChanged || e.embed || e.static != "" || e.flatten != e.m.Layout.Flatten {
 			return false
 		}
 		m := *e.m
@@ -434,7 +441,7 @@ func (a *app) saveEditor() {
 	}
 	switch e.mode {
 	case editToml:
-		m, err := manifest.Parse([]byte(e.toml.text()), e.name)
+		m, err := manifest.Parse([]byte(e.toml.Text()), e.name)
 		if err != nil {
 			e.err = strings.ReplaceAll(err.Error(), "\n", "; ")
 			return
@@ -451,8 +458,8 @@ func (a *app) saveEditor() {
 	}
 	m := e.m
 	// WINDOWS.BAT goes in the manifest, so every later build keeps it.
-	if e.bat.changed {
-		text := e.bat.text()
+	if e.batChanged() {
+		text := e.bat.Text()
 		var files []manifest.FileSpec
 		for _, f := range m.File {
 			if !strings.EqualFold(f.Path, "WINDOWS.BAT") {
@@ -496,7 +503,8 @@ func (a *app) saveEditor() {
 	if e.iconTex != nil {
 		destroyTexture(e.iconTex)
 	}
-	a.edit, a.focusArea, a.focus = nil, nil, nil
+	a.edit = nil
+	a.focusOn(nil)
 	a.runBackground("Saving "+name, path, "Saved "+name, append(args, path, path), func(err error) {
 		os.Remove(tmp.Name())
 		if err == nil {
@@ -533,9 +541,9 @@ func (a *app) drawEditor() {
 	case editSettings:
 		a.drawEditForm(e, x+p, top, w-2*p)
 	case editBat:
-		a.drawTextArea(e.bat, x+p, top, w-2*p, bottom-top, a.focusArea == e.bat)
+		a.drawTextArea(e.bat, ui.Rect{X: x + p, Y: top, W: w - 2*p, H: bottom - top})
 	case editToml:
-		a.drawTextArea(e.toml, x+p, top, w-2*p, bottom-top, a.focusArea == e.toml)
+		a.drawTextArea(e.toml, ui.Rect{X: x + p, Y: top, W: w - 2*p, H: bottom - top})
 	}
 
 	by := y + h - p - a.px(32)
