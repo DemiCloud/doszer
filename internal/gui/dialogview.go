@@ -207,8 +207,8 @@ func (b *dialogBody) drawRows(c *ui.Canvas, x, y, w int32) {
 		c2 = max(c2, a.textWidth(r.value, 13, false))
 	}
 	for i, r := range d.rows {
-		c.SelText("rows", sepLine, r.name, x, y, 13, true, uiColor(colText))
-		c.SelText("rows", sepColumn, r.value, x+c1+a.px(20), y, 13, false, uiColor(colMuted))
+		c.SelText("rows", "\n", r.name, x, y, 13, true, uiColor(colText))
+		c.SelText("rows", "\t", r.value, x+c1+a.px(20), y, 13, false, uiColor(colMuted))
 		if r.link != "" {
 			lx := x + c1 + c2 + a.px(40)
 			if l := b.links[i]; l != nil {

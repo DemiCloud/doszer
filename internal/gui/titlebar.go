@@ -118,31 +118,12 @@ func (a *app) drawTitleRest(menusEnd int32) {
 	}
 }
 
-// tooltip shows text by the mouse while it is over x, y, w, h: what a
-// short label doesn't say. Drawn last, over everything (drawTooltip).
+// tooltip shows text by the mouse once it rests over x, y, w, h: what a
+// short label doesn't say.
 func (a *app) tooltip(x, y, w, h int32, text string) {
-	if a.hovered(x, y, w, h) {
-		a.tip = text
+	if a.cv != nil && a.layer >= a.top() {
+		a.cv.Tooltip(ui.Rect{X: x, Y: y, W: w, H: h}, text)
 	}
-}
-
-// drawTooltip draws the tooltip set this frame below and right of the
-// mouse, kept inside the window.
-func (a *app) drawTooltip() {
-	if a.tip == "" {
-		return
-	}
-	tw := a.textWidth(a.tip, 12, false) + a.px(16)
-	th := a.lineHeight(12, false) + a.px(10)
-	x := min(a.mx+a.px(12), a.w-tw-a.px(4))
-	y := a.my + a.px(18)
-	if y+th > a.h {
-		y = a.my - th - a.px(6)
-	}
-	a.round(x-a.px(1), y-a.px(1), tw+a.px(2), th+a.px(2), a.px(5), colLine)
-	a.round(x, y, tw, th, a.px(5), colPopup)
-	a.text(a.tip, x+a.px(8), y+a.px(5), 12, false, colText)
-	a.tip = ""
 }
 
 // titleHit is the borderless window's hit test (pixels): the title row

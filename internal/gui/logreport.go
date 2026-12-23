@@ -34,39 +34,35 @@ func (a *app) newReporter(x, y, w int32) *reporter {
 // labelW is the width of a row's label column.
 func (rp *reporter) labelW() int32 { return rp.a.px(110) }
 
-// text draws s, wrapped to w from x, selectable: its first line after
-// sep, the rest as its wrapping.
-func (rp *reporter) text(sep, s string, x, w int32, size float64, bold bool, c rgba) {
+// text draws s, wrapped to w from x, selectable.
+func (rp *reporter) text(s string, x, w int32, size float64, bold bool, c rgba) {
 	lh := rp.a.lineHeight(size, bold) + rp.a.px(6)
-	for i, l := range rp.a.wrapKeep(s, w, size, bold) {
-		if i > 0 {
-			sep = sepWrap
-		}
-		rp.a.stextW(rp.region, sep, l, x, rp.y, rp.x+rp.w-x, size, bold, c)
+	for _, l := range rp.a.wrapKeep(s, w, size, bold) {
+		rp.a.stext(rp.region, l, x, rp.y, size, bold, c)
 		rp.y += lh
 	}
 }
 
 // line draws a line of its own, wrapped to the column.
-func (rp *reporter) line(s string, c rgba) { rp.text(sepLine, s, rp.x, rp.w, 13, false, c) }
+func (rp *reporter) line(s string, c rgba) { rp.text(s, rp.x, rp.w, 13, false, c) }
 
 // title draws the report's title.
 func (rp *reporter) title(s string) {
-	rp.text(sepLine, s, rp.x, rp.w, 18, true, colText)
+	rp.text(s, rp.x, rp.w, 18, true, colText)
 	rp.y += rp.a.px(2)
 }
 
 // heading starts a section.
 func (rp *reporter) heading(s string) {
 	rp.y += rp.a.px(10)
-	rp.a.stext(rp.region, sepLine, s, rp.x, rp.y, 15, true, colText)
+	rp.a.stext(rp.region, s, rp.x, rp.y, 15, true, colText)
 	rp.y += rp.a.lineHeight(15, true) + rp.a.px(8)
 }
 
 // row draws a label and its value beside it, wrapped.
 func (rp *reporter) row(label, value string, c rgba) {
-	rp.a.stext(rp.region, sepLine, label, rp.x, rp.y, 13, false, colMuted)
-	rp.text(sepColumn, value, rp.x+rp.labelW(), rp.w-rp.labelW(), 13, false, c)
+	rp.a.stext(rp.region, label, rp.x, rp.y, 13, false, colMuted)
+	rp.text(value, rp.x+rp.labelW(), rp.w-rp.labelW(), 13, false, c)
 }
 
 // settings draws VM settings in three columns (label, value, where the
@@ -86,9 +82,9 @@ func (rp *reporter) settings(list []manifest.MachineSetting) {
 		if s.Source != "Manual" {
 			c = colMuted
 		}
-		a.stext(rp.region, sepLine, s.Label, rp.x, rp.y, 13, false, colMuted)
-		a.stext(rp.region, sepColumn, s.Value, vx, rp.y, 13, false, c)
-		a.stext(rp.region, sepColumn, "["+s.Source+"]", sx, rp.y, 13, false, colMuted)
+		a.stext(rp.region, s.Label, rp.x, rp.y, 13, false, colMuted)
+		a.stext(rp.region, s.Value, vx, rp.y, 13, false, c)
+		a.stext(rp.region, "["+s.Source+"]", sx, rp.y, 13, false, colMuted)
 		rp.y += rp.lh
 	}
 }
@@ -96,7 +92,7 @@ func (rp *reporter) settings(list []manifest.MachineSetting) {
 // note draws a muted line under the last row's value: why it was chosen.
 func (rp *reporter) note(s string) {
 	rp.y -= rp.a.px(4)
-	rp.text(sepColumn, s, rp.x+rp.labelW(), rp.w-rp.labelW(), 12, false, colMuted)
+	rp.text(s, rp.x+rp.labelW(), rp.w-rp.labelW(), 12, false, colMuted)
 	rp.y += rp.a.px(2)
 }
 
@@ -104,8 +100,8 @@ func (rp *reporter) note(s string) {
 func (rp *reporter) pair(s, right string, c rgba) {
 	a := rp.a
 	rw := a.textWidth(right, 13, false)
-	a.stext(rp.region, sepLine, a.ellipsize(s, rp.w-rw-a.px(16), 13, false), rp.x, rp.y, 13, false, c)
-	a.stext(rp.region, sepColumn, right, rp.x+rp.w-rw, rp.y, 13, false, colMuted)
+	a.stext(rp.region, a.ellipsize(s, rp.w-rw-a.px(16), 13, false), rp.x, rp.y, 13, false, c)
+	a.stext(rp.region, right, rp.x+rp.w-rw, rp.y, 13, false, colMuted)
 	rp.y += rp.lh
 }
 
@@ -198,18 +194,14 @@ func (rp *reporter) header(title, command string, result string, colour rgba, me
 	a := rp.a
 	rp.title(title)
 	if command != "" {
-		for i, l := range a.wrapMono(command, rp.w) {
-			sep := sepWrap
-			if i == 0 {
-				sep = sepLine
-			}
-			a.smono(reportRegion, sep, l, rp.x, rp.y+a.px(2), colMuted)
+		for _, l := range a.wrapMono(command, rp.w) {
+			a.smono(reportRegion, l, rp.x, rp.y+a.px(2), colMuted)
 			rp.y += rp.lh
 		}
 	}
 	rp.gap(6)
 	bx := rp.x + a.badge(strings.ToUpper(result[:1])+result[1:], colour, rp.x, rp.y) + a.px(8)
-	a.stext(reportRegion, sepLine, a.ellipsize(meta, rp.w-(bx-rp.x), 12, false), bx, rp.y+a.px(3), 12, false, colMuted)
+	a.stext(reportRegion, a.ellipsize(meta, rp.w-(bx-rp.x), 12, false), bx, rp.y+a.px(3), 12, false, colMuted)
 	rp.y += a.lineHeight(12, false) + a.px(18)
 }
 
@@ -439,7 +431,7 @@ func (a *app) drawSessionReport(g *runGroup, x, y, w int32) int32 {
 		rlw := a.textWidth(rl, 12, false)
 		cmd := r.CommandLine()
 		shown := a.ellipsize(cmd, w-rlw-a.px(36), 13, false)
-		a.selAdd(reportRegion, cmd, sepLine)
+		a.selHidden(reportRegion, cmd)
 		a.text(shown, x+a.px(16), rp.y, 13, false, colText)
 		a.textRight(rl, x+w, rp.y+a.px(1), 12, false, colMuted)
 		id := r.ID
@@ -577,14 +569,14 @@ func (rp *reporter) entries(ar *runlog.Archive) {
 		colsW += c
 	}
 	x, w := rp.x, rp.w
-	cell := func(sep, s string, right int32, bold bool, c rgba) {
-		a.stext(reportRegion, sep, s, right-a.textWidth(s, 12, bold), rp.y, 12, bold, c)
+	cell := func(s string, right int32, bold bool, c rgba) {
+		a.stext(reportRegion, s, right-a.textWidth(s, 12, bold), rp.y, 12, bold, c)
 	}
-	a.stext(reportRegion, sepLine, "Path", x, rp.y, 12, true, colMuted)
+	a.stext(reportRegion, "Path", x, rp.y, 12, true, colMuted)
 	cx := x + w - colsW
 	for i, l := range []string{"Size", "Packed", "Ratio", "Method"} {
 		cx += cols[i]
-		cell(sepColumn, l, cx, true, colMuted)
+		cell(l, cx, true, colMuted)
 	}
 	rp.y += lh
 	_, ay, _, ah := a.area()
@@ -596,19 +588,19 @@ func (rp *reporter) entries(ar *runlog.Archive) {
 		vals := []string{size(e.Size), size(e.Compressed), ratio, e.Method}
 		if rp.y+lh < ay || rp.y > ay+ah {
 			// Off screen: in the region's text, not drawn.
-			a.selAdd(reportRegion, e.Path, sepLine)
+			a.selHidden(reportRegion, e.Path)
 			for _, v := range vals {
-				a.selAdd(reportRegion, v, sepColumn)
+				a.selHidden(reportRegion, v)
 			}
 			rp.y += lh
 			continue
 		}
-		a.stext(reportRegion, sepLine, a.ellipsize(e.Path, w-colsW-a.px(8), 12, false), x, rp.y, 12, false, colText)
-		a.selText[reportRegion][len(a.selText[reportRegion])-1] = e.Path // copied whole
+		a.stext(reportRegion, a.ellipsize(e.Path, w-colsW-a.px(8), 12, false), x, rp.y, 12, false, colText)
+		a.selFull(reportRegion, a.selN[reportRegion]-1, e.Path) // copied whole
 		cx := x + w - colsW
 		for i, v := range vals {
 			cx += cols[i]
-			cell(sepColumn, v, cx, false, colMuted)
+			cell(v, cx, false, colMuted)
 		}
 		rp.y += lh
 	}

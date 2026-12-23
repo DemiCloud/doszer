@@ -218,9 +218,9 @@ func (a *app) drawInfo() {
 	a.drawIcon(g, x+p, y+p, is)
 	tx, tw := x+p+is+a.px(18), w-2*p-is-a.px(18)
 	ty := y + p
-	a.stext(infoRegion, sepLine, a.ellipsize(g.Name, tw, 18, true), tx, ty, 18, true, colText)
+	a.stext(infoRegion, a.ellipsize(g.Name, tw, 18, true), tx, ty, 18, true, colText)
 	ty += a.lineHeight(18, true) + a.px(2)
-	a.stext(infoRegion, sepLine, a.ellipsize(g.Rel, tw, 13, false), tx, ty, 13, false, colMuted)
+	a.stext(infoRegion, a.ellipsize(g.Rel, tw, 13, false), tx, ty, 13, false, colMuted)
 	ty += a.lineHeight(13, false) + a.px(8)
 	bx := tx
 	label, c := kindLabel(g)
@@ -508,7 +508,7 @@ func (a *app) infoBody(rp *reporter, d *infoDialog) {
 				tracks += fmt.Sprintf(", %d audio (%s)", disc.Audio, format)
 			}
 			rp.gap(4)
-			rp.text(sepLine, path.Base(disc.Path), rp.x, rp.w, 13, true, colText)
+			rp.text(path.Base(disc.Path), rp.x, rp.w, 13, true, colText)
 			rp.row("Tracks", tracks+", "+size(disc.Size), colText)
 			media := disc.Media
 			if media == nil {
@@ -554,7 +554,7 @@ func (a *app) infoLinkRow(rp *reporter, label, value string, open func()) {
 		rp.row(label, value, colDOS)
 		return
 	}
-	a.stext(rp.region, sepLine, label, rp.x, rp.y, 13, false, colMuted)
+	a.stext(rp.region, label, rp.x, rp.y, 13, false, colMuted)
 	x := rp.x + rp.labelW()
 	v := a.ellipsize(value, rp.w-rp.labelW(), 13, false)
 	w := a.textWidth(v, 13, false)

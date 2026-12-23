@@ -305,7 +305,7 @@ func TestSameSizes(t *testing.T) {
 
 func TestDialogModal(t *testing.T) {
 	a := &app{scale: 1, w: 800, h: 600, dirty: true, faces: map[faceKey]font.Face{}, icons: map[string]*texture{},
-		selText: map[string][]string{}, selSeps: map[string][]string{}}
+		selN: map[string]int{}}
 	sim := ui.NewSim(ui.Config{Title: "t", Root: &root{a}}, 800, 600)
 	defer sim.Close()
 	a.ui = sim.App()

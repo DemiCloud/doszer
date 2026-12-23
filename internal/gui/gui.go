@@ -105,7 +105,6 @@ type app struct {
 
 	customTitle bool       // the window is borderless: the menu bar is its title bar (titlebar.go)
 	title       titleSpans // its interactive parts, for the hit test
-	tip         string     // the tooltip under the mouse this frame (tooltip), drawn last
 	dSaveOK     string     // an archive whose stale D: save the user agreed to (staleDSave)
 	checkTex    *texture
 
@@ -139,10 +138,7 @@ type app struct {
 	// Several items selected, per list.
 	gameMulti, parentMulti, sysMulti, logMulti multiSel
 
-	tsel    textSel
-	selHits []selHit
-	selText map[string][]string
-	selSeps map[string][]string // per region, what goes before each line when copied (selAdd)
+	selN map[string]int // per selectable region, the lines drawn this frame (selNext)
 
 	setupDone       bool              // Options.Setup ran
 	exportDirs      map[string]string // the root Export last used per layout (window.json)
@@ -196,7 +192,7 @@ func Run(o Options) error {
 	a := &app{
 		o: o, dirty: true, pads: &gamepad.Set{},
 		faces: map[faceKey]font.Face{}, icons: map[string]*texture{},
-		runCh: make(chan runResult, 1), selText: map[string][]string{}, selSeps: map[string][]string{},
+		runCh: make(chan runResult, 1), selN: map[string]int{},
 		customTitle: customTitle,
 	}
 	for i, l := range padLayouts {
@@ -385,17 +381,8 @@ func (a *app) wheel(w int32) {
 func (a *app) mouseDown(button uint8, clicks int) {
 	switch button {
 	case 1:
-		if h := a.selAt(); h != nil {
-			a.selStart(h, uint8(clicks))
-			return
-		}
-		a.tsel.active = false
 		a.click(clicks >= 2)
 	case 3:
-		if h := a.selAt(); h != nil {
-			a.selMenu(h)
-			return
-		}
 		a.rightClick()
 	}
 }
@@ -404,7 +391,7 @@ func (a *app) mouseDown(button uint8, clicks int) {
 // focused field or text area edits with is left to DemiGlass.
 func (a *app) key(sc int32, mod uint16) bool {
 	ctrl := mod&sdl.KmodCtrl != 0
-	if a.textKey(sc, ctrl) && !(ctrl && sc == scC && a.tsel.active) {
+	if a.textKey(sc, ctrl) {
 		return false
 	}
 	a.keyed(sc, ctrl)
@@ -412,10 +399,6 @@ func (a *app) key(sc int32, mod uint16) bool {
 }
 
 func (a *app) keyed(sc int32, ctrl bool) {
-	if ctrl && sc == scC && a.tsel.active {
-		a.copyText(a.selected_())
-		return
-	}
 	if a.setup != nil {
 		a.setupKey(sc)
 		return
@@ -544,10 +527,8 @@ func (a *app) render() {
 	a.frame++
 	a.dirty = false
 	a.hits = a.hits[:0]
-	a.selHits = a.selHits[:0]
 	a.dragRows = a.dragRows[:0]
-	clear(a.selText)
-	clear(a.selSeps)
+	clear(a.selN)
 	a.layer = layerPage
 	a.fill(0, 0, a.w, a.h, colBackground)
 
@@ -581,7 +562,6 @@ func (a *app) render() {
 	a.drawSetup()
 	a.drawAddGame()
 	a.drawInfo()
-	a.drawTooltip()
 }
 
 func (a *app) drawToolbar() {

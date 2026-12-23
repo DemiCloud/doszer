@@ -12,6 +12,8 @@ github.com/DemiCloud/DemiGlass v0.15.3 h1:pHPxsvmV993OGcfIbVLU+7TFJWPwBPiD6rcJD6
 github.com/DemiCloud/DemiGlass v0.15.3/go.mod h1:pi6BhidihIznRZMy/acYfcZAHAR26D4Wm59JL6XELj4=
 github.com/DemiCloud/DemiGlass v0.15.5 h1:yqZPGEW8qxVoGw93+AkGrCLobvmRy5jeSdnCSr28Xh4=
 github.com/DemiCloud/DemiGlass v0.15.5/go.mod h1:pi6BhidihIznRZMy/acYfcZAHAR26D4Wm59JL6XELj4=
+github.com/DemiCloud/DemiGlass v0.15.6 h1:wlLD9U3v1zeAhoZ4MVsW32gwIhcjXbw+jRw2vnk/EPQ=
+github.com/DemiCloud/DemiGlass v0.15.6/go.mod h1:pi6BhidihIznRZMy/acYfcZAHAR26D4Wm59JL6XELj4=
 github.com/DemiCloud/cork-install v0.1.2 h1:T1gTp22aK3SV2viDnTOmnPjJmYYqMmGuL36T3096WGc=
 github.com/DemiCloud/cork-install v0.1.2/go.mod h1:VRkBx44Pdo8ZWNxH2o9qhnUca3P3EcfngFmtAhTgG0M=
 github.com/DemiCloud/cork-pack v0.1.1-0.20261209065943-cf3b517136cb h1:ZsollgTY2PP9GrJlqLxj/UlM30HPmaUs2BadKJ0Yf2s=

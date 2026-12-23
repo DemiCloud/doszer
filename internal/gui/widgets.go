@@ -2,10 +2,6 @@ package gui
 
 import (
 	"strings"
-	"unicode"
-	"unicode/utf8"
-
-	"golang.org/x/image/font"
 
 	"github.com/DemiCloud/DemiGlass/ui"
 )
@@ -363,309 +359,52 @@ const (
 	scKPEnter   = 88
 )
 
-// Selectable text: lines drawn in a region (a dialog's message, table or
-// output) can be selected by dragging over them and copied (Ctrl+C, or a
-// right click). A line drawn as one run of text (selTextLine) selects by
-// character, double-click a word, triple-click the line; a table row
-// (selLine) is several runs and selects whole.
-type textSel struct {
-	region string
-	from   selPos // where the drag started
-	to     selPos // where it is now
-	drag   bool
-	active bool
-	whole  bool // a table's rows: whole lines, whatever the columns
+// Selectable text is DemiGlass's (ui.Canvas.SelectableText): lines of a
+// region are numbered from 0 as they are drawn, every line every frame.
+// These number them, to keep the call sites short.
+
+// selNext is the next line number of region id this frame.
+func (a *app) selNext(id string) int {
+	n := a.selN[id]
+	a.selN[id] = n + 1
+	return n
 }
 
-// selPos is a position in a region's text: a line and a rune offset in it.
-type selPos struct{ line, col int }
-
-func (p selPos) before(q selPos) bool {
-	return p.line < q.line || p.line == q.line && p.col < q.col
-}
-
-// span is the selection in order, start first.
-func (t textSel) span() (selPos, selPos) {
-	if t.to.before(t.from) {
-		return t.to, t.from
-	}
-	return t.from, t.to
-}
-
-// selHit is a selectable line drawn this frame.
-type selHit struct {
-	region     string
-	idx        int
-	x, y, w, h int32
-	layer      int
-	text       string // the text drawn; "" selects the line whole
-	tx         int32  // where it starts
-	face       faceKey
-}
-
-// selRegion registers a region's whole text (scrolled-off lines too),
-// for copying.
-func (a *app) selRegion(id string, lines []string) { a.selText[id] = lines }
-
-// Separators selAdd puts before a line when the selection is copied.
-const (
-	sepLine   = "\n" // a line of its own
-	sepWrap   = ""   // the previous line, wrapped: one line when pasted
-	sepColumn = "\t" // the previous line's next column (a label's value)
-)
-
-// selAdd appends s to region id's text, to be copied after sep, and
-// returns its index: a region built as it is drawn, every line of it
-// drawn each frame (scrolled-off ones too, unseen).
-func (a *app) selAdd(id, s, sep string) int {
-	a.selText[id] = append(a.selText[id], s)
-	a.selSeps[id] = append(a.selSeps[id], sep)
-	return len(a.selText[id]) - 1
-}
+// selOn reports whether text drawn now can take the mouse: not on a layer
+// below an open dialog of ours, which DemiGlass doesn't know of.
+func (a *app) selOn() bool { return a.cv != nil && a.layer >= a.top() }
 
 // stext draws s like text and makes it selectable, as the next line of
-// region id after sep.
-func (a *app) stext(id, sep, s string, x, y int32, size float64, bold bool, c rgba) int32 {
-	return a.stextW(id, sep, s, x, y, 0, size, bold, c)
-}
-
-// stextW is stext whose selection starts anywhere in hitW from x (a
-// column's width), not only on the text; 0 for the text's own width.
-func (a *app) stextW(id, sep, s string, x, y, hitW int32, size float64, bold bool, c rgba) int32 {
-	idx := a.selAdd(id, s, sep)
-	k := faceKey{px: int(a.px(size)), bold: bold}
-	w := a.textWidth(s, size, bold) + a.px(6)
-	a.selTextLine(id, idx, x, y, max(w, hitW), a.lineHeight(size, bold)+a.px(4), s, x, k)
-	return a.text(s, x, y, size, bold, c)
+// region id.
+func (a *app) stext(id, s string, x, y int32, size float64, bold bool, c rgba) int32 {
+	n := a.selNext(id)
+	if !a.selOn() {
+		a.selFull(id, n, s)
+		return a.text(s, x, y, size, bold, c)
+	}
+	return a.cv.SelectableText(id, n, s, x, y, size, bold, uiColor(c))
 }
 
 // smono is stext in the monospaced face, 12 logical pixels.
-func (a *app) smono(id, sep, s string, x, y int32, c rgba) int32 {
-	idx := a.selAdd(id, s, sep)
-	k := faceKey{px: int(a.px(12)), mono: true}
-	w := int32(font.MeasureString(a.faceOf(k), s).Ceil())
-	a.selTextLine(id, idx, x, y, w+a.px(6), a.lineHeight(12, false)+a.px(4), s, x, k)
-	return a.monoText(s, x, y, c)
+func (a *app) smono(id, s string, x, y int32, c rgba) int32 {
+	n := a.selNext(id)
+	if !a.selOn() {
+		a.selFull(id, n, s)
+		return a.monoText(s, x, y, c)
+	}
+	return a.cv.SelectableMono(id, n, s, x, y, uiColor(c))
 }
 
-// regionText is a region's whole text, its lines joined by their
-// separators.
-func (a *app) regionText(id string) string {
-	lines := a.selText[id]
-	var b strings.Builder
-	for i, l := range lines {
-		if i > 0 {
-			b.WriteString(a.sepBefore(id, i))
-		}
-		b.WriteString(l)
-	}
-	return b.String()
-}
+// selHidden adds s as the next line of region id without drawing it (a
+// line scrolled out of view).
+func (a *app) selHidden(id, s string) { a.selFull(id, a.selNext(id), s) }
 
-// sepBefore is what goes before line i of region id when copied.
-func (a *app) sepBefore(id string, i int) string {
-	if seps := a.selSeps[id]; i < len(seps) {
-		return seps[i]
+// selFull makes line n of region id copy as s, whatever was drawn (an
+// ellipsized name).
+func (a *app) selFull(id string, n int, s string) {
+	if a.cv != nil {
+		a.cv.SelectableLine(id, n, s)
 	}
-	return "\n"
-}
-
-// lineLen is line idx of a region's length in runes.
-func (a *app) lineLen(region string, idx int) int {
-	if lines := a.selText[region]; idx >= 0 && idx < len(lines) {
-		return utf8.RuneCountInString(lines[idx])
-	}
-	return 0
-}
-
-// selLine registers line idx of a region at its rectangle, selected
-// whole, and draws the selection behind it if any of it is selected.
-func (a *app) selLine(id string, idx int, x, y, w, h int32) {
-	a.selHits = append(a.selHits, selHit{region: id, idx: idx, x: x, y: y, w: w, h: h, layer: a.layer})
-	t := a.tsel
-	if !t.active || t.region != id {
-		return
-	}
-	if from, to := t.span(); (t.whole || from != to) && idx >= from.line && idx <= to.line {
-		a.fill(x, y, w, h, colSelection)
-	}
-}
-
-// selTextLine registers line idx of a region at its rectangle, drawn as
-// s (the line, or its ellipsized start) from tx in face k, and draws the
-// selected characters' background.
-func (a *app) selTextLine(id string, idx int, x, y, w, h int32, s string, tx int32, k faceKey) {
-	// Only where it can be seen: a line scrolled out of a clipped area
-	// (under a dialog's header) mustn't take a click meant for what is
-	// drawn there.
-	hx, hy, hw, hh := x, y, w, h
-	if n := len(a.clips); n > 0 {
-		c := a.clips[n-1]
-		x0, y0 := max(hx, c.X), max(hy, c.Y)
-		x1, y1 := min(hx+hw, c.X+c.W), min(hy+hh, c.Y+c.H)
-		hx, hy, hw, hh = x0, y0, max(0, x1-x0), max(0, y1-y0)
-	}
-	if hw > 0 && hh > 0 {
-		a.selHits = append(a.selHits, selHit{id, idx, hx, hy, hw, hh, a.layer, s, tx, k})
-	}
-	t := a.tsel
-	if !t.active || t.region != id {
-		return
-	}
-	from, to := t.span()
-	if from == to || idx < from.line || idx > to.line {
-		return
-	}
-	c0, c1 := 0, a.lineLen(id, idx)
-	if idx == from.line {
-		c0 = from.col
-	}
-	if idx == to.line {
-		c1 = to.col
-	}
-	x0, x1 := tx+a.colX(s, c0, k), tx+a.colX(s, c1, k)
-	if idx < to.line {
-		x1 += a.px(5) // the line break
-	}
-	if x1 > x0 {
-		a.fill(x0, y, x1-x0, h, colSelection)
-	}
-}
-
-// colX is where column col of s, drawn in face k, starts; past an
-// ellipsis, the end.
-func (a *app) colX(s string, col int, k faceKey) int32 {
-	r := []rune(s)
-	if strings.HasSuffix(s, "…") && col >= len(r)-1 {
-		col = len(r)
-	}
-	return int32(font.MeasureString(a.faceOf(k), string(r[:min(col, len(r))])).Round())
-}
-
-// colAt is the column of the hit's line nearest the mouse.
-func (a *app) colAt(h *selHit) int {
-	if h.text == "" {
-		return 0
-	}
-	r := []rune(h.text)
-	best, bestD := 0, int32(1<<30)
-	for i := 0; i <= len(r); i++ {
-		d := a.mx - h.tx - int32(font.MeasureString(a.faceOf(h.face), string(r[:i])).Round())
-		if d < 0 {
-			d = -d
-		}
-		if d < bestD {
-			best, bestD = i, d
-		}
-	}
-	if strings.HasSuffix(h.text, "…") && best >= len(r)-1 && h.text != a.selText[h.region][h.idx] {
-		return a.lineLen(h.region, h.idx) // the ellipsis stands for the rest
-	}
-	return best
-}
-
-// selAt is the selectable line under the mouse on the top layer, if any.
-func (a *app) selAt() *selHit {
-	top := a.top()
-	for i := len(a.selHits) - 1; i >= 0; i-- {
-		h := &a.selHits[i]
-		if h.layer >= top && a.mx >= h.x && a.mx < h.x+h.w && a.my >= h.y && a.my < h.y+h.h {
-			return h
-		}
-	}
-	return nil
-}
-
-// selStart starts a selection at the hit under the mouse: a click places
-// it, a double click takes the word, a triple click the line; a line
-// selected whole is taken whole.
-func (a *app) selStart(h *selHit, clicks uint8) {
-	n := a.lineLen(h.region, h.idx)
-	t := textSel{region: h.region, drag: true, active: true}
-	switch {
-	case h.text == "":
-		t.whole = true
-		t.from, t.to = selPos{h.idx, 0}, selPos{h.idx, 0}
-	case clicks >= 3:
-		t.from, t.to = selPos{h.idx, 0}, selPos{h.idx, n}
-	case clicks == 2:
-		r := []rune(a.selText[h.region][h.idx])
-		c := min(a.colAt(h), len(r))
-		i, j := c, c
-		for i > 0 && !unicode.IsSpace(r[i-1]) {
-			i--
-		}
-		for j < len(r) && !unicode.IsSpace(r[j]) {
-			j++
-		}
-		t.from, t.to = selPos{h.idx, i}, selPos{h.idx, j}
-	default:
-		c := a.colAt(h)
-		t.from, t.to = selPos{h.idx, c}, selPos{h.idx, c}
-	}
-	a.tsel = t
-}
-
-// selDrag extends a drag to the mouse, or past the region's first or
-// last line drawn.
-func (a *app) selDrag() {
-	t := &a.tsel
-	if !t.drag {
-		return
-	}
-	if h := a.selAt(); h != nil && h.region == t.region {
-		t.to = selPos{h.idx, a.colAt(h)}
-		return
-	}
-	for i := range a.selHits {
-		h := &a.selHits[i]
-		if h.region != t.region {
-			continue
-		}
-		if a.my < h.y && h.idx <= t.to.line {
-			t.to = selPos{h.idx, 0}
-		}
-		if a.my >= h.y+h.h && h.idx >= t.to.line {
-			t.to = selPos{h.idx, a.lineLen(h.region, h.idx)}
-		}
-	}
-}
-
-// selected is the selected text, or "".
-func (a *app) selected_() string {
-	t := a.tsel
-	lines := a.selText[t.region]
-	if !t.active || len(lines) == 0 {
-		return ""
-	}
-	from, to := t.span()
-	if from.line >= len(lines) {
-		return ""
-	}
-	if to.line >= len(lines) {
-		to = selPos{len(lines) - 1, a.lineLen(t.region, len(lines)-1)}
-	}
-	if t.whole {
-		from.col, to.col = 0, a.lineLen(t.region, to.line)
-	}
-	var b strings.Builder
-	for i := from.line; i <= to.line; i++ {
-		r := []rune(lines[i])
-		c0, c1 := 0, len(r)
-		if i == from.line {
-			c0 = min(from.col, len(r))
-		}
-		if i == to.line {
-			c1 = min(to.col, len(r))
-		}
-		if i > from.line {
-			b.WriteString(a.sepBefore(t.region, i))
-		}
-		if c1 > c0 {
-			b.WriteString(string(r[c0:c1]))
-		}
-	}
-	return b.String()
 }
 
 // copyText puts text on the clipboard.
@@ -675,24 +414,6 @@ func (a *app) copyText(text string) {
 	}
 	setClip(text)
 	a.say("Copied", false)
-}
-
-// selMenu is a right click's menu over selectable text: copy the
-// selection (or the line under the mouse), or the region's whole text.
-func (a *app) selMenu(h *selHit) {
-	if from, to := a.tsel.span(); !a.tsel.active || a.tsel.region != h.region || from == to && !a.tsel.whole {
-		a.tsel = textSel{region: h.region, from: selPos{h.idx, 0}, to: selPos{h.idx, a.lineLen(h.region, h.idx)}, active: true, whole: h.text == ""}
-	}
-	// Taken as the menu opens: the click choosing Copy mustn't be able
-	// to change what it copies.
-	sel, all := a.selected_(), a.regionText(h.region)
-	a.openMenu(a.mx, a.my, []string{"Copy\tCtrl+C", "Copy all"}, func(i int) {
-		if i == 0 {
-			a.copyText(sel)
-		} else {
-			a.copyText(all)
-		}
-	})
 }
 
 // checkbox draws a checkbox at x, y (a row's control: the row's label says

@@ -91,10 +91,8 @@ func (a *app) uiEvent(e ui.Event) bool {
 		return a.key(e.Key, modsOf(e))
 	case ui.EventMouseMove:
 		a.mx, a.my = e.X, e.Y
-		a.selDrag()
 		a.dragSel()
 	case ui.EventMouseUp:
-		a.tsel.drag = false
 		a.endDrags()
 	case ui.EventWheel:
 		a.wheel(e.Wheel)
