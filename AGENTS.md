@@ -37,8 +37,8 @@ spec/MANIFEST.md   the specification (normative)
 internal/manifest  DOSZ.TOML parsing and validation
 internal/build     build pipeline (spec §6, §11); zipw: deterministic ZIP (§8)
 internal/flow      commands that make an archive, shared by make and the window
-internal/gui       the SDL window; libretro, sdl, gamepad: the built-in player
-internal/builtin   embedded core, SDL, redumper, guest programs (make core/redumper/guest)
+internal/gui       the DemiGlass window; libretro, gamepad: the built-in player
+internal/builtin   embedded core, redumper, guest programs (make core/redumper/guest)
 internal/runlog    run logs, transcripts, Decide; all output goes through it
 internal/...       one package per command or format (cue, iso9660, fat, vhd, ...)
 examples/          example manifests (checked by TestExamples)

@@ -28,8 +28,6 @@ import (
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/gamepad"
 	"github.com/DemiCloud/doszer/internal/library"
-	"github.com/DemiCloud/doszer/internal/libretro"
-	"github.com/DemiCloud/doszer/internal/sdl"
 )
 
 // Options say how the window starts. The directories are the command
@@ -40,7 +38,6 @@ type Options struct {
 	ROMDir, SystemDir, SaveDir string
 	Layout                     string   // --layout: flat or systems, "" for the configuration's
 	Folders                    []string // --folders: the systems' subfolders, nil for the configuration's
-	SDL                        []string // SDL2 libraries (builtin.Extract); nil for the system's
 	Version                    string   // for the status bar
 
 	// Screenshot, if set, saves the window as a PNG there once the scans
@@ -174,9 +171,6 @@ type app struct {
 
 // Run opens the window and returns when it is closed.
 func Run(o Options) error {
-	if err := libretro.LoadSDL(o.SDL); err != nil {
-		return err
-	}
 	st := loadState()
 	// Tall enough for the dashboard without scrolling (menu, toolbar and
 	// status bar around it), unless the screen isn't: a Steam Deck's is
@@ -401,7 +395,7 @@ func (a *app) mouseDown(button uint8, clicks int) {
 // key handles a key press, reporting whether doszer took it: a key the
 // focused field or text area edits with is left to DemiGlass.
 func (a *app) key(sc int32, mod uint16) bool {
-	ctrl := mod&sdl.KmodCtrl != 0
+	ctrl := mod&modCtrl != 0
 	if a.textKey(sc, ctrl) {
 		return false
 	}

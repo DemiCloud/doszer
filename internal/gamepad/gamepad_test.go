@@ -3,10 +3,12 @@ package gamepad
 import (
 	"testing"
 
+	gp "github.com/DemiCloud/DemiGlass/gamepad"
+
 	"github.com/DemiCloud/doszer/internal/padmap"
 )
 
-// The player's RetroPad buttons and the editor's controls agree: the SDL
+// The player's RetroPad buttons and the editor's controls agree: the DemiGlass
 // button behind RetroPad ID i is the control [[input.pad]] lists at i
 // (padmap.Controls is in RetroPad ID order), and A is the bottom button
 // (the RetroPad's B).
@@ -15,15 +17,15 @@ func TestTablesAgree(t *testing.T) {
 		want := padmap.Controls[id]
 		if b < 0 {
 			if want != "l2" && want != "r2" {
-				t.Errorf("RetroPad %d (%s) has no SDL button", id, want)
+				t.Errorf("RetroPad %d (%s) has no standard button", id, want)
 			}
 			continue
 		}
-		if got := controlButtons[uint8(b)]; got != want {
-			t.Errorf("RetroPad %d: SDL button %d is control %q, want %q", id, b, got, want)
+		if got := controlButtons[gp.Button(b)]; got != want {
+			t.Errorf("RetroPad %d: standard button %d is control %q, want %q", id, b, got, want)
 		}
 	}
-	if controlButtons[buttonA] != "b" || controlButtons[buttonB] != "a" {
+	if controlButtons[gp.ButtonA] != "b" || controlButtons[gp.ButtonB] != "a" {
 		t.Error("face buttons not positional")
 	}
 	seen := map[string]bool{}

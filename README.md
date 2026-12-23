@@ -178,12 +178,12 @@ Everything is in the [wiki](https://github.com/DemiCloud/doszer/wiki).
 
 ## Requirements
 
-- Linux (amd64, arm64; glibc 2.28+, SDL2) or Windows (amd64). No macOS
+- Linux (amd64, arm64; glibc 2.28+) or Windows (amd64). No macOS
   build: the core needs Apple's SDK.
 - `ffmpeg` with `libvorbis`, for Ogg Vorbis CD audio (not needed with
   `audio = "wav"`)
 
-DOSBox Pure, redumper and (on Windows) SDL are embedded.
+DOSBox Pure, and redumper are embedded.
 
 ## Building
 
@@ -228,7 +228,7 @@ binary, with its licence. `prepare os` adds
 [WAITEXE](https://github.com/DemiCloud/waitexe) (MIT license), embedded
 the same way.
 
-The built-in frontend also uses [SDL](https://www.libsdl.org/) (zlib
-license; its Windows DLLs are embedded) and
+The built-in frontend also uses [DemiGlass](https://github.com/DemiCloud/DemiGlass) (window, audio,
+gamepads) and
 [purego](https://github.com/ebitengine/purego) (Apache 2.0), and follows
 the [libretro](https://www.libretro.com/) API.

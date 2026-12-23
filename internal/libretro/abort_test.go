@@ -30,12 +30,10 @@ func TestAbort(t *testing.T) {
 		}
 		return
 	}
-	corePath, sdlLibs, err := builtin.Extract()
+	corePath, err := builtin.Extract()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("SDL_VIDEODRIVER", "dummy")
-	t.Setenv("SDL_AUDIODRIVER", "dummy")
 	dir := t.TempDir()
 	content := filepath.Join(dir, "test.dosz")
 	var buf bytes.Buffer
@@ -51,11 +49,8 @@ func TestAbort(t *testing.T) {
 	os.Mkdir(system, 0o755)
 
 	var lines int
-	err = Run(Config{Core: corePath, SDL: sdlLibs, Content: content, SystemDir: system, SaveDir: saves, Title: "test", Frames: 1200,
+	err = Run(Config{Core: corePath, Content: content, SystemDir: system, SaveDir: saves, Title: "test", Frames: 1200, Hidden: true,
 		Options: map[string]string{"dosbox_pure_menu_time": "0"}, OnLog: func(string) { lines++ }})
-	if err != nil && strings.HasPrefix(err.Error(), "SDL2 (needed") {
-		t.Skip(err)
-	}
 	var a *Abort
 	if !errors.As(err, &a) {
 		t.Fatalf("Run = %v, want an *Abort", err)

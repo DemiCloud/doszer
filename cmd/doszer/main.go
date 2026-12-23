@@ -2902,10 +2902,6 @@ Options:
 	if _, err := layoutOf(fs, config.Layout{}, *layout, *folders); err != nil {
 		return err // checked here, applied over each configuration the window loads
 	}
-	_, sdlLibs, err := builtin.Extract()
-	if err != nil {
-		return err
-	}
 	return gui.Run(gui.Options{
 		Open:      fs.Args(),
 		ROMDir:    *romDir,
@@ -2913,7 +2909,6 @@ Options:
 		Folders:   changedSlice(fs, "folders", *folders),
 		SystemDir: *systemDir,
 		SaveDir:   *saveDir,
-		SDL:       sdlLibs,
 		Version:   version,
 	})
 }

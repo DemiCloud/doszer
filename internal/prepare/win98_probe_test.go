@@ -75,12 +75,10 @@ func TestWin98Install(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	core, sdlLibs, err := builtin.Extract()
+	core, err := builtin.Extract()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("SDL_VIDEODRIVER", "dummy")
-	t.Setenv("SDL_AUDIODRIVER", "dummy")
 	saves := filepath.Join(out, "saves")
 	if err := os.MkdirAll(saves, 0o755); err != nil {
 		t.Fatal(err)
@@ -93,7 +91,7 @@ func TestWin98Install(t *testing.T) {
 	every := envIntOr("DOSZER_WIN98_EVERY", 600)
 	next := every
 	closed := false
-	err = libretro.Run(libretro.Config{Core: core, SDL: sdlLibs, Content: content, SystemDir: out, SaveDir: saves,
+	err = libretro.Run(libretro.Config{Core: core, Content: content, SystemDir: out, SaveDir: saves,
 		Title: "win98 probe", Frames: envIntOr("DOSZER_WIN98_FRAMES", 1<<30), Hidden: true, Closed: &closed,
 		Timeout: time.Duration(envIntOr("DOSZER_WIN98_MINUTES", 60)) * time.Minute,
 		OnLog:   func(line string) { fmt.Fprintln(coreLog, line) },

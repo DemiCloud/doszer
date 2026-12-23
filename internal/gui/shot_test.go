@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/DemiCloud/DemiGlass/ui"
-	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/padmap"
 )
 
@@ -31,10 +30,6 @@ func TestScreenshot(t *testing.T) {
 	roms, out := os.Getenv("DOSZER_GUI_ROMS"), os.Getenv("DOSZER_GUI_OUT")
 	if roms == "" || out == "" {
 		t.Skip("DOSZER_GUI_ROMS and DOSZER_GUI_OUT not set")
-	}
-	_, sdlLibs, err := builtin.Extract()
-	if err != nil {
-		t.Fatal(err)
 	}
 	stats := os.Getenv("DOSZER_GUI_STATS")
 	if stats == "" {
@@ -362,7 +357,6 @@ func TestScreenshot(t *testing.T) {
 			ROMDir:     romFlag,
 			SystemDir:  os.Getenv("DOSZER_GUI_SYSTEM"),
 			Version:    "test",
-			SDL:        sdlLibs,
 			StatsPath:  stats,
 			LogsDir:    os.Getenv("DOSZER_GUI_LOGS"),
 			SourcesDir: os.Getenv("DOSZER_GUI_SOURCES"),

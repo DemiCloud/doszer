@@ -26,9 +26,7 @@ include $(shell go mod download $(DEMIBASE) && go list -m -f '{{.Dir}}' $(DEMIBA
 # built from this release tag. Linux cores are cross-built with zig, which
 # brings its own C++ runtime (linked statically) and glibc headers: they
 # need only glibc $(CORE_GLIBC)+, on any host architecture. The Windows
-# core is built with MinGW-w64 (Fedora: mingw64-gcc-c++), beside
-# sdl2-compat's SDL2.dll and the SDL3.dll it loads (mingw64-sdl2-compat,
-# mingw64-SDL3).
+# core is built with MinGW-w64 (Fedora: mingw64-gcc-c++).
 DBP_URL     := https://codeberg.org/schelling/dosbox-pure.git
 DBP_REF     := 1.0-preview8
 DBP_SRC     := thirdparty/dosbox-pure
@@ -36,7 +34,6 @@ BUILTIN     := internal/builtin/data
 ZIG         ?= zig
 CORE_GLIBC  := 2.28
 MINGW64     := x86_64-w64-mingw32-
-MINGW64_BIN := /usr/x86_64-w64-mingw32/sys-root/mingw/bin
 JOBS        ?= $(shell nproc 2>/dev/null || echo 4)
 
 ZIG_ARCH_amd64 := x86_64
@@ -243,4 +240,3 @@ $(CORE_WINDOWS): $(DBP_SRC)/.fetched
 	$(MAKE) -C $(DBP_SRC) -j$(JOBS) BUILDDIR=windows platform=windows \
 		CXX="$(MINGW64)g++ -static -static-libgcc -static-libstdc++" STRIP=$(MINGW64)strip
 	install -D -m 0644 $(DBP_SRC)/dosbox_pure_libretro.dll $@
-	install -m 0644 $(MINGW64_BIN)/SDL2.dll $(MINGW64_BIN)/SDL3.dll $(@D)/

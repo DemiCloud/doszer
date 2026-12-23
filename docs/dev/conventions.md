@@ -13,7 +13,7 @@ The full conventions with their reasons. AGENTS.md lists the rules; this file ex
   `golang.org/x/image` (the window's text: the opentype rasterizer and
   the Go fonts, BSD; v0.36.0, the last needing only Go 1.24, which
   brings `golang.org/x/text` for `sfnt`'s legacy cmaps),
-  `github.com/ebitengine/purego` (loading the DOSBox Pure core and SDL2
+  `github.com/ebitengine/purego` (loading the DOSBox Pure core
   without cgo, so every release target still cross-compiles with
   `CGO_ENABLED=0`; v0.10.0, the last needing only Go 1.18 - v0.11 needs
   Go 1.25), `go.yaml.in/yaml/v3` (`--format yaml`; the YAML
@@ -21,12 +21,10 @@ The full conventions with their reasons. AGENTS.md lists the rules; this file ex
   `romctl` still uses).
 - The built-in frontend embeds DOSBox Pure, built from a pinned release
   (`make core`, `DBP_REF` in the Makefile; `internal/builtin`'s
-  `DOSBoxPureVersion` must match; `doszer version` lists it, redumper
-  and the Windows SDL DLLs, read from their version resource, via
+  `DOSBoxPureVersion` must match; `doszer version` lists it, and redumper via
   `builtin.Programs`), for linux/amd64 and linux/arm64 (zig
   `c++ -target <arch>-linux-gnu.2.28`: static C++ runtime, glibc 2.27+
-  as measured, any host) and windows/amd64 (MinGW-w64, plus
-  sdl2-compat's `SDL2.dll` and `SDL3.dll`). No macOS support (dropped
+  as measured, any host) and windows/amd64 (MinGW-w64). No macOS support (dropped
   from releases, revisit if someone can build and test a core with
   Apple's SDK). The arm64 core is untested on hardware.
 - Until doszer is set up (`config.Configured`: a config file exists), it

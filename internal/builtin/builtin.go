@@ -1,5 +1,5 @@
 // Package builtin holds the programs embedded into doszer at build time:
-// the DOSBox Pure libretro core (and, on Windows, SDL2) for the built-in
+// the DOSBox Pure libretro core for the built-in
 // frontend (internal/libretro, `make core`), and redumper for `doszer
 // dump` (`make redumper`). They're extracted to a cache directory named
 // after their content on first use. Guest programs, run inside DOSBox Pure
@@ -9,10 +9,8 @@
 package builtin
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"embed"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -40,16 +38,6 @@ func coreNameFor(goos string) string {
 	return "dosbox_pure_libretro.so"
 }
 
-// sdlLibs are the SDL libraries embedded beside the core, in load order:
-// on Windows sdl2-compat's SDL2.dll and the SDL3.dll it loads, loaded
-// first by full path so SDL2.dll finds it. Elsewhere the system's SDL2.
-func sdlLibs() []string {
-	if runtime.GOOS == "windows" {
-		return []string{"SDL3.dll", "SDL2.dll"}
-	}
-	return nil
-}
-
 func files() (fs.FS, error) {
 	sub, err := fs.Sub(embedded, "data/"+platform)
 	if err != nil {
@@ -68,21 +56,17 @@ func Available() bool {
 	return err == nil
 }
 
-// Extract writes the embedded core and SDL to the cache directory, if not
-// already there, and returns the core's path and the SDL libraries to load
-// (empty: the system's).
-func Extract() (core string, sdl []string, err error) {
+// Extract writes the embedded core to the cache directory, if not already
+// there, and returns its path.
+func Extract() (core string, err error) {
 	if !Available() {
-		return "", nil, errors.New("this doszer was built without the DOSBox Pure core (make core; there is none for this platform)")
+		return "", errors.New("this doszer was built without the DOSBox Pure core (make core; there is none for this platform)")
 	}
-	dir, err := extract("dosbox-pure-"+DOSBoxPureVersion, append([]string{coreName()}, sdlLibs()...))
+	dir, err := extract("dosbox-pure-"+DOSBoxPureVersion, []string{coreName()})
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
-	for _, n := range sdlLibs() {
-		sdl = append(sdl, filepath.Join(dir, n))
-	}
-	return filepath.Join(dir, coreName()), sdl, nil
+	return filepath.Join(dir, coreName()), nil
 }
 
 // RedumperVersion is the redumper release `make redumper` embeds.
@@ -224,7 +208,7 @@ func Programs() []bom.Component {
 	return ProgramsIn(runtime.GOOS, f)
 }
 
-// ProgramsIn is Programs for the platform goos, whose files (the core, SDL,
+// ProgramsIn is Programs for the platform goos, whose files (the core,
 // redumper) are in dir: the build's data directory for it. A nil dir
 // carries none of them. The guest programs are embedded on every platform.
 func ProgramsIn(goos string, f fs.FS) []bom.Component {
@@ -249,31 +233,5 @@ func ProgramsIn(goos string, f fs.FS) []bom.Component {
 	progs = append(progs, bom.Component{Name: "PRESSKEY", Version: PresskeyVersion, URL: "https://github.com/DemiCloud/presskey", Missing: perr != nil})
 	_, _, werr := Waitexe()
 	progs = append(progs, bom.Component{Name: "WAITEXE", Version: WaitexeVersion, URL: "https://github.com/DemiCloud/waitexe", Missing: werr != nil})
-	if goos == "windows" {
-		for _, s := range []struct{ name, file, url string }{
-			{"SDL", "SDL3.dll", "https://github.com/libsdl-org/SDL"},
-			{"sdl2-compat", "SDL2.dll", "https://github.com/libsdl-org/sdl2-compat"},
-		} {
-			p := bom.Component{Name: s.name, URL: s.url, Missing: !has(s.file)}
-			if !p.Missing {
-				data, _ := fs.ReadFile(f, s.file)
-				p.Version = peVersion(data)
-			}
-			progs = append(progs, p)
-		}
-	}
 	return progs
-}
-
-// peVersion returns the file version in a Windows executable's
-// VS_FIXEDFILEINFO (signature 0xFEEF04BD, then the struct version, then
-// the version as two DWORDs of 16-bit parts), or "" if it has none.
-func peVersion(data []byte) string {
-	i := bytes.Index(data, []byte{0xBD, 0x04, 0xEF, 0xFE})
-	if i < 0 || i+16 > len(data) {
-		return ""
-	}
-	ms := binary.LittleEndian.Uint32(data[i+8:])
-	ls := binary.LittleEndian.Uint32(data[i+12:])
-	return fmt.Sprintf("%d.%d.%d", ms>>16, ms&0xffff, ls>>16)
 }

@@ -3,7 +3,7 @@ package gui
 import "strings"
 
 // scancodeActions are DOSBox Pure's keyboard actions (spec §5.9) by the
-// SDL scancode of the key that types them on a PC keyboard: what the
+// USB HID usage (scancode) of the key that types them on a PC keyboard: what the
 // gamepad editor's Press key adds.
 var scancodeActions = func() map[int32]string {
 	m := map[int32]string{

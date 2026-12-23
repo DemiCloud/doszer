@@ -33,12 +33,10 @@ func TestProbe(t *testing.T) {
 	out := os.Getenv("DOSZER_PROBE_OUT")
 	every := envInt("DOSZER_PROBE_EVERY", 300)
 	frames := envInt("DOSZER_PROBE_FRAMES", 7200)
-	corePath, sdlLibs, err := builtin.Extract()
+	corePath, err := builtin.Extract()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("SDL_VIDEODRIVER", "dummy")
-	t.Setenv("SDL_AUDIODRIVER", "dummy")
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +72,8 @@ func TestProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer coreLog.Close()
-	err = Run(Config{Core: corePath, SDL: sdlLibs, Content: content, SystemDir: os.Getenv("DOSZER_PROBE_SYSTEM"),
-		SaveDir: saves, Title: "probe", Frames: frames, Paced: os.Getenv("DOSZER_PROBE_PACED") != "", Closed: &closed,
+	err = Run(Config{Core: corePath, Content: content, SystemDir: os.Getenv("DOSZER_PROBE_SYSTEM"),
+		SaveDir: saves, Title: "probe", Frames: frames, Hidden: true, Paced: os.Getenv("DOSZER_PROBE_PACED") != "", Closed: &closed,
 		OnLog:   func(line string) { fmt.Fprintln(coreLog, line) },
 		Options: map[string]string{"dosbox_pure_menu_time": "0", "dosbox_pure_bootos_ramdisk": ramdisk},
 		OnFrame: func(frame int, pix []byte, w, h, pitch int) {

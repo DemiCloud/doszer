@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/DemiCloud/doszer/internal/builtin"
@@ -14,21 +13,19 @@ import (
 
 // TestRunDOSBoxPure runs the embedded DOSBox Pure core (or the one
 // DOSZER_TEST_CORE names) on content whose DOSBOX.BAT writes a file to C:,
-// under SDL's dummy drivers: unloading the content must save that file to
+// without a window: unloading the content must save that file to
 // the save directory's <content>.pure.zip.
 func TestRunDOSBoxPure(t *testing.T) {
-	corePath, sdlLibs := os.Getenv("DOSZER_TEST_CORE"), []string(nil)
+	corePath := os.Getenv("DOSZER_TEST_CORE")
 	if corePath == "" {
 		if !builtin.Available() {
 			t.Skip("no embedded core (make core) and DOSZER_TEST_CORE not set")
 		}
 		var err error
-		if corePath, sdlLibs, err = builtin.Extract(); err != nil {
+		if corePath, err = builtin.Extract(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("SDL_VIDEODRIVER", "dummy")
-	t.Setenv("SDL_AUDIODRIVER", "dummy")
 	dir := t.TempDir()
 	content := filepath.Join(dir, "test.dosz")
 	var buf bytes.Buffer
@@ -41,11 +38,8 @@ func TestRunDOSBoxPure(t *testing.T) {
 	os.Mkdir(saves, 0o755)
 	os.Mkdir(system, 0o755)
 
-	err := Run(Config{Core: corePath, SDL: sdlLibs, Content: content, SystemDir: system, SaveDir: saves, Title: "test", Frames: 600,
+	err := Run(Config{Core: corePath, Content: content, SystemDir: system, SaveDir: saves, Title: "test", Frames: 600, Hidden: true,
 		Options: map[string]string{"dosbox_pure_menu_time": "0"}})
-	if err != nil && strings.HasPrefix(err.Error(), "SDL2 (needed") {
-		t.Skip(err)
-	}
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,13 +1,11 @@
 package gui
 
 import (
-	"runtime"
 	"sync/atomic"
 	"time"
 
 	"github.com/DemiCloud/DemiGlass/ui"
 	"github.com/DemiCloud/doszer/internal/gamepad"
-	"github.com/DemiCloud/doszer/internal/sdl"
 )
 
 // uiApp is the running DemiGlass app; nil before the window exists.
@@ -26,19 +24,26 @@ func setClip(s string) {
 	}
 }
 
+// Modifier bits of a key event, as the selection and shortcuts test them.
+const (
+	modShift uint16 = 1 << iota
+	modCtrl
+	modAlt
+)
+
 // heldMods is the modifier state of the last event.
 var heldMods uint16
 
 func modsOf(e ui.Event) uint16 {
 	var m uint16
 	if e.Ctrl {
-		m |= sdl.KmodCtrl
+		m |= modCtrl
 	}
 	if e.Shift {
-		m |= sdl.KmodShift
+		m |= modShift
 	}
 	if e.Alt {
-		m |= sdl.KmodAlt
+		m |= modAlt
 	}
 	return m
 }
@@ -106,8 +111,8 @@ func (a *app) uiEvent(e ui.Event) bool {
 	return true
 }
 
-// padEvent handles a controller event forwarded from the SDL thread.
-func (a *app) padEvent(e *sdl.Event) {
+// padEvent handles a controller event forwarded from the pad reader.
+func (a *app) padEvent(e gamepad.Event) {
 	a.dirty = true
 	a.pads.Event(e)
 	if a.padEd != nil && !a.menuUp && a.dialog == nil {
@@ -121,55 +126,25 @@ func (a *app) padEvent(e *sdl.Event) {
 
 var padApp atomic.Pointer[app]
 
-// startPads runs SDL's event loop for controllers only, on its own thread,
-// and forwards the events to the UI thread.
+// startPads opens the controllers and forwards their events to the UI
+// goroutine until stop.
 func startPads() (pads *gamepad.Set, stop func()) {
-	ch := make(chan *gamepad.Set, 1)
-	done := make(chan struct{})
+	set := gamepad.Open()
 	finished := make(chan struct{})
 	go func() {
 		defer close(finished)
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		if sdl.Init(sdl.InitEvents) != 0 {
-			ch <- &gamepad.Set{}
-			return
-		}
-		defer sdl.Quit()
-		set := gamepad.Open()
-		if set == nil {
-			set = &gamepad.Set{}
-		}
-		defer set.Close()
-		ch <- set
-		var e sdl.Event
-		for {
-			select {
-			case <-done:
-				return
-			default:
-			}
-			if sdl.WaitEventTimeout(&e, 100) == 0 {
-				continue
-			}
-			for {
-				ev := e
-				if u, a := uiApp.Load(), padApp.Load(); u != nil && a != nil {
-					u.Post(func() {
-						if a := padApp.Load(); a != nil {
-							a.padEvent(&ev)
-						}
-					})
-				}
-				if sdl.PollEvent(&e) == 0 {
-					break
-				}
+		for ev := range set.Events() {
+			if u, a := uiApp.Load(), padApp.Load(); u != nil && a != nil {
+				u.Post(func() {
+					if a := padApp.Load(); a != nil {
+						a.padEvent(ev)
+					}
+				})
 			}
 		}
 	}()
-	pads = <-ch
-	return pads, func() {
-		close(done)
+	return set, func() {
+		set.Close()
 		<-finished
 	}
 }

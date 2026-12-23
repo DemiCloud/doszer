@@ -8,7 +8,7 @@ import (
 
 	"github.com/ebitengine/purego"
 
-	"github.com/DemiCloud/doszer/internal/sdl"
+	"github.com/DemiCloud/DemiGlass/ui"
 )
 
 // probeSwapAt is a frame after which to swap discs, and probeDisc the
@@ -152,5 +152,5 @@ func (h *host) setTitle() {
 	if h.paused {
 		t += " (paused)"
 	}
-	sdl.SetWindowTitle(h.window, t)
+	h.onUI(func(a *ui.App) { a.SetTitle(t) })
 }

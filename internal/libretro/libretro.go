@@ -1,9 +1,9 @@
 // Package libretro hosts a libretro core in doszer's own process: the
 // built-in frontend `install` runs DOSBox Pure under. It loads the core
-// and SDL2 at run time through purego (no cgo), answers the core's
-// environment calls itself - directories, core options, a directory-only
-// VFS - and shows the core's frames in an SDL window, with keyboard,
-// mouse and audio.
+// at run time through purego (no cgo), answers the core's environment
+// calls itself - directories, core options, a directory-only VFS - and
+// shows the core's frames in a DemiGlass window, with keyboard, mouse,
+// controllers and audio.
 //
 // Only what DOSBox Pure asks of a frontend is implemented (DOSBox Pure
 // 1.0 Preview 8, dosbox_pure_libretro.cpp; libretro.h from its
@@ -25,17 +25,17 @@ import (
 
 	"github.com/ebitengine/purego"
 
+	"github.com/DemiCloud/DemiGlass/audio"
+	"github.com/DemiCloud/DemiGlass/ui"
 	"github.com/DemiCloud/doszer/internal/dl"
 	"github.com/DemiCloud/doszer/internal/gamepad"
 	"github.com/DemiCloud/doszer/internal/inputscript"
 	"github.com/DemiCloud/doszer/internal/runlog"
-	"github.com/DemiCloud/doszer/internal/sdl"
 )
 
 // Config is one run of a core.
 type Config struct {
 	Core      string            // the core library
-	SDL       []string          // SDL2 libraries to load, in order, the last SDL2 itself; empty for the system's
 	Content   string            // content to load
 	SystemDir string            // RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY
 	SaveDir   string            // RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY
@@ -44,8 +44,8 @@ type Config struct {
 	System    string            // what boots, shown in the status bar; empty shows none
 	Frames    int               // stop after this many frames, unpaced unless Paced (tests); 0 runs until closed
 	Paced     bool              // with Frames: run in real time, as a window does
-	// Hidden runs without showing the window or opening audio: a session
-	// nobody watches (prepare os's registry boot).
+	// Hidden runs without a window, audio or controllers: a session nobody
+	// watches (prepare os's registry boot).
 	Hidden bool
 	// Timeout, if set, stops the session after this long in real time.
 	// With Frames unpaced it is the limit that holds however fast the
@@ -194,36 +194,33 @@ type host struct {
 	shutdown bool         // the core asked to close
 	pads     *gamepad.Set // controllers: port 1 the first connected
 
-	av       avInfo
-	window   uintptr
-	title    string
-	renderer uintptr
-	texture  uintptr
-	texW     uint32
-	texH     uint32
+	av    avInfo
+	title string
+	texW  uint32
+	texH  uint32
 
-	// prescale is the frame scaled up by whole pixels (nearest), drawn
-	// to the window smoothed (linear) for the remaining fraction: sharp
-	// pixels without uneven ones at any window size.
-	prescale   uintptr
-	preW, preH int32
+	win        *window // nil when Hidden
 	fullscreen bool
 	lastDraw   time.Time
+	frameW     int // the ui.Frame's size: the frame stretched to the core's aspect ratio
+	frameH     int
+	stretch    []byte // the stretched copy of the frame, when the sizes differ
+	xmap, ymap []int32
+	mods       uint16 // retroMods held, from the key events
+	lastX      int32  // the last pointer position, for a capture the window can't do
+	lastY      int32
 
 	fast    bool   // Alt+F12 held: run unpaced, without audio
 	paused  bool   // Alt+Pause: the core doesn't run
 	shot    bool   // Ctrl+F5: save the next frame
 	shotDir string // where screenshots go
 	name    string // content name, for screenshot file names
-	audio   uint32
+	audio   *audio.Device
 
 	keys                  [retrokLast]bool
 	captured              bool
-	blankCursor           uintptr // shown while captured
-	defaultCursor         uintptr // the system's arrow, shown while not
 	accX, accY, accWheel  int32
-	posX, posY            float64  // the status bar's mouse position in game pixels
-	view                  sdl.Rect // where the game image is drawn, in output pixels
+	posX, posY            float64 // the status bar's mouse position in game pixels
 	mouseX, mouseY, wheel int32
 	buttons               [8]bool
 
@@ -258,13 +255,10 @@ func Run(cfg Config) error {
 	if h != nil {
 		return errors.New("libretro: a core is already running")
 	}
-	// The core and SDL are driven from one OS thread throughout.
+	// The core is driven from one OS thread throughout.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	if err := loadSDL(cfg.SDL); err != nil {
-		return err
-	}
 	if err := loadCore(cfg.Core); err != nil {
 		return err
 	}
@@ -318,68 +312,21 @@ func Run(cfg Config) error {
 	defer core.unloadGame()
 	core.getSystemAVInfo(&h.av)
 
-	// Per-monitor DPI aware, so Windows doesn't stretch (and blur) the
-	// window on a scaled display.
-	sdl.SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
-	if sdl.Init(sdl.InitVideo|sdl.InitAudio|sdl.InitEvents) != 0 {
-		return sdl.Error("SDL_Init")
-	}
-	defer sdl.Quit()
-	h.pads = gamepad.Open()
-	defer h.pads.Close()
-	var usable sdl.Rect
-	if sdl.GetDisplayUsableBounds(0, &usable) != 0 {
-		usable = sdl.Rect{W: 1600, H: 1000}
-	}
-	// Room for the status bar below the game, in window coordinates.
-	bar := int32(math.Round(barHeight * displayScale(0)))
-	usable.H -= bar
-	w, ht := windowSize(h.av.geometry, usable)
-	ht += bar
 	h.title = cfg.Title
-	// Hidden until the renderer exists: an OpenGL renderer recreates a
-	// window that wasn't made for it, which showed it twice.
-	window := sdl.CreateWindow(h.title, sdl.WindowPosCentered, sdl.WindowPosCentered, w, ht, sdl.WindowHidden|sdl.WindowResizable|sdl.WindowAllowHighDPI)
-	if window == 0 {
-		return sdl.Error("SDL_CreateWindow")
-	}
-	defer sdl.DestroyWindow(window)
-	h.window = window
-	setIcon(window)
-	if h.renderer = sdl.CreateRenderer(window, -1, sdl.RendererAccelerated); h.renderer == 0 {
-		if h.renderer = sdl.CreateRenderer(window, -1, 0); h.renderer == 0 {
-			return sdl.Error("SDL_CreateRenderer")
-		}
-	}
-	defer sdl.DestroyRenderer(h.renderer)
-	defer func() {
-		h.status.clearTexts()
-		for _, t := range []uintptr{h.texture, h.prescale} {
-			if t != 0 {
-				sdl.DestroyTexture(t)
-			}
-		}
-	}()
-	// The host cursor is hidden while the mouse is captured (the guest
-	// draws its own) and shown while it isn't, so a released mouse can be
-	// seen over the window. Hidden by a transparent cursor, not
-	// SDL_ShowCursor: WSLg ignored the latter.
-	var blank [8]byte
-	h.blankCursor = sdl.CreateCursor(&blank[0], &blank[0], 8, 8, 0, 0)
-	if h.blankCursor != 0 {
-		defer sdl.FreeCursor(h.blankCursor)
-	}
-	h.defaultCursor = sdl.GetDefaultCursor()
-	h.draw()
 	if !cfg.Hidden {
-		sdl.ShowWindow(window)
-		h.openAudio()
-	}
-	defer func() {
-		if h.audio != 0 {
-			sdl.CloseAudioDevice(h.audio)
+		h.pads = gamepad.Open()
+		defer h.pads.Close()
+		ww, wh := windowSize(h.av.geometry, ui.Rect{W: 1600, H: 1000 - barHeight})
+		win, err := openWindow(h, ww, wh)
+		if err != nil {
+			return err
 		}
-	}()
+		h.win = win
+		defer win.close()
+		h.draw()
+		h.openAudio()
+		defer h.audio.Close()
+	}
 
 	defer h.ev.save()
 	next := time.Now()
@@ -390,10 +337,7 @@ func Run(cfg Config) error {
 		}
 		h.frame = frame
 		curFrame.Store(int64(frame))
-		var e sdl.Event
-		for sdl.PollEvent(&e) != 0 {
-			h.event(&e, window)
-		}
+		h.poll()
 		if h.quit {
 			break
 		}
@@ -499,24 +443,6 @@ func (h *host) record(start time.Time) {
 	fmt.Fprintf(h.rec, "%d %d %d %d\n", time.Since(start).Milliseconds(), cur[0], cur[1], cur[2])
 }
 
-// LoadSDL loads SDL2 from libs (the system's libSDL2 when empty), for
-// doszer's window as for Run.
-func LoadSDL(libs []string) error { return loadSDL(libs) }
-
-func loadSDL(libs []string) error {
-	if len(libs) == 0 {
-		libs = []string{"libSDL2-2.0.so.0"}
-	}
-	var handle uintptr
-	for _, lib := range libs {
-		var err error
-		if handle, err = dl.Open(lib); err != nil {
-			return fmt.Errorf("SDL2 (needed for the built-in frontend): %w", err)
-		}
-	}
-	return sdl.Load(handle, dl.Sym)
-}
-
 // coreHandle is the loaded core's handle: on Windows its base address,
 // what a crash's addresses are made relative to.
 var coreHandle uintptr
@@ -588,10 +514,10 @@ func registerCallbacks() {
 	core.setInputState(c.inputState)
 }
 
-// windowSize is the window's starting size: the core's frame at its
-// aspect ratio, at the largest whole multiple that fits 95% of the
-// display's usable area, or shrunk to fit it.
-func windowSize(g geometry, usable sdl.Rect) (int32, int32) {
+// windowSize is the window's starting size, in logical pixels without the
+// status bar: the core's frame at its aspect ratio, at the largest whole
+// multiple that fits 95% of the usable area, or shrunk to fit it.
+func windowSize(g geometry, usable ui.Rect) (int32, int32) {
 	ht := int32(g.BaseHeight)
 	if ht == 0 {
 		ht = 480
@@ -614,51 +540,12 @@ func windowSize(g geometry, usable sdl.Rect) (int32, int32) {
 }
 
 // fit is the largest rectangle of aspect a centred in w x h.
-func fit(w, h int32, a float64) sdl.Rect {
+func fit(w, h int32, a float64) ui.Rect {
 	fw, fh := w, int32(math.Round(float64(w)/a))
 	if fh > h {
 		fw, fh = int32(math.Round(float64(h)*a)), h
 	}
-	return sdl.Rect{X: (w - fw) / 2, Y: (h - fh) / 2, W: fw, H: fh}
-}
-
-// draw shows the current frame centred at the core's aspect ratio on
-// black: scaled up by whole pixels into prescale, then to the window.
-func (h *host) draw() {
-	r := h.renderer
-	sdl.SetRenderTarget(r, 0)
-	sdl.SetRenderDrawColor(r, 0, 0, 0, 255)
-	sdl.RenderClear(r)
-	var ow, oh int32
-	sdl.GetRendererOutputSize(r, &ow, &oh)
-	bar := h.barPixels()
-	if bar > 0 {
-		h.drawBar(ow, oh, bar)
-	}
-	if h.texture != 0 {
-		dst := fit(ow, oh-bar, aspect(h.av.geometry, h.texH))
-		h.view = dst
-		kx, ky := max(1, dst.W/int32(h.texW)), max(1, dst.H/int32(h.texH))
-		pw, ph := int32(h.texW)*kx, int32(h.texH)*ky
-		if h.prescale == 0 || pw != h.preW || ph != h.preH {
-			if h.prescale != 0 {
-				sdl.DestroyTexture(h.prescale)
-			}
-			h.prescale = sdl.CreateTexture(r, sdl.PixelFormatRGB888, sdl.TextureAccessTarget, pw, ph)
-			if h.prescale != 0 {
-				sdl.SetTextureScaleMode(h.prescale, sdl.ScaleModeLinear)
-			}
-			h.preW, h.preH = pw, ph
-		}
-		src := h.texture
-		if h.prescale != 0 && sdl.SetRenderTarget(r, h.prescale) == 0 {
-			sdl.RenderCopy(r, h.texture, nil, nil)
-			sdl.SetRenderTarget(r, 0)
-			src = h.prescale
-		}
-		sdl.RenderCopy(r, src, nil, unsafe.Pointer(&dst))
-	}
-	sdl.RenderPresent(r)
+	return ui.Rect{X: (w - fw) / 2, Y: (h - fh) / 2, W: fw, H: fh}
 }
 
 func aspect(g geometry, height uint32) float64 {
@@ -677,11 +564,12 @@ func (h *host) openAudio() {
 	if h.av.SampleRate <= 0 {
 		return
 	}
-	want := sdl.AudioSpec{Freq: int32(math.Round(h.av.SampleRate)), Format: sdl.AudioS16LSB, Channels: 2, Samples: 1024}
-	var got sdl.AudioSpec
-	if h.audio = sdl.OpenAudioDevice(nil, 0, &want, &got, 0); h.audio != 0 {
-		sdl.PauseAudioDevice(h.audio, 0)
+	dev, err := audio.Open(int(math.Round(h.av.SampleRate)), 2, audio.S16)
+	if err != nil {
+		runlog.CoreLog("[doszer] no audio: " + err.Error())
+		return
 	}
+	h.audio = dev
 }
 
 // pace holds each frame to the core's frame rate: by the audio queue when
@@ -693,10 +581,10 @@ func (h *host) pace(next time.Time) time.Time {
 		fps = 60
 	}
 	frame := time.Duration(float64(time.Second) / fps)
-	if h.audio != 0 {
+	if h.audio != nil {
 		// About three frames of audio queued: enough not to underrun.
-		target := uint32(h.av.SampleRate * 4 * 3 / fps)
-		for !h.quit && sdl.GetQueuedAudioSize(h.audio) > target {
+		target := int(h.av.SampleRate * 4 * 3 / fps)
+		for !h.quit && h.audio.Queued() > target {
 			time.Sleep(time.Millisecond)
 		}
 		return time.Now()
@@ -805,27 +693,16 @@ func logMessage(level uint32, format unsafe.Pointer, a1, a2, a3, a4, a5, a6, a7,
 	return 0
 }
 
-// videoRefresh is retro_video_refresh_t: frames are XRGB8888, SDL's RGB888.
+// videoRefresh is retro_video_refresh_t: frames are XRGB8888.
 func videoRefresh(data unsafe.Pointer, width, height uint32, pitch uintptr) uintptr {
 	if data == nil || width == 0 || height == 0 {
 		return 0 // the previous frame again
 	}
-	if width != h.texW || height != h.texH {
-		if h.texture != 0 {
-			sdl.DestroyTexture(h.texture)
-		}
-		h.texture = sdl.CreateTexture(h.renderer, sdl.PixelFormatRGB888, sdl.TextureAccessStreaming, int32(width), int32(height))
-		if h.texture != 0 {
-			sdl.SetTextureScaleMode(h.texture, sdl.ScaleModeNearest)
-		}
-		h.texW, h.texH = width, height
-	}
+	h.texW, h.texH = width, height
 	if watchCrashed() {
 		return 0 // the core's shut-down screen: keep the last real one
 	}
-	if h.texture != 0 {
-		sdl.UpdateTexture(h.texture, nil, data, int32(pitch))
-	}
+	h.show(unsafe.Slice((*byte)(data), int(pitch)*int(height)), int(width), int(height), int(pitch))
 	h.ev.frame(unsafe.Slice((*byte)(data), int(pitch)*int(height)), int(width), int(height), int(pitch), h.frame)
 	if h.onFrame != nil {
 		h.onFrame(h.frame, unsafe.Slice((*byte)(data), int(pitch)*int(height)), int(width), int(height), int(pitch))
@@ -847,8 +724,8 @@ func audioSample(left, right int16) uintptr {
 // 16-bit frames. Audio far ahead of the device (the core can run faster
 // than real time when the window can't keep up) is dropped.
 func audioSampleBatch(data unsafe.Pointer, frames uintptr) uintptr {
-	if h.audio != 0 && !h.fast && frames > 0 && sdl.GetQueuedAudioSize(h.audio) < uint32(h.av.SampleRate*4/2) {
-		sdl.QueueAudio(h.audio, data, uint32(frames*4))
+	if h.audio != nil && !h.fast && frames > 0 && h.audio.Queued() < int(h.av.SampleRate*4/2) {
+		h.audio.Queue(unsafe.Slice((*byte)(data), int(frames)*4))
 	}
 	return frames
 }
@@ -908,36 +785,62 @@ func inputState(port, device, index, id uint32) uintptr {
 	return uintptr(uint16(v))
 }
 
-// event handles one SDL event. Clicking the window captures the mouse
-// (relative mode); Ctrl+F10 or leaving the window releases it.
-func (h *host) event(e *sdl.Event, window uintptr) {
-	if h.pads.Event(e) {
-		return
+// modBit is the modifier a key is, as libretro's RETROKMOD_* bit, else 0.
+func modBit(key int32) uint16 {
+	switch key {
+	case ui.KeyLeftShift, ui.KeyRightShift:
+		return 0x01
+	case ui.KeyLeftCtrl, ui.KeyRightCtrl:
+		return 0x02
+	case ui.KeyLeftAlt, ui.KeyRightAlt:
+		return 0x04
+	case ui.KeyLeftGUI, ui.KeyRightGUI:
+		return 0x08
 	}
-	switch e.Type() {
-	case sdl.EventQuit:
-		runlog.CoreLog("[doszer] the window was closed")
-		runlog.Ended("the window was closed")
-		h.quit = true
-	case sdl.EventDropFile:
-		if p := e.DropFile(); h.dropped != nil && p != "" {
-			*h.dropped = p
+	return 0
+}
+
+// event handles one window event. Clicking the window captures the mouse;
+// Ctrl+F10 or leaving the window releases it.
+func (h *host) event(e ui.Event) {
+	switch e.Kind {
+	case ui.EventDropFile:
+		if h.dropped != nil && len(e.Files) > 0 && e.Files[0] != "" {
+			*h.dropped = e.Files[0]
 			h.quit = true
 		}
-	case sdl.EventWindow:
-		if e.WindowEvent() == sdl.WindowEventFocusLost {
-			h.capture(false)
-			h.fast = false
-		}
-	case sdl.EventKeyDown, sdl.EventKeyUp:
-		scancode, mod, repeat := e.Key()
-		down := e.Type() == sdl.EventKeyDown
-		if repeat {
+	case ui.EventFocusLost:
+		h.capture(false)
+		h.fast = false
+		h.mods = 0
+	case ui.EventKey, ui.EventKeyUp:
+		down := e.Kind == ui.EventKey
+		if e.Repeat {
 			return
 		}
-		key := retrokFromScancode(scancode)
-		h.ev.note(h.frame, "key %d %s", scancode, map[bool]string{true: "down", false: "up"}[down])
-		if key == retrokReturn && mod&sdl.KmodAlt != 0 {
+		if m := modBit(e.Key); m != 0 {
+			if down {
+				h.mods |= m
+			} else {
+				h.mods &^= m
+			}
+		}
+		mods := h.mods
+		if down {
+			// The event's own flags cover a modifier pressed before focus.
+			for _, f := range []struct {
+				on bool
+				m  uint16
+			}{{e.Shift, 0x01}, {e.Ctrl, 0x02}, {e.Alt, 0x04}} {
+				if f.on {
+					mods |= f.m
+				}
+			}
+		}
+		alt, ctrl := mods&0x04 != 0, mods&0x02 != 0
+		key := retrokFromScancode(e.Key)
+		h.ev.note(h.frame, "key %d %s", e.Key, map[bool]string{true: "down", false: "up"}[down])
+		if key == retrokReturn && alt {
 			if down {
 				h.toggleFullscreen()
 			}
@@ -945,13 +848,13 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 		}
 		// Alt+F12 held fast-forwards (DOSBox's speed unlock key); F12's
 		// release ends it whatever the modifiers.
-		if key == retrokF12 && (mod&sdl.KmodAlt != 0 || h.fast) {
+		if key == retrokF12 && (alt || h.fast) {
 			h.fast = down
 			return
 		}
 		// Alt+Pause pauses and resumes (DOSBox's key), releasing the
 		// mouse. Paused, keys go nowhere but releases, so none stick.
-		if key == retrokPause && mod&sdl.KmodAlt != 0 {
+		if key == retrokPause && alt {
 			if down {
 				h.setPaused(!h.paused)
 			}
@@ -961,7 +864,7 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 			return
 		}
 		// Ctrl+F5 saves a screenshot (DOSBox's key).
-		if key == retrokF5 && mod&sdl.KmodCtrl != 0 {
+		if key == retrokF5 && ctrl {
 			if down {
 				h.shot = true
 			}
@@ -969,19 +872,19 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 		}
 		// Ctrl+F7 keeps a save state in the run's folder, for a bug that
 		// is a few steps from here.
-		if key == retrokF7 && mod&sdl.KmodCtrl != 0 {
+		if key == retrokF7 && ctrl {
 			if down {
 				h.ev.keep(h.frame)
 			}
 			return
 		}
-		if key == retrokF4 && mod&sdl.KmodCtrl != 0 {
+		if key == retrokF4 && ctrl {
 			if down {
 				h.nextDisc()
 			}
 			return
 		}
-		if key == retrokF10 && mod&sdl.KmodCtrl != 0 {
+		if key == retrokF10 && ctrl {
 			if down {
 				h.capture(false)
 			}
@@ -992,34 +895,43 @@ func (h *host) event(e *sdl.Event, window uintptr) {
 		}
 		h.keys[key] = down
 		if h.keyboard != nil {
-			h.keyboard(down, key, 0, retroMods(mod))
+			h.keyboard(down, key, 0, mods)
 		}
-	case sdl.EventMouseMotion:
+	case ui.EventMouseMove:
+		view, scale, can := h.pointer()
 		if h.captured {
-			x, y := e.Motion()
-			h.accX += x
-			h.accY += y
-			if k := h.guestPerWindow(); k > 0 {
-				h.posX = min(max(h.posX+float64(x)*k, 0), float64(h.texW)-1)
-				h.posY = min(max(h.posY+float64(y)*k, 0), float64(h.texH)-1)
+			dx, dy := e.DX, e.DY
+			if !can { // no capture here: the pointer's own movement
+				dx, dy = e.X-h.lastX, e.Y-h.lastY
+			}
+			h.lastX, h.lastY = e.X, e.Y
+			// Window units, as the mouse always was.
+			dx, dy = int32(math.Round(float64(dx)/scale)), int32(math.Round(float64(dy)/scale))
+			h.accX += dx
+			h.accY += dy
+			if view.W > 0 && h.texW > 0 {
+				k := float64(h.texW) / float64(view.W) * scale
+				h.posX = min(max(h.posX+float64(dx)*k, 0), float64(h.texW)-1)
+				h.posY = min(max(h.posY+float64(dy)*k, 0), float64(h.texH)-1)
 			}
 		} else {
-			h.posX, h.posY = h.guestAt(e.MouseXY())
+			h.lastX, h.lastY = e.X, e.Y
+			h.posX, h.posY = h.guestAt(e.X, e.Y)
 		}
-	case sdl.EventMouseButtonDown, sdl.EventMouseButtonUp:
-		down := e.Type() == sdl.EventMouseButtonDown
+	case ui.EventMouseDown, ui.EventMouseUp:
+		down := e.Kind == ui.EventMouseDown
 		if down && !h.captured {
 			if !h.paused {
 				h.capture(true)
 			}
 			return
 		}
-		if b := e.Button(); int(b) < len(h.buttons) {
+		if b := e.Button; int(b) < len(h.buttons) {
 			h.ev.note(h.frame, "mouse button %d %s at %d,%d", b, map[bool]string{true: "down", false: "up"}[down], int(math.Floor(h.posX)), int(math.Floor(h.posY)))
 			h.buttons[b] = down
 		}
-	case sdl.EventMouseWheel:
-		h.accWheel += e.Wheel()
+	case ui.EventWheel:
+		h.accWheel += e.Wheel
 	}
 }
 
@@ -1031,9 +943,7 @@ func (h *host) setPaused(on bool) {
 	h.status.reset()
 	if on {
 		h.capture(false)
-		if h.audio != 0 {
-			sdl.ClearQueuedAudio(h.audio)
-		}
+		h.audio.Clear()
 	}
 	h.setTitle()
 }
@@ -1041,13 +951,12 @@ func (h *host) setPaused(on bool) {
 // toggleFullscreen switches between the window and borderless
 // fullscreen on its display (Alt+Enter).
 func (h *host) toggleFullscreen() {
-	var flags uint32
-	if !h.fullscreen {
-		flags = sdl.WindowFullscreenDesktop
+	if h.win == nil {
+		return
 	}
-	if sdl.SetWindowFullscreen(h.window, flags) == 0 {
-		h.fullscreen = !h.fullscreen
-	}
+	h.fullscreen = !h.fullscreen
+	on := h.fullscreen
+	h.onUI(func(a *ui.App) { a.SetFullscreen(on) })
 }
 
 func (h *host) capture(on bool) {
@@ -1055,42 +964,13 @@ func (h *host) capture(on bool) {
 		return
 	}
 	h.captured = on
-	sdl.SetRelativeMouseMode(on)
-	h.showCursor(!on)
+	h.onUI(func(a *ui.App) {
+		a.CaptureMouse(on)
+		a.SetCursorVisible(!on)
+	})
 	if !on {
 		h.buttons = [8]bool{}
 	}
-}
-
-// showCursor shows the system's arrow over the window, or hides it.
-func (h *host) showCursor(show bool) {
-	c := h.blankCursor
-	if show {
-		c = h.defaultCursor
-	}
-	if c != 0 {
-		sdl.SetCursor(c)
-		return
-	}
-	if show {
-		sdl.ShowCursor(1)
-	} else {
-		sdl.ShowCursor(0)
-	}
-}
-
-// retroMods converts SDL modifier bits to libretro's RETROKMOD_*.
-func retroMods(m uint16) uint16 {
-	var r uint16
-	for _, b := range []struct{ sdl, retro uint16 }{
-		{sdl.KmodShift, 0x01}, {sdl.KmodCtrl, 0x02}, {sdl.KmodAlt, 0x04}, {sdl.KmodGUI, 0x08},
-		{sdl.KmodNum, 0x10}, {sdl.KmodCaps, 0x20}, {sdl.KmodScroll, 0x40},
-	} {
-		if m&b.sdl != 0 {
-			r |= b.retro
-		}
-	}
-	return r
 }
 
 func boolResult(b bool) uintptr {
@@ -1146,28 +1026,13 @@ func (h *host) message(data unsafe.Pointer) {
 	fmt.Fprintf(os.Stderr, "DOSBox Pure: %s\n", goString(m.msg))
 }
 
-// guestPerWindow is game pixels per window unit, 0 before the first frame.
-func (h *host) guestPerWindow() float64 {
-	var ww, wh, ow, oh int32
-	sdl.GetWindowSize(h.window, &ww, &wh)
-	sdl.GetRendererOutputSize(h.renderer, &ow, &oh)
-	if ww <= 0 || h.view.W <= 0 || h.texW == 0 {
-		return 0
-	}
-	return float64(ow) / float64(ww) * float64(h.texW) / float64(h.view.W)
-}
-
-// guestAt maps a window position to game pixels (negative or past the
-// size outside the image).
+// guestAt maps a window position, in pixels, to game pixels (negative or
+// past the size outside the image).
 func (h *host) guestAt(x, y int32) (float64, float64) {
-	k := h.guestPerWindow()
-	if k == 0 {
+	view, _, _ := h.pointer()
+	if view.W <= 0 || view.H <= 0 || h.texW == 0 {
 		return 0, 0
 	}
-	var ww, wh, ow, oh int32
-	sdl.GetWindowSize(h.window, &ww, &wh)
-	sdl.GetRendererOutputSize(h.renderer, &ow, &oh)
-	r := float64(ow) / float64(ww)
-	return (float64(x)*r - float64(h.view.X)) * float64(h.texW) / float64(h.view.W),
-		(float64(y)*r - float64(h.view.Y)) * float64(h.texH) / float64(h.view.H)
+	return float64(x-view.X) * float64(h.texW) / float64(view.W),
+		float64(y-view.Y) * float64(h.texH) / float64(view.H)
 }

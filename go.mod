@@ -16,10 +16,12 @@ require github.com/DemiCloud/cork-pack v0.1.1-0.20261209065943-cf3b517136cb
 require github.com/DemiCloud/cork-install v0.1.2
 
 require (
+	github.com/ebitengine/oto/v3 v3.5.1 // indirect
 	github.com/gdamore/encoding v1.0.1 // indirect
 	github.com/gdamore/tcell/v2 v2.13.10 // indirect
 	github.com/godbus/dbus/v5 v5.2.4 // indirect
 	github.com/jezek/xgb v1.3.1 // indirect
+	github.com/jfreymuth/pulse v0.1.3 // indirect
 	github.com/lucasb-eyer/go-colorful v1.3.0 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect

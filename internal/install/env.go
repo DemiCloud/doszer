@@ -176,7 +176,7 @@ var launch = runBuiltin
 // core, which takes its directories and core options from doszer directly
 // (internal/libretro).
 func runBuiltin(e Env, s *Session) error {
-	core, sdlLibs, err := builtin.Extract()
+	core, err := builtin.Extract()
 	if err != nil {
 		return err
 	}
@@ -190,7 +190,6 @@ func runBuiltin(e Env, s *Session) error {
 	}
 	cfg := libretro.Config{
 		Core:        core,
-		SDL:         sdlLibs,
 		Content:     s.Content,
 		SystemDir:   systemDir,
 		SaveDir:     e.SaveDir,

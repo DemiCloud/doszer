@@ -116,7 +116,7 @@ var bootRegistry = regBoot
 // REGEDIT /S. Windows writes the registry back to USER.DAT and SYSTEM.DAT
 // as it shuts down.
 func regBoot(img string, regs []RegFile) error {
-	core, sdlLibs, err := builtin.Extract()
+	core, err := builtin.Extract()
 	if err != nil {
 		return err
 	}
@@ -172,7 +172,6 @@ func regBoot(img string, regs []RegFile) error {
 	closed := false
 	err = libretro.Run(libretro.Config{
 		Core:      core,
-		SDL:       sdlLibs,
 		Content:   content,
 		SystemDir: filepath.Dir(img),
 		SaveDir:   saves,

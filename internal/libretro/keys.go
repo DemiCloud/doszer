@@ -1,8 +1,8 @@
 package libretro
 
-// Key codes: libretro's RETROK_* (libretro.h, enum retro_key) from SDL's
-// scancodes (SDL_scancode.h, the USB HID usage IDs), so DOS sees physical
-// key positions whatever the host keyboard layout.
+// Key codes: libretro's RETROK_* (libretro.h, enum retro_key) from the
+// USB HID usage IDs the window reports for keys, so DOS sees physical key
+// positions whatever the host keyboard layout.
 const (
 	retrokReturn = 13
 	retrokF4     = 285

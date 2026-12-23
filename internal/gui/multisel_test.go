@@ -3,8 +3,6 @@ package gui
 import (
 	"strings"
 	"testing"
-
-	"github.com/DemiCloud/doszer/internal/sdl"
 )
 
 func TestMultiSel(t *testing.T) {
@@ -22,11 +20,11 @@ func TestMultiSel(t *testing.T) {
 		want  string
 	}{
 		{"click", "a", []step{{key: "c"}}, "c"},
-		{"ctrl adds to the current", "a", []step{{key: "c", mod: sdl.KmodCtrl}}, "a,c"},
-		{"ctrl removes", "", []step{{key: "a"}, {key: "c", mod: sdl.KmodCtrl}, {key: "a", mod: sdl.KmodCtrl}}, "c"},
-		{"shift range", "", []step{{key: "b"}, {key: "d", mod: sdl.KmodShift}}, "b,c,d"},
-		{"shift range backwards", "", []step{{key: "d"}, {key: "b", mod: sdl.KmodShift}}, "b,c,d"},
-		{"ctrl+shift adds a range", "", []step{{key: "a"}, {key: "d", mod: sdl.KmodCtrl}, {key: "e", mod: sdl.KmodCtrl | sdl.KmodShift}}, "a,d,e"},
+		{"ctrl adds to the current", "a", []step{{key: "c", mod: modCtrl}}, "a,c"},
+		{"ctrl removes", "", []step{{key: "a"}, {key: "c", mod: modCtrl}, {key: "a", mod: modCtrl}}, "c"},
+		{"shift range", "", []step{{key: "b"}, {key: "d", mod: modShift}}, "b,c,d"},
+		{"shift range backwards", "", []step{{key: "d"}, {key: "b", mod: modShift}}, "b,c,d"},
+		{"ctrl+shift adds a range", "", []step{{key: "a"}, {key: "d", mod: modCtrl}, {key: "e", mod: modCtrl | modShift}}, "a,d,e"},
 		{"drag", "", []step{{key: "b", drag: "e"}}, "b,c,d,e"},
 		{"right click in the selection keeps it", "", []step{{key: "b", drag: "d"}, {key: "c", right: true}}, "b,c,d"},
 		{"right click outside selects it", "", []step{{key: "b", drag: "d"}, {key: "e", right: true}}, "e"},

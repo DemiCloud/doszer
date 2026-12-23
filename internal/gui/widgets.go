@@ -249,7 +249,7 @@ func (a *app) textKey(sc int32, ctrl bool) bool {
 	return false
 }
 
-// SDL scancodes.
+// USB HID scancodes.
 const (
 	scY         = 28
 	scZ         = 29

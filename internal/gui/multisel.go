@@ -1,7 +1,5 @@
 package gui
 
-import "github.com/DemiCloud/doszer/internal/sdl"
-
 // multiSel is a list's selection of several items, by key: a click
 // selects one, Ctrl+click adds or removes one, Shift+click selects the
 // range from the last one clicked, and a drag from an item selects the
@@ -35,17 +33,17 @@ func (m *multiSel) click(order []string, k, cur string, right bool) bool {
 		if !m.has(k) {
 			m.only(k)
 		}
-	case mod&sdl.KmodShift != 0:
+	case mod&modShift != 0:
 		anchor := m.anchor
 		if anchor == "" {
 			anchor = k
 		}
-		if mod&sdl.KmodCtrl == 0 {
+		if mod&modCtrl == 0 {
 			m.keys = map[string]bool{}
 		}
 		m.addRange(order, anchor, k)
 		m.anchor = anchor
-	case mod&sdl.KmodCtrl != 0:
+	case mod&modCtrl != 0:
 		if m.has(k) && len(m.keys) > 1 {
 			delete(m.keys, k)
 		} else {

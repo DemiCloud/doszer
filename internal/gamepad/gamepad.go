@@ -1,25 +1,14 @@
-// Package gamepad reads game controllers through SDL's GameController
-// API, for the built-in player (libretro's RetroPad, by port) and the
+// Package gamepad reads game controllers through DemiGlass's gamepad
+// package, for the built-in player (libretro's RetroPad, by port) and the
 // window's gamepad editor (which control a press means). Buttons are
-// positional - SDL's A is the bottom face button on any controller,
-// which is the RetroPad's B (libretro.h, RETRO_DEVICE_ID_JOYPAD_*) and
-// [[input.pad]]'s b (spec §5.9) - so a Nintendo controller's labels
-// don't swap them (SDL_GAMECONTROLLER_USE_BUTTON_LABELS off).
+// positional - the standard layout's A is the bottom face button on any
+// controller, which is the RetroPad's B (libretro.h,
+// RETRO_DEVICE_ID_JOYPAD_*) and [[input.pad]]'s b (spec §5.9) - so a
+// Nintendo controller's labels don't swap them.
 package gamepad
 
 import (
-	"github.com/DemiCloud/doszer/internal/sdl"
-)
-
-// SDL_GameControllerButton and SDL_GameControllerAxis values.
-const (
-	buttonA, buttonB, buttonX, buttonY                            = 0, 1, 2, 3
-	buttonBack, buttonGuide, buttonStart                          = 4, 5, 6
-	buttonLeftStick, buttonRightStick                             = 7, 8
-	buttonLeftShoulder, buttonRightShoulder                       = 9, 10
-	buttonDpadUp, buttonDpadDown, buttonDpadLeft, buttonDpadRight = 11, 12, 13, 14
-
-	axisLeftX, axisLeftY, axisRightX, axisRightY, axisTriggerLeft, axisTriggerRight = 0, 1, 2, 3, 4, 5
+	gp "github.com/DemiCloud/DemiGlass/gamepad"
 )
 
 // TriggerDown is how far a trigger (0 to 32767) goes before it counts as
@@ -27,115 +16,113 @@ const (
 const TriggerDown = 8192
 
 // retroButtons are the RetroPad's buttons by ID (B, Y, Select, Start, Up,
-// Down, Left, Right, A, X, L, R, L2, R2, L3, R3) as SDL buttons; -1 for
-// L2 and R2, which are SDL's triggers.
-var retroButtons = [16]int32{
-	buttonA, buttonX, buttonBack, buttonStart,
-	buttonDpadUp, buttonDpadDown, buttonDpadLeft, buttonDpadRight,
-	buttonB, buttonY, buttonLeftShoulder, buttonRightShoulder,
-	-1, -1, buttonLeftStick, buttonRightStick,
+// Down, Left, Right, A, X, L, R, L2, R2, L3, R3) as standard buttons; -1
+// for L2 and R2, which are triggers.
+var retroButtons = [16]int{
+	int(gp.ButtonA), int(gp.ButtonX), int(gp.ButtonBack), int(gp.ButtonStart),
+	int(gp.ButtonDPadUp), int(gp.ButtonDPadDown), int(gp.ButtonDPadLeft), int(gp.ButtonDPadRight),
+	int(gp.ButtonB), int(gp.ButtonY), int(gp.ButtonLeftShoulder), int(gp.ButtonRightShoulder),
+	-1, -1, int(gp.ButtonLeftStick), int(gp.ButtonRightStick),
 }
 
-// controlButtons are [[input.pad]]'s controls by SDL button.
-var controlButtons = map[uint8]string{
-	buttonA: "b", buttonB: "a", buttonX: "y", buttonY: "x",
-	buttonBack: "select", buttonStart: "start",
-	buttonLeftStick: "l3", buttonRightStick: "r3",
-	buttonLeftShoulder: "l", buttonRightShoulder: "r",
-	buttonDpadUp: "up", buttonDpadDown: "down", buttonDpadLeft: "left", buttonDpadRight: "right",
+// controlButtons are [[input.pad]]'s controls by standard button.
+var controlButtons = map[gp.Button]string{
+	gp.ButtonA: "b", gp.ButtonB: "a", gp.ButtonX: "y", gp.ButtonY: "x",
+	gp.ButtonBack: "select", gp.ButtonStart: "start",
+	gp.ButtonLeftStick: "l3", gp.ButtonRightStick: "r3",
+	gp.ButtonLeftShoulder: "l", gp.ButtonRightShoulder: "r",
+	gp.ButtonDPadUp: "up", gp.ButtonDPadDown: "down", gp.ButtonDPadLeft: "left", gp.ButtonDPadRight: "right",
 }
 
-// controlAxes are [[input.pad]]'s controls by SDL axis: the negative
+// controlAxes are [[input.pad]]'s controls by axis: the negative
 // direction's, then the positive's (a trigger has only the latter).
-var controlAxes = map[uint8][2]string{
-	axisLeftX: {"lstick_left", "lstick_right"}, axisLeftY: {"lstick_up", "lstick_down"},
-	axisRightX: {"rstick_left", "rstick_right"}, axisRightY: {"rstick_up", "rstick_down"},
-	axisTriggerLeft: {"", "l2"}, axisTriggerRight: {"", "r2"},
+var controlAxes = map[gp.Axis][2]string{
+	gp.AxisLeftX: {"lstick_left", "lstick_right"}, gp.AxisLeftY: {"lstick_up", "lstick_down"},
+	gp.AxisRightX: {"rstick_left", "rstick_right"}, gp.AxisRightY: {"rstick_up", "rstick_down"},
+	gp.AxisLeftTrigger: {"", "l2"}, gp.AxisRightTrigger: {"", "r2"},
 }
 
-// Pad is an open controller.
+// Event is a controller event, as the Set's Events channel delivers it.
+type Event = gp.Event
+
+// Pad is a connected controller.
 type Pad struct {
-	ID   int32 // its joystick instance ID, as events name it
+	ID   gp.ID
 	Name string
-	gc   uintptr
+	m    *gp.Manager
 	zone [6]int8 // per axis, the side it last crossed half-way on: -1, 0, 1
 }
 
 // Set is the controllers connected, in the order they were: port 1
-// first.
+// first. Pads and the Pad methods are for one goroutine; Events is the
+// way to hear of changes from another.
 type Set struct {
 	Pads []*Pad
+	m    *gp.Manager
 }
 
-// Open starts SDL's game controller subsystem (SDL must be initialized
-// with InitEvents) and opens the controllers already connected; more
+// Open starts reading controllers and lists those already connected; more
 // arrive through Event. A system without one is no error: no pads.
 func Open() *Set {
-	s := &Set{}
-	if sdl.InitSubSystem == nil {
-		return s
-	}
-	sdl.SetHint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0")
-	if sdl.InitSubSystem(sdl.InitJoystick|sdl.InitGameController) != 0 {
-		return s
-	}
-	for i := int32(0); i < sdl.NumJoysticks(); i++ {
-		s.add(i)
-	}
+	s := &Set{m: gp.Open()}
+	s.sync()
 	return s
 }
 
-func (s *Set) add(index int32) *Pad {
-	if sdl.IsGameController(index) == 0 {
+// Events delivers controller changes; pass each to Event and Control. Nil
+// (blocks forever) for a Set that was not opened.
+func (s *Set) Events() <-chan Event {
+	if s == nil || s.m == nil {
 		return nil
 	}
-	gc := sdl.GameControllerOpen(index)
-	if gc == 0 {
-		return nil
-	}
-	id := sdl.JoystickInstanceID(sdl.GameControllerGetJoystick(gc))
-	for _, p := range s.Pads {
-		if p.ID == id {
-			sdl.GameControllerClose(gc) // opened again: SDL counts opens
-			return p
-		}
-	}
-	p := &Pad{ID: id, Name: sdl.GameControllerName(gc), gc: gc}
-	if p.Name == "" {
-		p.Name = "Controller"
-	}
-	s.Pads = append(s.Pads, p)
-	return p
+	return s.m.Events()
 }
 
-// Close closes every controller.
+// sync makes Pads match the manager's, keeping the Pads already listed.
+func (s *Set) sync() bool {
+	if s.m == nil {
+		return false
+	}
+	var pads []*Pad
+	changed := false
+	for _, info := range s.m.Pads() {
+		if p := s.byID(info.ID); p != nil {
+			pads = append(pads, p)
+			continue
+		}
+		name := info.Name
+		if name == "" {
+			name = "Controller"
+		}
+		pads = append(pads, &Pad{ID: info.ID, Name: name, m: s.m})
+		changed = true
+	}
+	if len(pads) != len(s.Pads) {
+		changed = true
+	}
+	s.Pads = pads
+	return changed
+}
+
+// Close stops reading controllers.
 func (s *Set) Close() {
-	if s == nil {
+	if s == nil || s.m == nil {
 		return
 	}
-	for _, p := range s.Pads {
-		sdl.GameControllerClose(p.gc)
-	}
+	s.m.Close()
 	s.Pads = nil
+	s.m = nil
 }
 
 // Event follows controllers connected and disconnected, reporting
 // whether the set changed.
-func (s *Set) Event(e *sdl.Event) bool {
+func (s *Set) Event(e Event) bool {
 	if s == nil {
 		return false
 	}
-	switch e.Type() {
-	case sdl.EventControllerDeviceAdded:
-		return s.add(e.Which()) != nil
-	case sdl.EventControllerDeviceRemove:
-		for i, p := range s.Pads {
-			if p.ID == e.Which() {
-				sdl.GameControllerClose(p.gc)
-				s.Pads = append(s.Pads[:i], s.Pads[i+1:]...)
-				return true
-			}
-		}
+	switch e.Kind {
+	case gp.EventConnected, gp.EventDisconnected:
+		return s.sync()
 	}
 	return false
 }
@@ -148,6 +135,10 @@ func (s *Set) Port(n int) *Pad {
 	return s.Pads[n]
 }
 
+func (p *Pad) button(b gp.Button) bool { return p.m.Button(p.ID, b) }
+
+func (p *Pad) axis(a gp.Axis) int16 { return p.m.Axis(p.ID, a) }
+
 // RetroButton reports whether the RetroPad button id is pressed.
 func (p *Pad) RetroButton(id uint32) bool {
 	if id >= 16 {
@@ -155,11 +146,11 @@ func (p *Pad) RetroButton(id uint32) bool {
 	}
 	switch id {
 	case 12:
-		return sdl.GameControllerGetAxis(p.gc, axisTriggerLeft) >= TriggerDown
+		return p.axis(gp.AxisLeftTrigger) >= TriggerDown
 	case 13:
-		return sdl.GameControllerGetAxis(p.gc, axisTriggerRight) >= TriggerDown
+		return p.axis(gp.AxisRightTrigger) >= TriggerDown
 	}
-	return sdl.GameControllerGetButton(p.gc, retroButtons[id]) != 0
+	return p.button(gp.Button(retroButtons[id]))
 }
 
 // RetroAnalog is the RetroPad analog value libretro asks for: a stick's
@@ -172,22 +163,22 @@ func (p *Pad) RetroAnalog(index, id uint32) int16 {
 		if id > 1 {
 			return 0
 		}
-		return analog(sdl.GameControllerGetAxis(p.gc, int32(index*2+id)))
+		return analog(p.axis(gp.Axis(index*2 + id)))
 	case 2:
 		switch id {
 		case 12:
-			return sdl.GameControllerGetAxis(p.gc, axisTriggerLeft)
+			return p.axis(gp.AxisLeftTrigger)
 		case 13:
-			return sdl.GameControllerGetAxis(p.gc, axisTriggerRight)
+			return p.axis(gp.AxisRightTrigger)
 		}
 	}
 	return 0
 }
 
-// analog is an SDL axis value in libretro's range, -0x7fff to 0x7fff
-// (libretro.h, RETRO_DEVICE_ANALOG): SDL's -32768, a stick pushed all the
-// way up or left, read as released in DOSBox Pure - a value negated
-// there stays -32768 in 16 bits.
+// analog is a stick value in libretro's range, -0x7fff to 0x7fff
+// (libretro.h, RETRO_DEVICE_ANALOG): -32768, a stick pushed all the way up
+// or left, read as released in DOSBox Pure - a value negated there stays
+// -32768 in 16 bits.
 func analog(v int16) int16 {
 	if v < -0x7fff {
 		return -0x7fff
@@ -200,16 +191,16 @@ func analog(v int16) int16 {
 func (p *Pad) Pressed(control string) bool {
 	for b, c := range controlButtons {
 		if c == control {
-			return sdl.GameControllerGetButton(p.gc, int32(b)) != 0
+			return p.button(b)
 		}
 	}
 	for axis, cs := range controlAxes {
-		v := sdl.GameControllerGetAxis(p.gc, int32(axis))
+		v := p.axis(axis)
 		switch control {
 		case cs[0]:
 			return v <= -16384
 		case cs[1]:
-			if axis == axisTriggerLeft || axis == axisTriggerRight {
+			if axis == gp.AxisLeftTrigger || axis == gp.AxisRightTrigger {
 				return v >= TriggerDown
 			}
 			return v >= 16384
@@ -222,36 +213,35 @@ func (p *Pad) Pressed(control string) bool {
 // going down, a stick crossing half-way into a direction, a trigger
 // crossing TriggerDown. A stick or trigger is reported once per
 // crossing, not for every movement past it.
-func (s *Set) Control(e *sdl.Event) (pad *Pad, control string) {
+func (s *Set) Control(e Event) (pad *Pad, control string) {
 	if s == nil {
 		return nil, ""
 	}
-	switch e.Type() {
-	case sdl.EventControllerButtonDown:
-		p := s.byID(e.Which())
-		if c, ok := controlButtons[e.ControllerButton()]; ok && p != nil {
+	switch e.Kind {
+	case gp.EventButton:
+		p := s.byID(e.ID)
+		if c, ok := controlButtons[e.Button]; ok && p != nil && e.Pressed {
 			return p, c
 		}
-	case sdl.EventControllerAxisMotion:
-		p := s.byID(e.Which())
-		axis, v := e.ControllerAxis()
-		cs, ok := controlAxes[axis]
-		if p == nil || !ok || int(axis) >= len(p.zone) {
+	case gp.EventAxis:
+		p := s.byID(e.ID)
+		cs, ok := controlAxes[e.Axis]
+		if p == nil || !ok || int(e.Axis) >= len(p.zone) {
 			return nil, ""
 		}
 		limit := int16(16384)
-		if axis == axisTriggerLeft || axis == axisTriggerRight {
+		if e.Axis == gp.AxisLeftTrigger || e.Axis == gp.AxisRightTrigger {
 			limit = TriggerDown
 		}
 		zone := int8(0)
 		switch {
-		case v >= limit:
+		case e.Value >= limit:
 			zone = 1
-		case v <= -limit:
+		case e.Value <= -limit:
 			zone = -1
 		}
-		was := p.zone[axis]
-		p.zone[axis] = zone
+		was := p.zone[e.Axis]
+		p.zone[e.Axis] = zone
 		if zone == was || zone == 0 {
 			return nil, ""
 		}
@@ -263,7 +253,7 @@ func (s *Set) Control(e *sdl.Event) (pad *Pad, control string) {
 	return nil, ""
 }
 
-func (s *Set) byID(id int32) *Pad {
+func (s *Set) byID(id gp.ID) *Pad {
 	for _, p := range s.Pads {
 		if p.ID == id {
 			return p
@@ -275,19 +265,19 @@ func (s *Set) byID(id int32) *Pad {
 // Stick is a stick's position, each axis -1 to 1 (left and up negative):
 // the left stick's, or the right's.
 func (p *Pad) Stick(left bool) (x, y float64) {
-	ax, ay := int32(axisLeftX), int32(axisLeftY)
+	ax, ay := gp.AxisLeftX, gp.AxisLeftY
 	if !left {
-		ax, ay = axisRightX, axisRightY
+		ax, ay = gp.AxisRightX, gp.AxisRightY
 	}
-	return float64(sdl.GameControllerGetAxis(p.gc, ax)) / 32768, float64(sdl.GameControllerGetAxis(p.gc, ay)) / 32768
+	return float64(p.axis(ax)) / 32768, float64(p.axis(ay)) / 32768
 }
 
 // Trigger is how far a trigger is pulled, 0 to 1: the left's, or the
 // right's.
 func (p *Pad) Trigger(left bool) float64 {
-	a := int32(axisTriggerLeft)
+	a := gp.AxisLeftTrigger
 	if !left {
-		a = axisTriggerRight
+		a = gp.AxisRightTrigger
 	}
-	return float64(sdl.GameControllerGetAxis(p.gc, a)) / 32767
+	return float64(p.axis(a)) / 32767
 }
