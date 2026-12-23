@@ -1755,6 +1755,7 @@ func runTrace(args []string) error {
 	fs := newFlags("trace")
 	systemDir := fs.String("system-dir", "", "")
 	frames := fs.Int("frames", 3600, "")
+	seconds := fs.Int("seconds", trace.Seconds, "")
 	raw := fs.String("raw", "", "")
 	const help = `doszer trace - run a game with call tracing on and summarise what it did
 
@@ -1762,6 +1763,7 @@ Usage: doszer trace [options] ARCHIVE.dosz
 
 Options:
       --frames N          frames to run, 60 a second (default 3600)
+      --seconds N         Cork's watchdog limit (default 25)
       --raw FILE          also write Cork's whole trace to FILE
 ` + flagSystemDir + flagHelp
 	if ok, err := parse(fs, args, help, 1, 1); !ok {
@@ -1772,7 +1774,7 @@ Options:
 		return err
 	}
 	status.Step("Tracing %s", filepath.Base(fs.Arg(0)))
-	data, coreLog, err := trace.Headless(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), *frames)
+	data, coreLog, err := trace.Headless(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), *frames, *seconds)
 	endSteps(err)
 	if err != nil {
 		if coreLog != "" {

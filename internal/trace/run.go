@@ -13,7 +13,7 @@ import (
 // Headless plays an archive with tracing on (the core's DOS trace, and
 // Cork's for a Cork game), with no window, for frames frames (60 a
 // second), and returns Cork's trace (nil if not a Cork game) and the core's log.
-func Headless(archive, systemDir string, frames int) (trace []byte, coreLog string, err error) {
+func Headless(archive, systemDir string, frames, seconds int) (trace []byte, coreLog string, err error) {
 	core, sdlLibs, err := builtin.Extract()
 	if err != nil {
 		return nil, "", err
@@ -25,7 +25,7 @@ func Headless(archive, systemDir string, frames int) (trace []byte, coreLog stri
 	defer os.RemoveAll(tmp)
 	name := strings.TrimSuffix(filepath.Base(archive), filepath.Ext(archive))
 	content := filepath.Join(tmp, name+".dosz")
-	cork, err := Instrument(archive, content, Seconds)
+	cork, err := Instrument(archive, content, seconds)
 	if err != nil {
 		return nil, "", err
 	}
