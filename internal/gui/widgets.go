@@ -10,8 +10,8 @@ import (
 	"github.com/DemiCloud/DemiGlass/ui"
 )
 
-// Layers, drawn in order: a click goes to the topmost. A popup can open
-// over a dialog (a picker).
+// Layers, drawn in order: a click goes to the topmost. layerPopup is an
+// open DemiGlass menu or dropdown: it blocks the layers below.
 const (
 	layerPage = iota
 	layerModal
@@ -35,7 +35,7 @@ func (a *app) onClick(x, y, w, h int32, fn func(double bool)) {
 // top is the topmost layer open: clicks and hover below it are blocked.
 func (a *app) top() int {
 	switch {
-	case a.popup != nil:
+	case a.menuUp:
 		return layerPopup
 	case a.setup != nil || a.dialog != nil || a.add != nil || a.settingsOpen || a.edit != nil || a.padEd != nil || a.info != nil:
 		return layerModal
@@ -243,138 +243,66 @@ func (a *app) blur() {
 	}
 }
 
-// popup is an open dropdown list or menu. An item can open a submenu
-// beside it (sub), on hover or click, keeping this one open.
-type popup struct {
-	x, y, w int32
-	items   []string
-	current int
-	pick    func(i int)
-	sub     func(i int) *popup // the submenu item i opens, or nil
-	child   *popup             // the submenu open
-	childOf int
-	parentX int32        // a submenu's parent's left edge: it opens on that side when the right has no room
-	bar     int          // a menu bar menu's index + 1; 0 for any other popup
-	off     map[int]bool // items greyed out
-}
+// Dropdowns and menus are DemiGlass's: a popup opens from a click or from
+// drawing, is drawn over everything, and takes the mouse and keys until
+// it closes. doszer only learns that one is open (menuUp, set each frame).
 
-// openPopup opens a dropdown under a button at x, y.
+// openPopup opens a dropdown under a button whose top is y.
 func (a *app) openPopup(x, y, w int32, items []string, current int, pick func(int)) {
-	a.popup = &popup{x: x, y: y + a.px(36), w: w, items: items, current: current, pick: pick, childOf: -1}
+	if a.cv == nil {
+		return
+	}
+	a.cv.OpenPopup(x, y, w, items, current, pick)
+	a.menuUp, a.dirty = true, true
 }
 
 // openMenu opens a context menu at x, y: items with no current one.
 func (a *app) openMenu(x, y int32, items []string, pick func(int)) {
-	a.popup = &popup{x: x, y: y, w: a.px(200), items: items, current: -1, pick: pick, childOf: -1}
+	if a.cv == nil {
+		return
+	}
+	a.cv.OpenMenu(x, y, items, pick)
+	a.menuUp, a.dirty = true, true
+}
+
+// openMenuItems opens a menu's items at x, y; a submenu opens beside its
+// item, the menu staying open.
+func (a *app) openMenuItems(x, y int32, items []menuItem) {
+	if a.cv == nil {
+		return
+	}
+	a.cv.OpenMenuItems(x, y, uiItems(items))
+	a.menuUp, a.dirty = true, true
+}
+
+// uiItems are items as DemiGlass's menu items: "-" a separator, a "• "
+// label the current choice (a dot), keys a shortcut shown beside it.
+func uiItems(items []menuItem) []ui.MenuItem {
+	out := make([]ui.MenuItem, len(items))
+	for i, it := range items {
+		if it.label == "-" {
+			out[i] = ui.MenuItem{Separator: true}
+			continue
+		}
+		label, cur := strings.CutPrefix(it.label, "• ")
+		// "&" marks a hotkey in DemiGlass's menus: a name's is literal.
+		out[i] = ui.MenuItem{Label: strings.ReplaceAll(label, "&", "&&"), Shortcut: it.keys,
+			Disabled: it.off, Checked: cur, Radio: cur, Do: it.fn}
+		if it.sub != nil {
+			out[i].Sub = uiItems(it.sub)
+		}
+	}
+	return out
 }
 
 // rightClick selects what's under the mouse, then opens its menu.
 func (a *app) rightClick() {
-	a.popup = nil
 	a.menuAt = nil
 	a.rightClicking = true
 	a.click(false)
 	a.rightClicking = false
 	if a.menuAt != nil {
 		a.menuAt()
-	}
-}
-
-func (a *app) drawPopup() {
-	if a.popup == nil {
-		return
-	}
-	a.layer = layerPopup
-	a.onClick(0, 0, a.w, a.h, func(bool) { a.popup = nil }) // outside closes
-	a.drawPopupLevel(a.popup)
-	a.layer = layerPage
-}
-
-// drawPopupLevel draws one popup, then its open submenu over it.
-func (a *app) drawPopupLevel(p *popup) {
-	sep := 0
-	for _, it := range p.items {
-		if it == "-" {
-			sep++
-		}
-	}
-	ih := a.px(30)
-	w := p.w
-	for _, it := range p.items {
-		label, keys, _ := strings.Cut(it, "\t")
-		w = max(w, a.textWidth(label, 13, false)+a.textWidth(keys, 12, false)+a.px(72))
-	}
-	h := ih*int32(len(p.items)-sep) + int32(sep)*a.px(9) + a.px(8)
-	x, y := min(p.x, a.w-w-a.px(8)), p.y
-	if p.parentX > 0 && p.x+w > a.w-a.px(8) {
-		x = max(a.px(8), p.parentX-w+a.px(4)) // left of its parent, not over it
-	}
-	if y+h > a.h {
-		y = max(a.px(8), a.h-h-a.px(8))
-	}
-	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(8), colLine)
-	a.round(x, y, w, h, a.px(8), colPopup)
-	// The whole popup takes clicks, so one between items doesn't close it.
-	a.onClick(x, y, w, h, func(bool) {})
-	lh := a.lineHeight(13, false)
-	iy := y + a.px(4)
-	for i, it := range p.items {
-		if it == "-" {
-			a.fill(x+a.px(10), iy+a.px(4), w-a.px(20), a.px(1), colLine)
-			iy += a.px(9)
-			continue
-		}
-		if p.off[i] {
-			label, keys, _ := strings.Cut(it, "\t")
-			a.text(label, x+a.px(28), iy+(ih-lh)/2, 13, false, colFaint)
-			if keys != "" {
-				a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, colFaint)
-			}
-			a.onClick(x, iy, w, ih, func(bool) {})
-			iy += ih
-			continue
-		}
-		hasSub := p.sub != nil && p.sub(i) != nil
-		open := func() {
-			if p.childOf != i {
-				c := p.sub(i)
-				c.x, c.y, c.childOf, c.parentX = x+w-a.px(4), iy-a.px(4), -1, x
-				p.child, p.childOf = c, i
-			}
-		}
-		hover := a.mx >= x && a.mx < x+w && a.my >= iy && a.my < iy+ih
-		if hover || (hasSub && p.childOf == i) {
-			a.round(x+a.px(4), iy, w-a.px(8), ih, a.px(5), colCardSel)
-		}
-		// Hovering an item opens its submenu, or closes another's.
-		if hover {
-			switch {
-			case hasSub:
-				open()
-			case p.child != nil:
-				p.child, p.childOf = nil, -1
-			}
-		}
-		if i == p.current {
-			a.text("•", x+a.px(10), iy+(ih-lh)/2, 13, false, colAccent)
-		}
-		label, keys, _ := strings.Cut(it, "\t")
-		a.text(label, x+a.px(28), iy+(ih-lh)/2, 13, false, colText)
-		if keys != "" {
-			a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, colFaint)
-		}
-		if hasSub {
-			a.onClick(x, iy, w, ih, func(bool) { open() })
-		} else {
-			a.onClick(x, iy, w, ih, func(bool) {
-				a.popup = nil
-				p.pick(i)
-			})
-		}
-		iy += ih
-	}
-	if p.child != nil {
-		a.drawPopupLevel(p.child)
 	}
 }
 

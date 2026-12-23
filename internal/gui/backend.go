@@ -56,6 +56,9 @@ func (r *root) Draw(c *ui.Canvas, rc ui.Rect) {
 		a.clearCaches()
 	}
 	a.clips = a.clips[:0]
+	// DemiGlass blocks hover on the page while a menu is open: a rectangle
+	// that holds the pointer is not hovered then.
+	a.menuUp = !c.Hovered(ui.Rect{X: -1 << 20, Y: -1 << 20, W: 1 << 21, H: 1 << 21})
 	a.render()
 }
 
@@ -108,7 +111,7 @@ func (a *app) uiEvent(e ui.Event) bool {
 func (a *app) padEvent(e *sdl.Event) {
 	a.dirty = true
 	a.pads.Event(e)
-	if a.padEd != nil && a.popup == nil && a.dialog == nil {
+	if a.padEd != nil && !a.menuUp && a.dialog == nil {
 		// A controller's press selects that control in the editor.
 		if p, c := a.pads.Control(e); c != "" {
 			a.padEd.device = p

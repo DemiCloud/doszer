@@ -59,7 +59,7 @@ func (a *app) openExport(title string, files []string) {
 		e.folders[i].Set(dir)
 	}
 	e.zipDir.Set(a.exportZipDir)
-	a.exp, a.popup = e, nil
+	a.exp = e
 	a.focusOn(nil)
 }
 

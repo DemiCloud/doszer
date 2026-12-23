@@ -35,7 +35,7 @@ func (a *app) openChild(p, name string) {
 	c := &childDialog{parent: p, parentName: name, cands: cs}
 	c.name.Set(programName(cs[0].Path))
 	c.name.OnChange = func() { c.named = true }
-	a.child, a.popup = c, nil
+	a.child = c
 	a.focusOn(&c.name)
 }
 

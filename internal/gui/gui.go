@@ -119,7 +119,8 @@ type app struct {
 	clips         []clipRect
 	fields        []*ui.Field    // the fields drawn on the top layer, last frame: which one has the keyboard
 	areas         []*ui.TextArea // and the text areas
-	popup         *popup
+	menuUp        bool           // a DemiGlass menu or dropdown is open, as of the last frame
+	barOpen       int            // the menu bar menu open + 1, 0 for none
 	setup         *setupDialog
 	add           *addGame
 	driveCh       chan []drive // Import's drives with their media (driveMedia)
@@ -366,17 +367,17 @@ func (a *app) wheel(w int32) {
 	a.dirty = true
 	if a.dialog != nil {
 		a.dialog.scroll = max(0, a.dialog.scroll+int(w)*3)
-	} else if a.info != nil && a.popup == nil {
+	} else if a.info != nil && !a.menuUp {
 		a.info.scroll = max(0, a.info.scroll-w*a.px(48))
 	} else if a.add != nil && a.add.page == 2 {
 		a.add.scroll = max(0, a.add.scroll+int(w)*3)
-	} else if pe := a.padEd; pe != nil && a.popup == nil && a.mx >= pe.wheelRect[0] && a.mx < pe.wheelRect[0]+pe.wheelRect[2] && a.my >= pe.wheelRect[1] && a.my < pe.wheelRect[1]+pe.wheelRect[3] {
+	} else if pe := a.padEd; pe != nil && !a.menuUp && a.mx >= pe.wheelRect[0] && a.mx < pe.wheelRect[0]+pe.wheelRect[2] && a.my >= pe.wheelRect[1] && a.my < pe.wheelRect[1]+pe.wheelRect[3] {
 		pe.wheelTop -= int(w)
-	} else if a.page == pageLogs && a.mx >= a.logSplit && a.popup == nil && a.setup == nil && a.add == nil {
+	} else if a.page == pageLogs && a.mx >= a.logSplit && !a.menuUp && a.setup == nil && a.add == nil {
 		a.scrollLog(-w * a.px(72))
-	} else if a.settingsOpen && a.popup == nil {
+	} else if a.settingsOpen && !a.menuUp {
 		a.scrollSettings(-w * a.px(72))
-	} else if a.popup == nil && a.setup == nil && a.add == nil {
+	} else if !a.menuUp && a.setup == nil && a.add == nil {
 		a.scrollBy(-w*a.px(72), a.contentH())
 	}
 }
@@ -385,16 +386,14 @@ func (a *app) wheel(w int32) {
 func (a *app) mouseDown(button uint8, clicks int) {
 	switch button {
 	case 1:
-		if h := a.selAt(); h != nil && a.popup == nil {
+		if h := a.selAt(); h != nil {
 			a.selStart(h, uint8(clicks))
 			return
 		}
-		if a.popup == nil { // a menu over the selection keeps it
-			a.tsel.active = false
-		}
+		a.tsel.active = false
 		a.click(clicks >= 2)
 	case 3:
-		if h := a.selAt(); h != nil && a.popup == nil {
+		if h := a.selAt(); h != nil {
 			a.selMenu(h)
 			return
 		}
@@ -418,12 +417,6 @@ func (a *app) keyed(sc int32, ctrl bool) {
 		a.copyText(a.selected_())
 		return
 	}
-	if a.popup != nil {
-		if sc == scEscape {
-			a.popup = nil
-		}
-		return
-	}
 	if a.dialog != nil {
 		a.dialogKey(sc)
 		return
@@ -445,21 +438,15 @@ func (a *app) keyed(sc int32, ctrl bool) {
 		return
 	}
 	if a.child != nil && a.dialog == nil {
-		if a.popup == nil {
-			a.childKey(sc, ctrl)
-		}
+		a.childKey(sc, ctrl)
 		return
 	}
 	if a.padv != nil && a.dialog == nil {
-		if a.popup == nil {
-			a.advKey(sc, ctrl)
-		}
+		a.advKey(sc, ctrl)
 		return
 	}
 	if a.exp != nil && a.dialog == nil {
-		if a.popup == nil {
-			a.exportKey(sc, ctrl)
-		}
+		a.exportKey(sc, ctrl)
 		return
 	}
 	if a.settingsOpen {
@@ -528,7 +515,7 @@ func (a *app) refresh() {
 
 // show switches to page p.
 func (a *app) show(p page) {
-	a.page, a.popup = p, nil
+	a.page = p
 	if inLibrary(p) {
 		a.libView = p
 	}
@@ -601,7 +588,6 @@ func (a *app) render() {
 	a.drawAddGame()
 	a.drawInfo()
 	a.drawDialog()
-	a.drawPopup()
 	a.drawTooltip()
 }
 

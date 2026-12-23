@@ -16,7 +16,7 @@ type setupDialog struct {
 
 // openSetup opens the first-run dialog.
 func (a *app) openSetup() {
-	a.setup, a.popup = &setupDialog{}, nil
+	a.setup = &setupDialog{}
 }
 
 // whenSetUp runs fn now if doszer is configured, else after the user
@@ -26,7 +26,7 @@ func (a *app) whenSetUp(fn func()) {
 		fn()
 		return
 	}
-	a.setup, a.popup = &setupDialog{then: fn}, nil
+	a.setup = &setupDialog{then: fn}
 }
 
 // Setup choices, in the dialog's order (setupChoices).

@@ -189,29 +189,6 @@ func TestScreenshot(t *testing.T) {
 				a.render()
 				items := a.actionMenu(a.padEd)
 				a.openMenuItems(a.w/3, a.h/2, items)
-				p := a.popup
-				p.child, p.childOf = p.sub(0), 0
-				p.child.x, p.child.y, p.child.childOf = a.w/3+a.px(200), a.h/2, -1
-			}
-		},
-		"bootsmenu.png": func(a *App) { // a game's Change > Runtime
-			a.OpenGameMenu(0)
-			p := a.popup
-			if p == nil {
-				return
-			}
-			for i, it := range p.items {
-				if strings.HasPrefix(it, "Change") {
-					p.child, p.childOf = p.sub(i), i
-					p.child.x, p.child.y, p.child.childOf, p.child.parentX = p.x+a.px(196), p.y+a.px(140), -1, p.x
-					c := p.child
-					for j, cit := range c.items {
-						if strings.HasPrefix(cit, "Runtime") {
-							c.child, c.childOf = c.sub(j), j
-							c.child.x, c.child.y, c.child.childOf, c.child.parentX = c.x+a.px(196), c.y+a.px(34), -1, c.x
-						}
-					}
-				}
 			}
 		},
 		"logsscroll.png": func(a *App) {
@@ -248,17 +225,7 @@ func TestScreenshot(t *testing.T) {
 		"shortcuts.png": func(a *App) { a.showShortcuts() },
 		"credits.png":   func(a *App) { a.showCredits() },
 		"about.png":     func(a *App) { a.showAbout() },
-		"submenu.png": func(a *App) {
-			a.openMenuItems(a.px(60), a.menuH(), a.menus()[1].items)
-			p := a.popup
-			for i, it := range p.items { // View > Sort by
-				if strings.HasPrefix(it, "Sort by") {
-					p.child, p.childOf = p.sub(i), i
-					p.child.x, p.child.y, p.child.childOf = a.px(60)+a.px(196), a.menuH()+a.px(4)+a.px(30)*5+a.px(9), -1
-				}
-			}
-		},
-		"folder.png": func(a *App) { a.openBuildFolder() },
+		"folder.png":    func(a *App) { a.openBuildFolder() },
 		"installdir.png": func(a *App) { // install's changes span folders
 			a.add = &addGame{page: 3, plan: &addPlan{name: "Example Game", src: "/path/to/Example Game"}, dests: []string{"/path/to/roms"},
 				retry: &install.Retry{Drive: "C:", From: "x.pure.zip", Folders: []install.Folder{{Name: "GAME", Files: 120, Bytes: 48 << 20}, {Name: "TOOLS", Files: 9, Bytes: 20 << 20}}}}
@@ -270,20 +237,6 @@ func TestScreenshot(t *testing.T) {
 			if len(a.parentList) > 0 {
 				a.show(pageParents)
 				a.openChild(a.parentList[0].Path, a.parentList[0].Name)
-			}
-		},
-		"edgemenu.png": func(a *App) { // a game menu at the right edge: Tools opens left
-			a.OpenGameMenu(0)
-			p := a.popup
-			if p == nil {
-				return
-			}
-			p.x = a.w - a.px(210)
-			for i, it := range p.items {
-				if strings.HasPrefix(it, "Tools") {
-					p.child, p.childOf = p.sub(i), i
-					p.child.x, p.child.y, p.child.childOf, p.child.parentX = a.w-a.px(14), p.y+a.px(60), -1, p.x
-				}
 			}
 		},
 		"folders.png": func(a *App) {

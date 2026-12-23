@@ -122,7 +122,7 @@ func (a *app) openAddGame() {
 	for _, d := range a.romDirs {
 		g.dests = append(g.dests, d.Path)
 	}
-	a.add, a.popup = g, nil
+	a.add = g
 	a.focusOn(nil)
 }
 

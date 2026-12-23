@@ -143,7 +143,7 @@ func (a *app) openEditorMode(g *library.Game, mode int) {
 			e.parents = append(e.parents, n)
 		}
 	}
-	a.edit, a.popup = e, nil
+	a.edit = e
 	a.focusOn(nil)
 	switch mode {
 	case editSettings:

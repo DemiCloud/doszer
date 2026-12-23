@@ -222,7 +222,7 @@ func (a *app) saveSettings() {
 // openSettings opens the Settings dialog on the configuration's values.
 func (a *app) openSettings() {
 	a.loadSettings()
-	a.settingsOpen, a.settingsScroll, a.popup = true, 0, nil
+	a.settingsOpen, a.settingsScroll = true, 0
 	a.focusOn(nil)
 }
 

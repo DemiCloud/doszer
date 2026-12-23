@@ -93,10 +93,10 @@ func (a *app) drawMenuBar() {
 	// With one of its menus open, the bar follows the mouse: another
 	// title hovered opens its menu instead, as in any desktop program.
 	menus := a.menus()
-	open := 0
-	if a.popup != nil {
-		open = a.popup.bar
+	if !a.menuUp {
+		a.barOpen = 0
 	}
+	open := a.barOpen
 	if open > 0 && a.my >= 0 && a.my < mh {
 		tx := start
 		for i, m := range menus {
@@ -126,46 +126,7 @@ func (a *app) drawMenuBar() {
 // openBarMenu opens the menu bar's menu i, whose title is at x.
 func (a *app) openBarMenu(i int, x int32, items []menuItem) {
 	a.openMenuItems(x, a.menuH(), items)
-	a.popup.bar = i + 1
-	a.dirty = true
-}
-
-// openMenuItems opens a menu's items at x, y; a submenu opens beside its
-// item, the menu staying open.
-func (a *app) openMenuItems(x, y int32, items []menuItem) {
-	a.popup = a.menuPopup(x, y, items)
-}
-
-func (a *app) menuPopup(x, y int32, items []menuItem) *popup {
-	labels := make([]string, len(items))
-	for i, it := range items {
-		labels[i] = it.label
-		switch {
-		case it.sub != nil:
-			labels[i] += "\t►"
-		case it.keys != "":
-			labels[i] += "\t" + it.keys
-		}
-	}
-	off := map[int]bool{}
-	for i, it := range items {
-		if it.off {
-			off[i] = true
-		}
-	}
-	return &popup{x: x, y: y, w: a.px(200), items: labels, current: -1, childOf: -1, off: off,
-		pick: func(i int) {
-			if items[i].fn != nil {
-				items[i].fn()
-			}
-		},
-		sub: func(i int) *popup {
-			if items[i].sub == nil {
-				return nil
-			}
-			return a.menuPopup(0, 0, items[i].sub)
-		},
-	}
+	a.barOpen = i + 1
 }
 
 // openFile asks for an archive and plays it (File > Open).
