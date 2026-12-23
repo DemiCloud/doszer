@@ -41,6 +41,8 @@ type padEditor struct {
 	wheelSeen  int          // the item last scrolled into view
 	wheelRect  [4]int32     // the wheel list, for the mouse wheel
 	preview    bool         // the wheel's preview is open
+
+	modal *pageModal // the open dialog
 }
 
 // livePad is the controller whose presses the editor shows, or nil.
@@ -275,6 +277,24 @@ func (a *app) openPadEditor(g *library.Game) {
 		}
 	}
 	a.padEd = e
+	pm := &pageModal{
+		title: g.Name + ": gamepad",
+		size:  ui.Size{W: 1140, H: 640},
+		draw:  func(c *ui.Canvas, r ui.Rect) { a.drawPadBody(c, e, r) },
+		event: func(ev ui.Event) bool { return a.padEditEvent(e, ev) },
+		buttons: []ui.DialogButton{
+			{Label: "Cancel", Cancel: true},
+			{Label: "Save", Default: true, Keep: true, Do: a.trySavePadEditor},
+		},
+	}
+	pm.onClose = func() {
+		if a.padEd == e {
+			a.padEd = nil
+		}
+		a.focusOn(nil)
+	}
+	e.modal = pm
+	a.openModal(pm)
 	a.selectPadControl(e, "b")
 }
 
@@ -374,40 +394,63 @@ func (e *padEditor) padErrors() []string {
 	return out
 }
 
-func (a *app) padKey(sc int32, ctrl bool) {
-	if e := a.padEd; e.preview {
-		if sc == scEscape || sc == scReturn || sc == scKPEnter {
-			e.preview = false
-		}
-		return
+// padEditEvent is the editor's own events: the keys of a preview and of
+// Press key (before Enter and Esc reach the dialog), the wheel list's mouse
+// wheel, and a mapping file dropped on it.
+func (a *app) padEditEvent(e *padEditor, ev ui.Event) bool {
+	if a.padEd != e {
+		return false
 	}
-	if e := a.padEd; e.capture {
-		// Any key, Esc too (a DOS key like any other): it's added.
-		if name := scancodeActions[sc]; name != "" {
-			a.addAction(e, name)
+	switch ev.Kind {
+	case ui.EventDropFile:
+		for _, p := range ev.Files {
+			a.padImport(p)
 		}
-		// Focus comes back at the next draw, once the key's text input
-		// event (right behind this one) has gone nowhere.
-		e.capture, e.refocus = false, true
-		return
-	}
-	if e := a.padEd; sc == scTab && (a.focusedIs(&e.binding) || a.focusedIs(&e.label)) {
-		if a.focusedIs(&e.binding) {
-			a.focusOn(&e.label)
-		} else {
-			a.focusOn(&e.binding)
+		a.dirty = true
+		return true
+	case ui.EventWheel:
+		r := e.wheelRect
+		if ev.X >= r[0] && ev.X < r[0]+r[2] && ev.Y >= r[1] && ev.Y < r[1]+r[3] {
+			e.wheelTop -= int(ev.Wheel)
+			a.dirty = true
+			return true
 		}
-		return
+	case ui.EventKey:
+		switch {
+		case e.preview:
+			if ev.Key == scEscape || ev.Key == scReturn || ev.Key == scKPEnter {
+				e.preview = false
+			}
+			a.dirty = true
+			return true
+		case e.capture:
+			// Any key, Esc too (a DOS key like any other): it's added.
+			if name := scancodeActions[ev.Key]; name != "" {
+				a.addAction(e, name)
+			}
+			// Focus comes back at the next draw, once the key's text input
+			// event (right behind this one) has gone nowhere.
+			e.capture, e.refocus = false, true
+			a.dirty = true
+			return true
+		}
 	}
-	if sc == scEscape {
-		a.padEd = nil
-		a.focusOn(nil)
+	return false
+}
+
+// trySavePadEditor saves when there is something to save and nothing wrong.
+func (a *app) trySavePadEditor() {
+	if e := a.padEd; e != nil && e.changed && len(e.padErrors()) == 0 {
+		a.savePadEditor()
 	}
 }
 
 // savePadEditor writes the mapping into the manifest and repacks.
 func (a *app) savePadEditor() {
 	e := a.padEd
+	if e == nil {
+		return
+	}
 	keeps := func() bool {
 		m := *e.m
 		m.Input = manifest.Input{}
@@ -455,8 +498,7 @@ func (a *app) savePadEditor() {
 	tmp.Write(data)
 	tmp.Close()
 	path, name := e.path, e.name
-	a.padEd = nil
-	a.focusOn(nil)
+	e.modal.close()
 	a.runBackground("Saving "+name, path, "Saved "+name, []string{"repack", "--manifest", tmp.Name(), path, path}, func(err error) {
 		os.Remove(tmp.Name())
 		if err == nil {
@@ -465,44 +507,43 @@ func (a *app) savePadEditor() {
 	})
 }
 
-func (a *app) drawPadEditor() {
-	e := a.padEd
-	if e == nil {
+// drawPadBody draws the dialog's body: the header (controller drawn, live
+// controller, ports), the controls' lists round the controller, the
+// binding being edited and the wheel, and below them import and what is
+// wrong.
+func (a *app) drawPadBody(c *ui.Canvas, e *padEditor, r ui.Rect) {
+	if a.padEd != e {
 		return
 	}
 	if e.refocus {
 		e.refocus = false
 		a.focusOn(&e.binding)
 	}
-	a.layer = layerModal
-	defer func() { a.layer = layerPage }()
-	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
-	a.onClick(0, 0, a.w, a.h, func(bool) {})
-	w, h := min(a.w-a.px(40), a.px(1180)), a.h-a.px(40)
-	x, y := (a.w-w)/2, (a.h-h)/2
-	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
-	a.round(x, y, w, h, a.px(14), colPopup)
-	p := a.px(18)
+	if e.preview {
+		a.drawWheelPreview(c, e, r)
+		return
+	}
+	x, w := r.X, r.W
 	l := &padLayouts[min(a.padLayout, len(padLayouts)-1)]
 
-	// Header: the game, the controller drawn, the ports.
-	tx := x + p + a.text(a.ellipsize(e.name, w/3, 17, true), x+p, y+p, 17, true, colText) + a.px(16)
+	// Header: the controller drawn, the live controller, the ports.
+	ly := r.Y
 	label := l.name + " ▼"
-	lx, ly := tx, y+p-a.px(6)
+	lx := x
 	names := make([]string, len(padLayouts))
 	for i, pl := range padLayouts {
 		names[i] = pl.name
 	}
-	dx := lx + a.button(label, lx, ly, btnNormal, func() {
+	dx := lx + c.Button(label, lx, ly, ui.ButtonNormal, func() {
 		a.openPopup(lx, ly, a.px(200), names, a.padLayout, func(i int) { a.padLayout = i })
 	}) + a.px(12)
 	// The controller shown live: press a button on it to pick that
 	// control.
 	switch live := a.livePad(e); {
 	case live == nil:
-		a.text("No controller connected", dx, y+p+a.px(2), 12, false, colFaint)
+		a.text("No controller connected", dx, ly+a.px(8), 12, false, colFaint)
 	case len(a.pads.Pads) == 1:
-		a.text(a.ellipsize(live.Name+": press a button to pick it", a.px(320), 12, false), dx, y+p+a.px(2), 12, false, colMuted)
+		a.text(a.ellipsize(live.Name+": press a button to pick it", a.px(320), 12, false), dx, ly+a.px(8), 12, false, colMuted)
 	default:
 		var devs []string
 		cur := 0
@@ -513,14 +554,14 @@ func (a *app) drawPadEditor() {
 			}
 		}
 		dl := a.ellipsize(live.Name, a.px(220), 13, false) + " ▼"
-		a.button(dl, dx, ly, btnNormal, func() {
+		c.Button(dl, dx, ly, ui.ButtonNormal, func() {
 			a.openPopup(dx, ly, a.px(280), devs, cur, func(i int) { e.device = a.pads.Pads[i] })
 		})
 	}
-	bx := x + w - p
+	bx := x + w
 	if len(e.pads) < padmap.MaxPads {
 		bx -= a.buttonW("Add port")
-		a.button("Add port", bx, ly, btnNormal, func() {
+		c.Button("Add port", bx, ly, ui.ButtonNormal, func() {
 			e.pads = append(e.pads, padmap.Pad{Controls: map[string]string{}})
 			e.port, e.changed = len(e.pads)-1, true
 			a.selectPadControl(e, "b")
@@ -529,7 +570,7 @@ func (a *app) drawPadEditor() {
 	}
 	if len(e.pads) > 1 {
 		bx -= a.buttonW("Remove port")
-		a.button("Remove port", bx, ly, btnNormal, func() {
+		c.Button("Remove port", bx, ly, ui.ButtonNormal, func() {
 			e.pads = append(e.pads[:e.port], e.pads[e.port+1:]...)
 			e.port, e.wheelSel, e.changed = min(e.port, len(e.pads)-1), 0, true
 			a.selectPadControl(e, e.sel)
@@ -539,26 +580,27 @@ func (a *app) drawPadEditor() {
 	for i := len(e.pads) - 1; i >= 0; i-- {
 		pl := "Port " + itoa(i+1)
 		bx -= a.buttonW(pl)
-		style := btnNormal
+		style := ui.ButtonNormal
 		if i == e.port {
-			style = btnOn
+			style = ui.ButtonOn
 		}
 		port := i
-		a.button(pl, bx, ly, style, func() {
+		c.Button(pl, bx, ly, style, func() {
 			e.port, e.wheelSel = port, 0
 			a.selectPadControl(e, e.sel)
 		})
 		bx -= a.px(4)
 	}
 
-	top := y + p + a.px(42)
-	bottom := y + h - p - a.px(46)
+	top := r.Y + a.px(46)
+	by := r.Y + r.H - a.px(32)
+	bottom := by - a.px(14)
 	side := a.px(250)
 	gap := a.px(14)
-	cx, cw := x+p+side+gap, w-2*p-2*side-2*gap
+	cx, cw := x+side+gap, w-2*side-2*gap
 
-	a.drawPadPanel(e, l, padGroups[0], x+p, top, side, bottom-top)
-	a.drawPadPanel(e, l, padGroups[1], x+w-p-side, top, side, bottom-top)
+	a.drawPadPanel(c, e, l, padGroups[0], x, top, side, bottom-top)
+	a.drawPadPanel(c, e, l, padGroups[1], x+w-side, top, side, bottom-top)
 
 	// Centre: the controller, the binding being edited, the wheel.
 	// The controller takes what the binding editor and two rows of
@@ -566,22 +608,21 @@ func (a *app) drawPadEditor() {
 	editH := a.px(124)
 	wheelH := a.px(118)
 	drawH := max(a.px(160), bottom-top-editH-wheelH-2*gap)
-	a.drawController(e, l, cx, top, cw, drawH)
+	a.drawController(c, e, l, cx, top, cw, drawH)
 	ey := top + drawH + gap
-	a.drawBindingEditor(e, l, cx, ey, cw, editH)
+	a.drawBindingEditor(c, e, l, cx, ey, cw, editH)
 	wy := ey + editH + gap
-	a.drawWheelList(e, cx, wy, cw, bottom-wy)
+	a.drawWheelList(c, e, cx, wy, cw, bottom-wy)
 
-	// Footer: import, the save's mapping, problems, Cancel and Save.
-	by := y + h - p - a.px(32)
-	fx := x + p
-	fx += a.button("Import…", fx, by, btnNormal, func() {
+	// Footer: import, the save's mapping, problems.
+	fx := x
+	fx += c.Button("Import…", fx, by, ui.ButtonNormal, func() {
 		for _, path := range pickFiles("Import a gamepad mapping", filePad) {
 			a.padImport(path)
 		}
 	}) + a.px(8)
 	if e.savedFrom != "" {
-		fx += a.button("From save", fx, by, btnNormal, func() {
+		fx += c.Button("From save", fx, by, ui.ButtonNormal, func() {
 			a.confirm("Take the mapping from the save?", "Take it", func() {
 				e.pads = append([]padmap.Pad(nil), e.saved...)
 				if len(e.pads) == 0 {
@@ -603,30 +644,18 @@ func (a *app) drawPadEditor() {
 		}
 	}
 	if note != "" {
-		a.text(a.ellipsize(note, x+w-p-a.px(200)-fx-a.px(8), 12, false), fx+a.px(8), by+a.px(8), 12, false, nc)
-	}
-	sx := x + w - p - a.buttonW("Save")
-	var save func()
-	if e.changed && len(errs) == 0 {
-		save = a.savePadEditor
-	}
-	a.button("Save", sx, by, btnAccent, save)
-	sx -= a.buttonW("Cancel") + a.px(8)
-	a.button("Cancel", sx, by, btnNormal, func() { a.padEd = nil; a.focusOn(nil) })
-	if e.preview {
-		a.drawWheelPreview(e)
+		a.text(a.ellipsize(note, x+w-fx-a.px(8), 12, false), fx+a.px(8), by+a.px(8), 12, false, nc)
 	}
 }
 
 // drawWheelPreview draws the port's action wheel as DOSBox Pure lays it
 // out: its items round a circle, the first at the top, clockwise; past
 // a dozen, in more rings. A click or Esc closes it.
-func (a *app) drawWheelPreview(e *padEditor) {
+func (a *app) drawWheelPreview(c *ui.Canvas, e *padEditor, body ui.Rect) {
 	items := e.cur().Wheel
-	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 200})
-	a.onClick(0, 0, a.w, a.h, func(bool) { e.preview = false })
-	cx, cy := a.w/2, a.h/2
-	outer := float64(min(a.w, a.h)) * 0.38
+	a.fill(body.X, body.Y, body.W, body.H, colCard)
+	cx, cy := body.X+body.W/2, body.Y+body.H/2
+	outer := float64(min(body.W, body.H)) * 0.34
 	const perRing = 12
 	rings := max(1, (len(items)+perRing-1)/perRing)
 	// The wheel's face, and its centre.
@@ -664,11 +693,12 @@ func (a *app) drawWheelPreview(e *padEditor) {
 			a.text(label, ix-bw/2+a.px(10), iy-bh/2+a.px(6), 12, false, colText)
 		}
 	}
+	c.OnClick(body, func(bool) { e.preview = false })
 }
 
 // drawPadPanel draws a side's groups of controls, each a row with its
 // binding; a click edits it.
-func (a *app) drawPadPanel(e *padEditor, l *padLayout, groups []struct {
+func (a *app) drawPadPanel(c *ui.Canvas, e *padEditor, l *padLayout, groups []struct {
 	title string
 	keys  []string
 }, x, y, w, h int32) {
@@ -684,11 +714,12 @@ func (a *app) drawPadPanel(e *padEditor, l *padLayout, groups []struct {
 		for _, k := range g.keys {
 			sel := e.sel == k
 			rx, rw := x+a.px(6), w-a.px(12)
+			row := ui.Rect{X: rx, Y: yy, W: rw, H: rh}
 			if live := a.livePad(e); live != nil && live.Pressed(k) {
 				a.round(rx, yy, rw, rh, a.px(6), rgba{44, 84, 52, 255})
 			} else if sel {
 				a.round(rx, yy, rw, rh, a.px(6), colCardSel)
-			} else if a.hovered(rx, yy, rw, rh) {
+			} else if c.Hovered(row) {
 				a.round(rx, yy, rw, rh, a.px(6), colCardHover)
 			}
 			a.text(padRowName(l, k), x+a.px(14), yy+(rh-a.lineHeight(13, false))/2, 13, false, colText)
@@ -699,14 +730,14 @@ func (a *app) drawPadPanel(e *padEditor, l *padLayout, groups []struct {
 				box = rgba{40, 64, 104, 255}
 			}
 			a.round(bx, yy+a.px(3), bw, rh-a.px(6), a.px(5), box)
-			shown, c := "—", colFaint
+			shown, col := "—", colFaint
 			if binding != "" {
-				shown, c = bindingShown(binding), colText
+				shown, col = bindingShown(binding), colText
 			}
 			sw := a.textWidth(a.ellipsize(shown, bw-a.px(12), 12, false), 12, false)
-			a.text(a.ellipsize(shown, bw-a.px(12), 12, false), bx+(bw-sw)/2, yy+(rh-a.lineHeight(12, false))/2, 12, false, c)
+			a.text(a.ellipsize(shown, bw-a.px(12), 12, false), bx+(bw-sw)/2, yy+(rh-a.lineHeight(12, false))/2, 12, false, col)
 			key := k
-			a.clipHit(rx, yy, rw, rh, func(bool) { a.selectPadControl(e, key) })
+			c.OnClick(row, func(bool) { a.selectPadControl(e, key) })
 			yy += rh + a.px(2)
 		}
 		yy += a.px(8)
@@ -732,7 +763,7 @@ func bindingShown(binding string) string {
 
 // drawController draws the controller and its controls, in a box of the
 // controller's proportions inside x, y, w, h.
-func (a *app) drawController(e *padEditor, l *padLayout, x, y, w, h int32) {
+func (a *app) drawController(c *ui.Canvas, e *padEditor, l *padLayout, x, y, w, h int32) {
 	bw, bh := w, int32(float64(w)*l.aspect)
 	if bh > h {
 		bh, bw = h, int32(float64(h)/l.aspect)
@@ -748,14 +779,14 @@ func (a *app) drawController(e *padEditor, l *padLayout, x, y, w, h int32) {
 		sz := max(bw, bh)
 		a.imageTint(t, bx+(bw-sz)/2, by+(bh-sz)/2, sz, ui.RGBA{})
 	}
-	for key, c := range l.pos {
+	for key, pos := range l.pos {
 		g := l.glyphs[key]
 		w := s
 		round := !strings.ContainsAny(key, "_") && len(g) == 1 || key == "l3" || key == "r3" || strings.Contains(key, "stick")
 		if !round {
 			w = max(s, a.textWidth(g, 11, true)+a.px(14))
 		}
-		cx, cy := frac(c[0], c[1])
+		cx, cy := frac(pos[0], pos[1])
 		// The stick caps follow the sticks, as far as the direction
 		// buttons around them.
 		if live != nil && (key == "l3" || key == "r3") {
@@ -769,8 +800,8 @@ func (a *app) drawController(e *padEditor, l *padLayout, x, y, w, h int32) {
 		// Unbound: dark with a ring, so it reads as a button on the body;
 		// bound: the accent; held on the controller: lit.
 		bg, ring, tc := rgba{26, 26, 30, 255}, rgba{88, 88, 96, 255}, colMuted
-		if c, ok := faceColours[g]; ok && l.name == "Xbox" {
-			tc = c
+		if fc, ok := faceColours[g]; ok && l.name == "Xbox" {
+			tc = fc
 		}
 		if binding != "" {
 			bg, ring, tc = colAccentDark, colAccent, colText
@@ -778,7 +809,7 @@ func (a *app) drawController(e *padEditor, l *padLayout, x, y, w, h int32) {
 		if live != nil && live.Pressed(key) {
 			bg, ring, tc = rgba{60, 130, 70, 255}, colDOS, colText
 		}
-		if a.hovered(px, py, w, s) {
+		if c.Hovered(ui.Rect{X: px, Y: py, W: w, H: s}) {
 			ring, tc = colText, colText
 			if binding != "" {
 				bg = colAccent
@@ -802,14 +833,14 @@ func (a *app) drawController(e *padEditor, l *padLayout, x, y, w, h int32) {
 		gw := a.textWidth(g, 11, true)
 		a.text(g, px+(w-gw)/2, py+(s-a.lineHeight(11, true))/2, 11, true, tc)
 		k := key
-		a.onClick(px, py, w, s, func(bool) { a.selectPadControl(e, k) })
+		c.OnClick(ui.Rect{X: px, Y: py, W: w, H: s}, func(bool) { a.selectPadControl(e, k) })
 	}
 }
 
 // drawBindingEditor draws the selected control's (or wheel item's)
 // binding: its text, Add action, Clear, and what it shows or what's
 // wrong with it.
-func (a *app) drawBindingEditor(e *padEditor, l *padLayout, x, y, w, h int32) {
+func (a *app) drawBindingEditor(c *ui.Canvas, e *padEditor, l *padLayout, x, y, w, h int32) {
 	a.round(x, y, w, h, a.px(10), colCard)
 	ix, iw := x+a.px(14), w-a.px(28)
 	title := "Wheel item " + itoa(e.wheelSel+1)
@@ -819,13 +850,13 @@ func (a *app) drawBindingEditor(e *padEditor, l *padLayout, x, y, w, h int32) {
 	a.text(a.ellipsize(title, iw, 14, true), ix, y+a.px(12), 14, true, colText)
 	fy := y + a.px(42)
 	addW, clrW, keyW := a.buttonW("Add action ▼"), a.buttonW("Clear"), a.buttonW("Press key")
-	a.drawField(&e.binding, ix, fy, iw-addW-clrW-keyW-a.px(24))
+	c.Field(&e.binding, ix, fy, iw-addW-clrW-keyW-a.px(24))
 	kx := ix + iw - addW - clrW - keyW - a.px(16)
-	style := btnNormal
+	style := ui.ButtonNormal
 	if e.capture {
-		style = btnOn
+		style = ui.ButtonOn
 	}
-	a.button("Press key", kx, fy, style, func() {
+	c.Button("Press key", kx, fy, style, func() {
 		e.capture = !e.capture
 		if e.capture {
 			a.focusOn(nil) // the key's typed text mustn't land in the field
@@ -834,10 +865,10 @@ func (a *app) drawBindingEditor(e *padEditor, l *padLayout, x, y, w, h int32) {
 		}
 	})
 	axx := ix + iw - addW - clrW - a.px(8)
-	a.button("Add action ▼", axx, fy, btnNormal, func() {
+	c.Button("Add action ▼", axx, fy, ui.ButtonNormal, func() {
 		a.openMenuItems(axx, fy+a.px(36), a.actionMenu(e))
 	})
-	a.button("Clear", ix+iw-clrW, fy, btnNormal, func() {
+	c.Button("Clear", ix+iw-clrW, fy, ui.ButtonNormal, func() {
 		e.binding.Set("")
 		e.label.Set("")
 		a.padBindingChanged(e)
@@ -845,7 +876,7 @@ func (a *app) drawBindingEditor(e *padEditor, l *padLayout, x, y, w, h int32) {
 	ly := fy + a.px(40)
 	lw := a.textWidth("Label", 13, false)
 	a.text("Label", ix, ly+(a.px(32)-a.lineHeight(13, false))/2, 13, false, colMuted)
-	a.drawField(&e.label, ix+lw+a.px(12), ly, iw-addW-clrW-keyW-a.px(24)-lw-a.px(12))
+	c.Field(&e.label, ix+lw+a.px(12), ly, iw-addW-clrW-keyW-a.px(24)-lw-a.px(12))
 	msg := ""
 	t := strings.TrimSpace(e.binding.Text)
 	if label := strings.TrimSpace(e.label.Text); label != "" {
@@ -865,7 +896,7 @@ func (a *app) drawBindingEditor(e *padEditor, l *padLayout, x, y, w, h int32) {
 }
 
 // drawWheelList draws the action wheel's items, Add and Remove.
-func (a *app) drawWheelList(e *padEditor, x, y, w, h int32) {
+func (a *app) drawWheelList(c *ui.Canvas, e *padEditor, x, y, w, h int32) {
 	a.round(x, y, w, h, a.px(10), colCard)
 	pd := e.cur()
 	hx := x + a.px(14)
@@ -873,7 +904,7 @@ func (a *app) drawWheelList(e *padEditor, x, y, w, h int32) {
 	bx := x + w - a.px(14)
 	if e.sel == "wheel" && e.wheelSel < len(pd.Wheel) {
 		bx -= a.buttonW("Remove")
-		a.button("Remove", bx, y+a.px(6), btnNormal, func() {
+		c.Button("Remove", bx, y+a.px(6), ui.ButtonNormal, func() {
 			pd.Wheel = append(pd.Wheel[:e.wheelSel], pd.Wheel[e.wheelSel+1:]...)
 			e.wheelSel, e.changed = max(0, e.wheelSel-1), true
 			if len(pd.Wheel) == 0 {
@@ -886,12 +917,12 @@ func (a *app) drawWheelList(e *padEditor, x, y, w, h int32) {
 	}
 	if len(pd.Wheel) > 0 {
 		bx -= a.buttonW("Preview")
-		a.button("Preview", bx, y+a.px(6), btnNormal, func() { e.preview = true })
+		c.Button("Preview", bx, y+a.px(6), ui.ButtonNormal, func() { e.preview = true })
 		bx -= a.px(6)
 	}
 	if len(pd.Wheel) < padmap.MaxWheel {
 		bx -= a.buttonW("Add item")
-		a.button("Add item", bx, y+a.px(6), btnNormal, func() {
+		c.Button("Add item", bx, y+a.px(6), ui.ButtonNormal, func() {
 			pd.Wheel = append(pd.Wheel, "")
 			e.wheelSel, e.changed = len(pd.Wheel)-1, true
 			a.selectPadControl(e, "wheel")
@@ -920,7 +951,7 @@ func (a *app) drawWheelList(e *padEditor, x, y, w, h int32) {
 	}
 	e.wheelTop = max(0, min(e.wheelTop, rows-visible))
 	e.wheelRect = [4]int32{x, y + a.px(44), w, h - a.px(48)}
-	a.scrollbar(x+w-a.px(10), ly, h-a.px(52), e.wheelTop, visible, rows)
+	c.Scrollbar(x+w-a.px(10), ly, h-a.px(52), e.wheelTop, visible, rows)
 	for i, item := range pd.Wheel {
 		if i/2 < e.wheelTop || i/2 >= e.wheelTop+visible {
 			continue
@@ -932,7 +963,7 @@ func (a *app) drawWheelList(e *padEditor, x, y, w, h int32) {
 		switch {
 		case sel:
 			bg = colCardSel
-		case a.hovered(cx, cy, colW, rh):
+		case c.Hovered(ui.Rect{X: cx, Y: cy, W: colW, H: rh}):
 			bg = colCardHover
 		}
 		a.round(cx, cy, colW, rh, a.px(6), bg)
@@ -942,7 +973,7 @@ func (a *app) drawWheelList(e *padEditor, x, y, w, h int32) {
 		}
 		a.text(a.ellipsize(itoa(i+1)+".  "+shown, colW-a.px(16), 12, false), cx+a.px(10), cy+(rh-a.lineHeight(12, false))/2, 12, false, colText)
 		idx := i
-		a.clipHit(cx, cy, colW, rh, func(bool) {
+		c.OnClick(ui.Rect{X: cx, Y: cy, W: colW, H: rh}, func(bool) {
 			e.wheelSel = idx
 			a.selectPadControl(e, "wheel")
 		})

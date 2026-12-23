@@ -85,7 +85,7 @@ func (a *app) menus() []menu {
 // overlay reports whether a page of doszer's own (setup, import,
 // settings, a dialog...) covers the window: the menu bar then sleeps.
 func (a *app) overlay() bool {
-	return a.modalOpen() || a.dialog != nil || a.padEd != nil
+	return a.modalOpen() || a.dialog != nil
 }
 
 func (a *app) drawMenuBar() {
@@ -130,11 +130,6 @@ func (a *app) openFile() {
 // image or a folder starts an import or a build.
 func (a *app) drop(p string) {
 	if a.modalOpen() || a.dialog != nil {
-		return
-	}
-	if a.padEd != nil {
-		// Onto the gamepad editor: a mapping to import.
-		a.padImport(p)
 		return
 	}
 	fi, err := os.Stat(p)

@@ -363,9 +363,7 @@ func (a *app) scrollBy(d, contentH int32) {
 // wheel scrolls what is under the mouse; up is positive.
 func (a *app) wheel(w int32) {
 	a.dirty = true
-	if pe := a.padEd; pe != nil && !a.menuUp && a.mx >= pe.wheelRect[0] && a.mx < pe.wheelRect[0]+pe.wheelRect[2] && a.my >= pe.wheelRect[1] && a.my < pe.wheelRect[1]+pe.wheelRect[3] {
-		pe.wheelTop -= int(w)
-	} else if a.page == pageLogs && a.mx >= a.logSplit && !a.menuUp {
+	if a.page == pageLogs && a.mx >= a.logSplit && !a.menuUp {
 		a.scrollLog(-w * a.px(72))
 	} else if !a.menuUp {
 		a.scrollBy(-w*a.px(72), a.contentH())
@@ -394,10 +392,6 @@ func (a *app) key(sc int32, mod uint16) bool {
 }
 
 func (a *app) keyed(sc int32, ctrl bool) {
-	if a.padEd != nil && a.dialog == nil {
-		a.padKey(sc, ctrl)
-		return
-	}
 	switch {
 	case ctrl && sc == scN:
 		a.openAddGame()
@@ -510,7 +504,6 @@ func (a *app) render() {
 	a.popClip()
 	a.drawToolbar()
 	a.drawStatus()
-	a.drawPadEditor()
 }
 
 func (a *app) drawToolbar() {
