@@ -56,9 +56,7 @@ func (r *root) Draw(c *ui.Canvas, rc ui.Rect) {
 		a.clearCaches()
 	}
 	a.clips = a.clips[:0]
-	// DemiGlass blocks hover on the page while a menu is open: a rectangle
-	// that holds the pointer is not hovered then.
-	a.menuUp = !c.Hovered(ui.Rect{X: -1 << 20, Y: -1 << 20, W: 1 << 21, H: 1 << 21})
+	a.menuUp = a.ui != nil && a.ui.PopupOpen() // a.ui is nil on a simulated window's first frame
 	a.render()
 }
 

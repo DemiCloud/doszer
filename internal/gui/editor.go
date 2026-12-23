@@ -39,7 +39,6 @@ type editDialog struct {
 	mode       int // editSettings, editBat, editToml
 	bat, toml  *ui.TextArea
 	batText    string // their text as opened, to tell an edit
-	tomlText   string
 	err        string
 	changed    bool // the form changed
 
@@ -108,7 +107,7 @@ func (a *app) openEditorMode(g *library.Game, mode int) {
 		}
 	}
 	e := &editDialog{path: g.Path, name: g.Name, m: m, mode: mode, bat: ui.NewTextArea(string(bat)), toml: ui.NewTextArea(string(data)), files: map[string]bool{}}
-	e.batText, e.tomlText = e.bat.Text(), e.toml.Text()
+	e.batText = e.bat.Text()
 	if m.Icon != nil {
 		e.iconPath = m.Icon.Path
 	}
@@ -385,8 +384,8 @@ func (a *app) regenerate() {
 // batChanged is whether WINDOWS.BAT differs from how it was opened.
 func (e *editDialog) batChanged() bool { return e.bat.Text() != e.batText }
 
-// tomlChanged is the same for DOSZ.TOML.
-func (e *editDialog) tomlChanged() bool { return e.toml.Text() != e.tomlText }
+// tomlChanged is the same for DOSZ.TOML (only the user edits it).
+func (e *editDialog) tomlChanged() bool { return e.toml.Changed() }
 
 func (a *app) editKey(sc int32, ctrl bool) {
 	switch {

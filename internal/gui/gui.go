@@ -87,15 +87,17 @@ func inLibrary(p page) bool {
 }
 
 type app struct {
-	o     Options
-	ui    *ui.App
-	cv    *ui.Canvas // the canvas of the frame being drawn
-	away  bool       // the window lost focus since the last event
-	w, h  int32      // output size in pixels
-	scale float64    // logical pixel size in output pixels
-	frame int
-	dirty bool
-	quit  bool
+	o  Options
+	ui *ui.App
+	// simFrame draws a frame of a screenshot's simulated window; nil otherwise.
+	simFrame func()
+	cv       *ui.Canvas // the canvas of the frame being drawn
+	away     bool       // the window lost focus since the last event
+	w, h     int32      // output size in pixels
+	scale    float64    // logical pixel size in output pixels
+	frame    int
+	dirty    bool
+	quit     bool
 
 	faces    map[faceKey]font.Face
 	icons    map[string]*texture // by archive path; nil: no icon
@@ -117,10 +119,8 @@ type app struct {
 	layer         int
 	hits          []hit
 	clips         []clipRect
-	fields        []*ui.Field    // the fields drawn on the top layer, last frame: which one has the keyboard
-	areas         []*ui.TextArea // and the text areas
-	menuUp        bool           // a DemiGlass menu or dropdown is open, as of the last frame
-	barOpen       int            // the menu bar menu open + 1, 0 for none
+	menuUp        bool // a DemiGlass menu or dropdown is open, as of the last frame
+	barOpen       int  // the menu bar menu open + 1, 0 for none
 	setup         *setupDialog
 	add           *addGame
 	driveCh       chan []drive // Import's drives with their media (driveMedia)
@@ -272,6 +272,7 @@ func (a *app) shoot(cfg ui.Config, w, h int) error {
 	sim := ui.NewSim(cfg, w, h)
 	defer sim.Close()
 	a.ui = sim.App()
+	a.simFrame = sim.Frame
 	for {
 		a.poll()
 		sim.Frame()
@@ -551,7 +552,6 @@ func (a *app) render() {
 	a.hits = a.hits[:0]
 	a.selHits = a.selHits[:0]
 	a.dragRows = a.dragRows[:0]
-	a.fields, a.areas = a.fields[:0], a.areas[:0]
 	clear(a.selText)
 	clear(a.selSeps)
 	a.layer = layerPage

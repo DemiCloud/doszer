@@ -178,7 +178,6 @@ func (a *app) drawField(f *ui.Field, x, y, w int32) {
 		f.Disabled = d
 		return
 	}
-	a.fields = append(a.fields, f)
 	a.cv.Field(f, x, y, w)
 }
 
@@ -191,7 +190,6 @@ func (a *app) drawTextArea(t *ui.TextArea, r ui.Rect) {
 		t.Disabled = d
 		return
 	}
-	a.areas = append(a.areas, t)
 	a.cv.TextArea(t, r, a.cv.Focused(t))
 }
 
@@ -202,30 +200,22 @@ func (a *app) focusOn(f ui.Focusable) {
 	}
 }
 
-// focused is the field that has the keyboard, among those drawn last, or nil.
+// focused is the field that has the keyboard, or nil.
 func (a *app) focused() *ui.Field {
-	if a.cv == nil {
+	if a.ui == nil {
 		return nil
 	}
-	for _, f := range a.fields {
-		if a.cv.Focused(f) {
-			return f
-		}
-	}
-	return nil
+	f, _ := a.ui.Focused().(*ui.Field)
+	return f
 }
 
 // focusedArea is the text area that has the keyboard, or nil.
 func (a *app) focusedArea() *ui.TextArea {
-	if a.cv == nil {
+	if a.ui == nil {
 		return nil
 	}
-	for _, t := range a.areas {
-		if a.cv.Focused(t) {
-			return t
-		}
-	}
-	return nil
+	t, _ := a.ui.Focused().(*ui.TextArea)
+	return t
 }
 
 // focusedIs is whether f has the keyboard.

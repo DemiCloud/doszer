@@ -189,7 +189,26 @@ func TestScreenshot(t *testing.T) {
 				a.render()
 				items := a.actionMenu(a.padEd)
 				a.openMenuItems(a.w/3, a.h/2, items)
+				openSub(a, 0)
 			}
+		},
+		"bootsmenu.png": func(a *App) { // a game's Change > Runtime
+			a.OpenGameMenu(0)
+			openSub(a, 9, 1)
+		},
+		"edgemenu.png": func(a *App) { // a game menu at the right edge: Tools opens left
+			a.Select(0)
+			_, y, _, h := a.itemRect(a.sel)
+			_, ay, _, _ := a.area()
+			a.mx, a.my = a.w-a.px(20), y+ay-a.scroll[pageGames]+h/2
+			if g := a.selected(); g != nil {
+				a.gameMenu(g)
+				openSub(a, 8)
+			}
+		},
+		"submenu.png": func(a *App) { // View > Sort by
+			a.openMenuItems(a.px(60), a.menuH(), a.menus()[1].items)
+			openSub(a, 2)
 		},
 		"logsscroll.png": func(a *App) {
 			a.Show("logs")
@@ -360,6 +379,22 @@ func TestScreenshot(t *testing.T) {
 
 // shotGame is the list index of the game DOSZER_GUI_GAME names, else of
 // the first game shown; -1 for none.
+// openSub opens the open menu's submenus down the path, each by the index of
+// its item in the innermost menu, drawing frames so the next one exists.
+func openSub(a *App, path ...int) {
+	if a.simFrame == nil {
+		return
+	}
+	a.simFrame()
+	for _, i := range path {
+		if !a.ui.OpenSubmenu(i) {
+			return
+		}
+		a.simFrame()
+		a.simFrame()
+	}
+}
+
 func shotGame(a *App) int {
 	if name := os.Getenv("DOSZER_GUI_GAME"); name != "" {
 		for i := range a.list {
