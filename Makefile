@@ -1,6 +1,6 @@
 # Project metadata
 NAME    := doszer
-VERSION := $(shell git describe --tags --abbrev=0 2>/dev/null || echo "dev")
+VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 
 # Install destination
 PREFIX  ?= /usr/local
@@ -12,6 +12,12 @@ RELEASE_LDFLAGS := $(LDFLAGS) -s -w
 
 # Target platforms for `make release`
 PLATFORMS := linux/amd64 linux/arm64 windows/amd64
+
+# The shared help, release and clean targets, from the DemiBase module
+# go.mod requires.
+.DEFAULT_GOAL := build
+DEMIBASE := github.com/DemiCloud/DemiBase
+include $(shell go mod download $(DEMIBASE) && go list -m -f '{{.Dir}}' $(DEMIBASE))/mk/release.mk
 
 # The DOSBox Pure core embedded for the built-in frontend (internal/builtin),
 # built from this release tag. Linux cores are cross-built with zig, which
@@ -109,23 +115,9 @@ install: build ## Copy the built binary to $(DESTDIR)$(BINDIR) (default: /usr/lo
 	install -D -m 0755 build/$(NAME) $(DESTDIR)$(BINDIR)/$(NAME)
 	@echo "Binary installed to $(DESTDIR)$(BINDIR)/$(NAME)."
 
-release: clean core-all redumper-all guest dat wikidata ## Stripped, trimpath, multi-arch release archives → dist/ + checksums.txt
-	mkdir -p dist
-	go mod tidy
-	@set -e; for platform in $(PLATFORMS); do \
-		OS=$$(echo $$platform | cut -d/ -f1); \
-		ARCH=$$(echo $$platform | cut -d/ -f2); \
-		EXT=$$([ "$$OS" = "windows" ] && echo ".exe" || echo ""); \
-		OUT=dist/$(NAME)_$${OS}_$${ARCH}$${EXT}; \
-		echo "building $$OS/$$ARCH"; \
-		GOOS=$$OS GOARCH=$$ARCH CGO_ENABLED=0 go build -trimpath \
-			-ldflags "$(RELEASE_LDFLAGS)" -o $$OUT ./cmd/doszer; \
-	done
-	@echo "==> Checksums"
-	cd dist && sha256sum * > checksums.txt && cat checksums.txt
-
-clean: ## Remove build/ and dist/
-	rm -rf build dist
+# release and clean come from release.mk (included at the top); the
+# release also needs the embedded files first.
+release: core-all redumper-all guest dat wikidata
 
 # The icon, rendered from assets/doszer.svg (doszer-small.svg below 32
 # pixels) with ImageMagick: the Windows .ico, linked into doszer.exe as a
@@ -249,7 +241,3 @@ $(CORE_WINDOWS): $(DBP_SRC)/.fetched
 		CXX="$(MINGW64)g++ -static -static-libgcc -static-libstdc++" STRIP=$(MINGW64)strip
 	install -D -m 0644 $(DBP_SRC)/dosbox_pure_libretro.dll $@
 	install -m 0644 $(MINGW64_BIN)/SDL2.dll $(MINGW64_BIN)/SDL3.dll $(@D)/
-
-help: ## Show this help message
-	@awk 'BEGIN {FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m\n\nTargets:\n"} \
-	     /^[a-zA-Z_-]+:.*##/ {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)

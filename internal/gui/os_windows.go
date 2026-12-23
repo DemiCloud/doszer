@@ -10,7 +10,7 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
-	"github.com/DemiCloud/doszer/internal/sdl"
+	"github.com/DemiCloud/DemiGlass/ui"
 )
 
 // hideConsole keeps a game's `doszer run` from opening a console window:
@@ -22,26 +22,12 @@ func hideConsole(cmd *exec.Cmd) {
 
 func canOpen() bool { return true }
 
-// shellExecute opens a file, folder or URL with its handler.
-var shellExecute = shell32.NewProc("ShellExecuteW")
-
 // open shows a folder in Explorer, opens a file with its program, or a
-// URL in the browser, as the shell does (ShellExecuteW "open").
-// explorer.exe given a URL with a query (MobyGames' ?q=) opened the
-// Documents folder instead.
+// URL in the browser, as the shell does (DemiGlass's ui.Open, ShellExecute
+// "open"; explorer.exe given a URL with a query opened the Documents
+// folder instead).
 func (a *app) open(path string) {
-	verb, _ := syscall.UTF16PtrFromString("open")
-	target, err := syscall.UTF16PtrFromString(path)
-	if err != nil {
-		a.say(err.Error(), true)
-		return
-	}
-	// ShellExecute wants COM on the calling thread (apartment threaded,
-	// no OLE1 DDE); a second call is harmless.
-	coInitializeEx.Call(0, 0x2|0x4)
-	const swShowNormal = 1
-	// Above 32 is success (ShellExecute's documented return).
-	if r, _, err := shellExecute.Call(0, uintptr(unsafe.Pointer(verb)), uintptr(unsafe.Pointer(target)), 0, 0, swShowNormal); r <= 32 {
+	if err := ui.Open(path); err != nil {
 		a.say("Can't open "+path+": "+err.Error(), true)
 	}
 }
@@ -306,8 +292,7 @@ var dwmSetWindowAttribute = syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWind
 // as it does a framed window's (DWMWA_WINDOW_CORNER_PREFERENCE,
 // DWMWCP_ROUND); Windows 10, which has no such attribute, keeps square
 // ones.
-func roundCorners(win uintptr) {
-	hwnd := sdl.WindowHandle(win)
+func roundCorners(hwnd uintptr) {
 	if hwnd == 0 || dwmSetWindowAttribute.Find() != nil {
 		return
 	}

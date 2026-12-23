@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/DemiCloud/doszer/internal/sdl"
+	"github.com/DemiCloud/DemiGlass/ui"
 )
 
 // The title bar: on Windows the window is borderless and the menu bar is
@@ -73,7 +73,7 @@ func (a *app) drawTitleRest(menusEnd int32) {
 		a.text(s, tx, (mh-a.lineHeight(13, false))/2, 13, false, colMuted)
 	}
 
-	maximized := sdl.GetWindowFlags(a.win)&sdl.WindowMaximized != 0
+	maximized := a.ui != nil && a.ui.Maximized()
 	cy := mh / 2
 	prev := a.layer
 	a.layer = layerWindow
@@ -93,7 +93,7 @@ func (a *app) drawTitleRest(menusEnd int32) {
 		switch i {
 		case 0: // minimize
 			a.fill(cx-g, cy, 2*g, line, colText)
-			a.onClick(x, 0, bw, mh, func(bool) { sdl.MinimizeWindow(a.win) })
+			a.onClick(x, 0, bw, mh, func(bool) { a.ui.Minimize() })
 		case 1: // maximize or restore
 			if maximized {
 				a.outline(cx-g+a.px(2), cy-g-a.px(1), 2*g-a.px(2), 2*g-a.px(2), 0, line, colText, colMenuBar)
@@ -102,10 +102,10 @@ func (a *app) drawTitleRest(menusEnd int32) {
 				a.outline(cx-g, cy-g, 2*g, 2*g, 0, line, colText, colMenuBar)
 			}
 			a.onClick(x, 0, bw, mh, func(bool) {
-				if sdl.GetWindowFlags(a.win)&sdl.WindowMaximized != 0 {
-					sdl.RestoreWindow(a.win)
+				if a.ui.Maximized() {
+					a.ui.Restore()
 				} else {
-					sdl.MaximizeWindow(a.win)
+					a.ui.Maximize()
 				}
 			})
 		case 2: // close
@@ -145,37 +145,12 @@ func (a *app) drawTooltip() {
 	a.tip = ""
 }
 
-// titleHit is the borderless window's hit test (window coordinates): its
-// edges resize it unless maximized; the title row drags it, but for the
-// icon, menus and buttons; the rest is content.
+// titleHit is the borderless window's hit test (pixels): the title row
+// drags it, but for the icon, menus and buttons; the rest is content. The
+// toolkit adds the resize edges.
 func (a *app) titleHit(x, y int32) int {
-	var ww, wh int32
-	sdl.GetWindowSize(a.win, &ww, &wh)
-	if sdl.GetWindowFlags(a.win)&sdl.WindowMaximized == 0 {
-		const e = 5
-		left, right, top, bottom := x < e, x >= ww-e, y < e, y >= wh-e
-		switch {
-		case top && left:
-			return sdl.HitResizeTopLeft
-		case top && right:
-			return sdl.HitResizeTopRight
-		case bottom && left:
-			return sdl.HitResizeBottomLeft
-		case bottom && right:
-			return sdl.HitResizeBottomRight
-		case top:
-			return sdl.HitResizeTop
-		case bottom:
-			return sdl.HitResizeBottom
-		case left:
-			return sdl.HitResizeLeft
-		case right:
-			return sdl.HitResizeRight
-		}
+	if y < a.title.height.Load() && x >= a.title.menusEnd.Load() && x < a.title.buttonsStart.Load() {
+		return ui.HitDrag
 	}
-	px, py := int32(float64(x)*a.ratio), int32(float64(y)*a.ratio)
-	if py < a.title.height.Load() && px >= a.title.menusEnd.Load() && px < a.title.buttonsStart.Load() {
-		return sdl.HitDraggable
-	}
-	return sdl.HitNormal
+	return ui.HitNormal
 }

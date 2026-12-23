@@ -120,12 +120,7 @@ func (m *multiSel) all(order []string) {
 }
 
 // modState is the modifier keys held (a variable for tests).
-var modState = func() uint16 {
-	if sdl.GetModState == nil {
-		return 0
-	}
-	return uint16(sdl.GetModState())
-}
+var modState = func() uint16 { return heldMods }
 
 // dragRow is an item a drag can reach: drawn this frame, at its
 // rectangle.

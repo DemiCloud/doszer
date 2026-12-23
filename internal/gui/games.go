@@ -726,8 +726,8 @@ func (a *app) finished(r runResult) {
 	if a.sort != sortName {
 		a.refilter(r.path)
 	}
-	if a.win != 0 && !a.quit {
-		raiseWindow(a.win)
+	if a.ui != nil && !a.quit {
+		a.ui.Raise()
 	}
 }
 

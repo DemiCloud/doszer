@@ -22,7 +22,6 @@ import (
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/platform"
 	"github.com/DemiCloud/doszer/internal/repack"
-	"github.com/DemiCloud/doszer/internal/sdl"
 	"github.com/DemiCloud/doszer/internal/start"
 )
 
@@ -236,7 +235,7 @@ func (a *app) setIcon(e *editDialog, data []byte) {
 	}
 	e.iconData, e.err = ico, ""
 	if e.iconTex != nil {
-		sdl.DestroyTexture(e.iconTex.t)
+		destroyTexture(e.iconTex)
 		e.iconTex = nil
 	}
 }
@@ -401,7 +400,7 @@ func (a *app) editChanged() bool {
 func (a *app) closeEditor() {
 	done := func() {
 		if t := a.edit.iconTex; t != nil {
-			sdl.DestroyTexture(t.t)
+			destroyTexture(t)
 		}
 		a.edit, a.focusArea, a.focus = nil, nil, nil
 	}
@@ -495,7 +494,7 @@ func (a *app) saveEditor() {
 		args = append(args, "--add", e.iconPath+"="+e.iconAdd)
 	}
 	if e.iconTex != nil {
-		sdl.DestroyTexture(e.iconTex.t)
+		destroyTexture(e.iconTex)
 	}
 	a.edit, a.focusArea, a.focus = nil, nil, nil
 	a.runBackground("Saving "+name, path, "Saved "+name, append(args, path, path), func(err error) {
@@ -731,7 +730,7 @@ func (a *app) drawEditForm(e *editDialog, x, y, w int32) {
 			case 1:
 				e.iconPath, e.iconAdd, e.iconData, e.iconChanged = "", "", nil, true
 				if e.iconTex != nil {
-					sdl.DestroyTexture(e.iconTex.t)
+					destroyTexture(e.iconTex)
 					e.iconTex = nil
 				}
 			default:

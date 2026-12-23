@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/DemiCloud/DemiGlass/ui"
 )
 
 // hideConsole does nothing: only Windows opens a console for a child.
@@ -15,10 +17,10 @@ func hideConsole(*exec.Cmd) {}
 
 func canOpen() bool { _, err := exec.LookPath("xdg-open"); return err == nil }
 
-// open shows a folder in the file manager, or opens a file with its
-// program (xdg-open).
+// open shows a folder in the file manager, or opens a file or URL with
+// its program (DemiGlass's ui.Open: xdg-open, reaped).
 func (a *app) open(path string) {
-	if err := exec.Command("xdg-open", path).Start(); err != nil {
+	if err := ui.Open(path); err != nil {
 		a.say(err.Error(), true)
 	}
 }

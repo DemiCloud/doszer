@@ -6,8 +6,6 @@ import (
 	"math"
 
 	"golang.org/x/image/vector"
-
-	"github.com/DemiCloud/doszer/internal/sdl"
 )
 
 // The gamepad editor's controller art: a body outline in curves, its
@@ -187,7 +185,7 @@ func (a *app) padArtTexture(l *padLayout, w, h int32, button int32) *texture {
 		return a.padArtTex
 	}
 	if a.padArtTex != nil {
-		sdl.DestroyTexture(a.padArtTex.t)
+		destroyTexture(a.padArtTex)
 		a.padArtTex = nil
 	}
 	a.padArtTex, a.padArtKey = a.upload(padArt(l, int(w), int(h), float32(button)), true), key

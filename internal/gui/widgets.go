@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/image/font"
 
-	"github.com/DemiCloud/doszer/internal/sdl"
+	"github.com/DemiCloud/DemiGlass/ui"
 )
 
 // Layers, drawn in order: a click goes to the topmost. A popup can open
@@ -67,26 +67,25 @@ func (a *app) click(double bool) {
 	}
 }
 
+// clipRect is a clip rectangle, in pixels.
+type clipRect struct{ X, Y, W, H int32 }
+
 // Clipping: rectangles intersect as they nest.
 func (a *app) pushClip(x, y, w, h int32) {
-	r := sdl.Rect{X: x, Y: y, W: w, H: h}
+	r := clipRect{X: x, Y: y, W: w, H: h}
 	if n := len(a.clips); n > 0 {
 		c := a.clips[n-1]
 		x0, y0 := max(r.X, c.X), max(r.Y, c.Y)
 		x1, y1 := min(r.X+r.W, c.X+c.W), min(r.Y+r.H, c.Y+c.H)
-		r = sdl.Rect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
+		r = clipRect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
 	}
 	a.clips = append(a.clips, r)
-	sdl.RenderSetClipRect(a.ren, &r)
+	a.cv.PushClip(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H})
 }
 
 func (a *app) popClip() {
 	a.clips = a.clips[:len(a.clips)-1]
-	if n := len(a.clips); n > 0 {
-		sdl.RenderSetClipRect(a.ren, &a.clips[n-1])
-	} else {
-		sdl.RenderSetClipRect(a.ren, nil)
-	}
+	a.cv.PopClip()
 }
 
 func (a *app) inClip(x, y int32) bool {
@@ -221,7 +220,7 @@ func (s *selection) bounds(cur pos) (lo, hi pos) {
 // clipboard puts text on the clipboard.
 func clipboard(text string) {
 	if text != "" {
-		sdl.SetClipboardText(text)
+		setClip(text)
 	}
 }
 
@@ -341,7 +340,7 @@ func (f *field) key(sc int32, ctrl bool) bool {
 		if !ctrl {
 			return false
 		}
-		f.insert(sdl.Clipboard())
+		f.insert(clipText())
 		return true
 	case scReturn, scKPEnter:
 		if f.onEnter == nil {
@@ -952,8 +951,7 @@ func (a *app) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 		if fn == nil {
 			c = colFaint
 		}
-		sdlColorMod(a.checkMark(), c)
-		a.image(a.checkMark(), x, by, s)
+		a.imageTint(a.checkMark(), x, by, s, uiColor(c))
 	}
 	if label != "" {
 		c := colText

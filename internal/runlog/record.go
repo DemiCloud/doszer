@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/DemiCloud/DemiBase"
 	"io"
 	"os"
 	"path"
@@ -457,7 +458,7 @@ func (rc *recorder) save() error {
 	if err != nil {
 		return err
 	}
-	if err := writeFile(filepath.Join(rc.r.dir, ReportFile), append(data, '\n')); err != nil {
+	if err := demibase.WriteFile(filepath.Join(rc.r.dir, ReportFile), append(data, '\n'), 0o644); err != nil {
 		return err
 	}
 	return writeSession(filepath.Dir(rc.r.dir))

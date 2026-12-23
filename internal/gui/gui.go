@@ -12,17 +12,17 @@
 package gui
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
-	"image"
 	"image/png"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
-	"unsafe"
 
+	"github.com/DemiCloud/DemiGlass/ui"
 	"golang.org/x/image/font"
 
 	"github.com/DemiCloud/doszer/internal/config"
@@ -87,17 +87,17 @@ func inLibrary(p page) bool {
 }
 
 type app struct {
-	o        Options
-	win, ren uintptr
-	w, h     int32   // output size in pixels
-	ratio    float64 // output pixels per window coordinate (mouse)
-	scale    float64 // logical pixel size in output pixels
-	frame    int
-	dirty    bool
-	quit     bool
+	o     Options
+	ui    *ui.App
+	cv    *ui.Canvas // the canvas of the frame being drawn
+	away  bool       // the window lost focus since the last event
+	w, h  int32      // output size in pixels
+	scale float64    // logical pixel size in output pixels
+	frame int
+	dirty bool
+	quit  bool
 
 	faces    map[faceKey]font.Face
-	texts    map[textKey]*texture
 	icons    map[string]*texture // by archive path; nil: no icon
 	aboutTex *texture
 
@@ -106,7 +106,6 @@ type app struct {
 	tip         string     // the tooltip under the mouse this frame (tooltip), drawn last
 	dSaveOK     string     // an archive whose stale D: save the user agreed to (staleDSave)
 	checkTex    *texture
-	circle      *texture
 
 	// What the configuration says now (reload).
 	cfg     config.Config
@@ -117,7 +116,7 @@ type app struct {
 	page      page
 	layer     int
 	hits      []hit
-	clips     []sdl.Rect
+	clips     []clipRect
 	focus     *field
 	popup     *popup
 	setup     *setupDialog
@@ -179,76 +178,27 @@ type app struct {
 
 // Run opens the window and returns when it is closed.
 func Run(o Options) error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
 	if err := libretro.LoadSDL(o.SDL); err != nil {
 		return err
 	}
-	sdl.SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
-	// A click that focuses the window also clicks: after a drop from
-	// Explorer, the first click on Next is Next.
-	sdl.SetHint("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1")
-	if sdl.Init(sdl.InitVideo|sdl.InitEvents) != 0 {
-		return sdl.Error("SDL_Init")
-	}
-	defer sdl.Quit()
-	pads := gamepad.Open()
-	defer pads.Close()
-
 	st := loadState()
-	dpi := 1.0
-	if runtime.GOOS == "windows" {
-		var d, hd, vd float32
-		if sdl.GetDisplayDPI(0, &d, &hd, &vd) == 0 && hd > 0 {
-			dpi = float64(hd) / 96
-		}
-	}
 	// Tall enough for the dashboard without scrolling (menu, toolbar and
 	// status bar around it), unless the screen isn't: a Steam Deck's is
 	// 800 pixels, less the taskbar.
-	minH := int32((dashboardHeight() + menuBarH + toolbarH + statusH) * dpi)
-	var usable sdl.Rect
-	if sdl.GetDisplayUsableBounds(0, &usable) == 0 && usable.H > 0 {
-		minH = min(minH, usable.H-int32(40*dpi)) // and a title bar
-	}
-	w, h := int32(1120*dpi), max(int32(720*dpi), minH)
+	minH := min(int32(dashboardHeight()+menuBarH+toolbarH+statusH), 640)
+	w, h := int32(1120), max(int32(720), minH)
 	if st.Width > 0 && o.Screenshot == "" {
 		w, h = st.Width, max(st.Height, minH)
 	}
 	// On Windows the menu bar is the title bar (titlebar.go); elsewhere
 	// the window manager's decorations stay. Screenshots draw it anywhere.
 	customTitle := runtime.GOOS == "windows" || o.Screenshot != ""
-	flags := uint32(sdl.WindowHidden | sdl.WindowResizable | sdl.WindowAllowHighDPI)
-	if runtime.GOOS == "windows" {
-		flags |= sdl.WindowBorderless
-	}
-	win := sdl.CreateWindow("doszer", sdl.WindowPosCentered, sdl.WindowPosCentered, w, h, flags)
-	if win == 0 {
-		return sdl.Error("SDL_CreateWindow")
-	}
-	defer sdl.DestroyWindow(win)
-	sdl.SetWindowMinimumSize(win, int32(640*dpi), minH)
-	libretro.SetIcon(win)
-	ren := sdl.CreateRenderer(win, -1, sdl.RendererAccelerated)
-	if ren == 0 {
-		if ren = sdl.CreateRenderer(win, -1, 0); ren == 0 {
-			return sdl.Error("SDL_CreateRenderer")
-		}
-	}
-	defer sdl.DestroyRenderer(ren)
-	sdl.SetRenderDrawBlendMode(ren, sdl.BlendModeBlend)
 
 	a := &app{
-		o: o, win: win, ren: ren, dirty: true, pads: pads,
-		faces: map[faceKey]font.Face{}, texts: map[textKey]*texture{}, icons: map[string]*texture{},
+		o: o, dirty: true, pads: &gamepad.Set{},
+		faces: map[faceKey]font.Face{}, icons: map[string]*texture{},
 		runCh: make(chan runResult, 1), selText: map[string][]string{}, selSeps: map[string][]string{},
 		customTitle: customTitle,
-	}
-	if runtime.GOOS == "windows" {
-		if err := sdl.SetHitTest(win, a.titleHit); err != nil {
-			return err
-		}
-		roundCorners(win)
 	}
 	for i, l := range padLayouts {
 		if l.name == st.PadLayout {
@@ -276,8 +226,6 @@ func Run(o Options) error {
 	}
 	a.initSettings()
 	defer a.destroy()
-	a.makeCircle()
-	a.measure()
 	a.reload()
 	a.loadPureDOS()
 	if !config.Configured() && o.Screenshot == "" {
@@ -286,93 +234,69 @@ func Run(o Options) error {
 	for _, p := range o.Open {
 		a.drop(p)
 	}
-	a.draw()
-	if o.Screenshot == "" {
-		sdl.ShowWindow(win) // a screenshot is drawn in the hidden window
+	cfg := ui.Config{
+		Title: "doszer", Size: ui.Size{W: w, H: h}, MinSize: ui.Size{W: 640, H: minH},
+		Root: &root{a}, Borderless: runtime.GOOS == "windows", HitTest: a.titleHit,
+		Hidden: o.Screenshot != "",
 	}
-	sdl.StartTextInput()
-
-	for !a.quit {
-		var e sdl.Event
-		if sdl.WaitEventTimeout(&e, 100) != 0 {
-			a.event(&e)
-			for sdl.PollEvent(&e) != 0 {
-				a.event(&e)
-			}
-		}
-		select {
-		case r := <-a.scanCh:
-			a.scanned(r)
-		case r := <-a.sysCh:
-			a.systemsScanned(r)
-		case r := <-a.corkCh:
-			a.corkChecked(r)
-		case r := <-a.runCh:
-			a.finished(r)
-		case r := <-a.logsCh:
-			a.logsRead(r)
-		case r := <-a.storeCh:
-			a.storageScanned(r)
-		case r := <-a.infoCh:
-			a.infoRead(r)
-		case db := <-a.pureCh:
-			a.pureDOSLoaded(db)
-		case ds := <-a.driveCh:
-			a.drivesRead(ds)
-		default:
-		}
-		a.pollJobs()
-		if a.busy() {
-			a.dirty = true // the status bar's activity
-		}
-		if a.message != "" && !a.msgErr && time.Since(a.msgAt) > 6*time.Second {
-			a.message, a.dirty = "", true
-		}
-		if a.dirty {
-			a.draw()
-		}
-		if a.o.Screenshot != "" && !a.scanning && !a.sysScanning && !a.logsReading && !a.storeScanning && (a.info == nil || !a.info.reading) {
-			if a.o.Setup != nil && !a.setupDone {
-				a.o.Setup(a)
-				a.setupDone = true
-				if a.info != nil && a.info.reading {
-					continue // the shot shows what the read found
-				}
-			}
-			if len(a.jobs) > 0 {
-				continue // the shot shows a command's whole output
-			}
-			// Read before presenting: after it, the back buffer's
-			// content is undefined (Direct3D gave the previous frame).
-			a.render()
-			return a.screenshot(a.o.Screenshot)
-		}
+	if img, err := png.Decode(bytes.NewReader(aboutIcon)); err == nil {
+		cfg.Icon = img
 	}
+	if o.Screenshot != "" {
+		return a.shoot(cfg, int(w), int(h))
+	}
+	pads, stopPads := startPads()
+	defer stopPads()
+	a.pads = pads
+	padApp.Store(a)
+	win := ui.New(cfg)
+	a.ui = win
+	uiApp.Store(win)
+	defer uiApp.Store(nil)
+	if runtime.GOOS == "windows" {
+		roundCorners(win.WindowHandle())
+	}
+	win.Every(pollEvery, a.poll)
+	err := win.Run()
 	a.saveState()
 	if a.running != "" {
 		// The game's process outlives the window; its play time still
 		// counts, recorded when it ends.
 		a.finished(<-a.runCh)
 	}
-	return nil
+	return err
+}
+
+// shoot saves the window as a PNG once the scans are done, drawn in a
+// simulated window.
+func (a *app) shoot(cfg ui.Config, w, h int) error {
+	sim := ui.NewSim(cfg, w, h)
+	defer sim.Close()
+	a.ui = sim.App()
+	for {
+		a.poll()
+		sim.Frame()
+		if a.scanning || a.sysScanning || a.logsReading || a.storeScanning || (a.info != nil && a.info.reading) {
+			time.Sleep(10 * time.Millisecond)
+			continue
+		}
+		if a.o.Setup != nil && !a.setupDone {
+			a.o.Setup(a)
+			a.setupDone = true
+			continue // the shot shows what the read found
+		}
+		if len(a.jobs) > 0 {
+			time.Sleep(10 * time.Millisecond)
+			continue // the shot shows a command's whole output
+		}
+		sim.Frame()
+		return screenshot(sim, a.o.Screenshot)
+	}
 }
 
 func (a *app) busy() bool { return a.scanning || a.sysScanning || a.running != "" || len(a.jobs) > 0 }
 
-func (a *app) destroy() {
-	a.clearCaches()
-	for _, t := range a.icons {
-		if t != nil {
-			sdl.DestroyTexture(t.t)
-		}
-	}
-	if a.circle != nil {
-		sdl.DestroyTexture(a.circle.t)
-	}
-	if a.aboutTex != nil {
-		sdl.DestroyTexture(a.aboutTex.t)
-	}
-}
+func (a *app) destroy() { a.clearCaches() }
 
 // reload reads the configuration again, after it changed (settings, the
 // first-run dialog), rescanning what it moved.
@@ -408,46 +332,8 @@ func (a *app) say(msg string, isErr bool) {
 	a.message, a.msgErr, a.msgAt, a.dirty = msg, isErr, time.Now(), true
 }
 
-// measure reads the window's size and scale, clearing the caches if the
-// scale changed.
-func (a *app) measure() {
-	var ww, wh int32
-	sdl.GetWindowSize(a.win, &ww, &wh)
-	sdl.GetRendererOutputSize(a.ren, &a.w, &a.h)
-	ratio := 1.0
-	if ww > 0 {
-		ratio = float64(a.w) / float64(ww)
-	}
-	scale := ratio
-	if runtime.GOOS == "windows" {
-		var d, hd, vd float32
-		if sdl.GetDisplayDPI(sdl.GetWindowDisplayIndex(a.win), &d, &hd, &vd) == 0 && hd > 0 {
-			scale *= float64(hd) / 96
-		}
-	}
-	a.ratio = ratio
-	if scale != a.scale {
-		a.scale = scale
-		a.clearCaches()
-	}
-}
-
-// screenshot saves what draw drew as a PNG.
-func (a *app) screenshot(path string) error {
-	img := image.NewNRGBA(image.Rect(0, 0, int(a.w), int(a.h)))
-	if sdl.RenderReadPixels(a.ren, nil, sdl.PixelFormatABGR8888, unsafe.Pointer(&img.Pix[0]), int32(img.Stride)) != 0 {
-		return sdl.Error("SDL_RenderReadPixels")
-	}
-	for i := 3; i < len(img.Pix); i += 4 {
-		img.Pix[i] = 255
-	}
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return png.Encode(f, img)
-}
+// screenshot saves the frame the simulated window drew as a PNG.
+func screenshot(sim *ui.Sim, path string) error { return sim.PNG(path) }
 
 // Layout, in pixels.
 // The window's bars and the pages' padding, in logical pixels.
@@ -477,92 +363,49 @@ func (a *app) scrollBy(d, contentH int32) {
 	*s = max(0, min(*s+d, contentH-h))
 }
 
-func (a *app) event(e *sdl.Event) {
+// wheel scrolls what is under the mouse; up is positive.
+func (a *app) wheel(w int32) {
 	a.dirty = true
-	a.pads.Event(e)
-	if a.padEd != nil && a.popup == nil && a.dialog == nil {
-		// A controller's press selects that control in the editor.
-		if p, c := a.pads.Control(e); c != "" {
-			a.padEd.device = p
-			a.selectPadControl(a.padEd, c)
+	if a.dialog != nil {
+		a.dialog.scroll = max(0, a.dialog.scroll+int(w)*3)
+	} else if a.info != nil && a.popup == nil {
+		a.info.scroll = max(0, a.info.scroll-w*a.px(48))
+	} else if t := a.areaUnderMouse; t != nil && a.edit != nil {
+		t.top = max(0, min(len(t.lines)-1, t.top-int(w)*3))
+		if t.row < t.top {
+			t.row = t.top
+		}
+	} else if a.add != nil && a.add.page == 2 {
+		a.add.scroll = max(0, a.add.scroll+int(w)*3)
+	} else if pe := a.padEd; pe != nil && a.popup == nil && a.mx >= pe.wheelRect[0] && a.mx < pe.wheelRect[0]+pe.wheelRect[2] && a.my >= pe.wheelRect[1] && a.my < pe.wheelRect[1]+pe.wheelRect[3] {
+		pe.wheelTop -= int(w)
+	} else if a.page == pageLogs && a.mx >= a.logSplit && a.popup == nil && a.setup == nil && a.add == nil {
+		a.scrollLog(-w * a.px(72))
+	} else if a.settingsOpen && a.popup == nil {
+		a.scrollSettings(-w * a.px(72))
+	} else if a.popup == nil && a.setup == nil && a.add == nil {
+		a.scrollBy(-w*a.px(72), a.contentH())
+	}
+}
+
+// mouseDown handles a button press at the mouse: 1 is left, 3 right.
+func (a *app) mouseDown(button uint8, clicks int) {
+	switch button {
+	case 1:
+		if h := a.selAt(); h != nil && a.popup == nil {
+			a.selStart(h, uint8(clicks))
 			return
 		}
-	}
-	switch e.Type() {
-	case sdl.EventQuit:
-		a.quit = true
-	case sdl.EventWindow:
-		switch e.WindowEvent() {
-		case sdl.WindowEventSizeChanged:
-			a.measure()
-		case sdl.WindowEventFocusGained:
-			// Back from another program (a download, a file manager,
-			// a game): the folders may have changed.
-			if a.o.Screenshot == "" {
-				a.refresh()
-			}
+		if a.popup == nil { // a menu over the selection keeps it
+			a.tsel.active = false
 		}
-	case sdl.EventDropFile:
-		a.drop(e.DropFile())
-		sdl.RaiseWindow(a.win)
-	case sdl.EventTextInput:
-		if a.focusArea != nil && a.popup == nil && a.dialog == nil {
-			a.focusArea.insert(e.Text())
-		} else if a.focus != nil && a.popup == nil && (a.dialog == nil || a.focus == a.dialog.field) {
-			a.focus.insert(e.Text())
+		a.click(clicks >= 2)
+	case 3:
+		if h := a.selAt(); h != nil && a.popup == nil {
+			a.selMenu(h)
+			return
 		}
-	case sdl.EventKeyDown:
-		sc, mod, _ := e.Key()
-		a.key(sc, mod)
-	case sdl.EventMouseMotion:
-		x, y := e.MouseXY()
-		a.mx, a.my = int32(float64(x)*a.ratio), int32(float64(y)*a.ratio)
-		a.selDrag()
-		a.dragSel()
-	case sdl.EventMouseButtonUp:
-		a.tsel.drag = false
-		a.endDrags()
-	case sdl.EventMouseWheel:
-		if a.dialog != nil {
-			a.dialog.scroll = max(0, a.dialog.scroll+int(e.Wheel())*3)
-		} else if a.info != nil && a.popup == nil {
-			a.info.scroll = max(0, a.info.scroll-e.Wheel()*a.px(48))
-		} else if t := a.areaUnderMouse; t != nil && a.edit != nil {
-			t.top = max(0, min(len(t.lines)-1, t.top-int(e.Wheel())*3))
-			if t.row < t.top {
-				t.row = t.top
-			}
-		} else if a.add != nil && a.add.page == 2 {
-			a.add.scroll = max(0, a.add.scroll+int(e.Wheel())*3)
-		} else if pe := a.padEd; pe != nil && a.popup == nil && a.mx >= pe.wheelRect[0] && a.mx < pe.wheelRect[0]+pe.wheelRect[2] && a.my >= pe.wheelRect[1] && a.my < pe.wheelRect[1]+pe.wheelRect[3] {
-			pe.wheelTop -= int(e.Wheel())
-		} else if a.page == pageLogs && a.mx >= a.logSplit && a.popup == nil && a.setup == nil && a.add == nil {
-			a.scrollLog(-e.Wheel() * a.px(72))
-		} else if a.settingsOpen && a.popup == nil {
-			a.scrollSettings(-e.Wheel() * a.px(72))
-		} else if a.popup == nil && a.setup == nil && a.add == nil {
-			a.scrollBy(-e.Wheel()*a.px(72), a.contentH())
-		}
-	case sdl.EventMouseButtonDown:
-		x, y := e.MouseXY()
-		a.mx, a.my = int32(float64(x)*a.ratio), int32(float64(y)*a.ratio)
-		switch e.Button() {
-		case 1:
-			if h := a.selAt(); h != nil && a.popup == nil {
-				a.selStart(h, e.Clicks())
-				break
-			}
-			if a.popup == nil { // a menu over the selection keeps it
-				a.tsel.active = false
-			}
-			a.click(e.Clicks() >= 2)
-		case 3:
-			if h := a.selAt(); h != nil && a.popup == nil {
-				a.selMenu(h)
-				break
-			}
-			a.rightClick()
-		}
+		a.rightClick()
 	}
 }
 
@@ -724,14 +567,6 @@ func (a *app) contentH() int32 {
 	return a.gamesH()
 }
 
-func (a *app) draw() {
-	a.render()
-	sdl.RenderPresent(a.ren)
-	if a.frame%300 == 0 {
-		a.evict()
-	}
-}
-
 // render draws a frame, without presenting it.
 func (a *app) render() {
 	a.frame++
@@ -743,9 +578,7 @@ func (a *app) render() {
 	clear(a.selText)
 	clear(a.selSeps)
 	a.layer = layerPage
-	c := colBackground
-	sdl.SetRenderDrawColor(a.ren, c.r, c.g, c.b, 255)
-	sdl.RenderClear(a.ren)
+	a.fill(0, 0, a.w, a.h, colBackground)
 
 	ax, ay, aw, ah := a.area()
 	a.pushClip(ax, ay, aw, ah)
@@ -969,8 +802,8 @@ func (a *app) saveState() {
 	if p == "" {
 		return
 	}
-	var ww, wh int32
-	sdl.GetWindowSize(a.win, &ww, &wh)
+	sz := a.ui.Size()
+	ww, wh := sz.W, sz.H
 	data, _ := json.MarshalIndent(guiState{Width: ww, Height: wh, Grid: a.grid, Sort: a.sort.String(), ExportDirs: a.exportDirs, ExportZip: a.exportZipDir, ExportLayout: a.exportLayout, ExportToZip: a.exportToZip, Page: pageNames[a.page], PadLayout: padLayouts[min(a.padLayout, len(padLayouts)-1)].name}, "", "  ")
 	os.MkdirAll(filepath.Dir(p), 0o755)
 	os.WriteFile(p, append(data, '\n'), 0o644)

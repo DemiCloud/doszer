@@ -27,7 +27,7 @@ It is the reference implementation of the DOSZ Manifest Specification in
 ## Commands
 
 `make build` (local binary), `make vet`, `make test`, `make help` (all targets).
-Code must pass `gofmt`, `go vet`, `go test ./...`. Go 1.24+.
+Code must pass `gofmt`, `go vet`, `go test ./...`. Go 1.26+.
 
 ## Layout
 

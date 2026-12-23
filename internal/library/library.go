@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"encoding/json"
 	"errors"
+	"github.com/DemiCloud/DemiBase"
 	"io"
 	"io/fs"
 	"os"
@@ -349,14 +350,7 @@ func (s *Stats) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
-		return err
-	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return demibase.WriteFile(s.path, append(data, '\n'), 0o644)
 }
 
 // programs classifies an archive's programs by their headers.

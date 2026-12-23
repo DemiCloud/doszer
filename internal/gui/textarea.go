@@ -3,8 +3,6 @@ package gui
 import (
 	"strings"
 	"unicode/utf8"
-
-	"github.com/DemiCloud/doszer/internal/sdl"
 )
 
 // textArea is an editable multi-line text in the monospaced face: a
@@ -197,7 +195,7 @@ func (t *textArea) key(sc int32, ctrl bool, page int) bool {
 		if !ctrl {
 			return false
 		}
-		t.insert(sdl.Clipboard())
+		t.insert(clipText())
 	default:
 		return false
 	}

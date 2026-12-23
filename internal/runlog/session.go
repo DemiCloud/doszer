@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/DemiCloud/DemiBase"
 	"os"
 	"path/filepath"
 	"sort"
@@ -86,7 +87,7 @@ func writeSession(dir string) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(filepath.Join(dir, SessionFile), append(data, '\n'))
+	return demibase.WriteFile(filepath.Join(dir, SessionFile), append(data, '\n'), 0o644)
 }
 
 // removeOrIndex removes a session folder its last run left, else
@@ -96,16 +97,6 @@ func removeOrIndex(dir string) error {
 		return os.RemoveAll(dir)
 	}
 	return writeSession(dir)
-}
-
-// writeFile writes data to p through a temporary file, so a reader never
-// sees half of it.
-func writeFile(p string, data []byte) error {
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
 }
 
 // LoadSession reads a session folder's index.

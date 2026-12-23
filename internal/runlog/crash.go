@@ -8,6 +8,8 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+
+	"github.com/DemiCloud/DemiBase"
 )
 
 // Files a crash leaves in a run's folder.
@@ -26,29 +28,25 @@ const (
 const coreLogMax = 1 << 20
 
 var crash struct {
-	mu   sync.Mutex
-	f    *os.File
-	core *os.File
-	size int64
-	dir  string
+	mu    sync.Mutex
+	armed bool
+	stop  func()
+	core  *os.File
+	size  int64
+	dir   string
 }
 
 // armCrash makes the Go runtime write a fatal error's report to
 // dir/crash.log, besides stderr (which the window's job reads, and a
 // run started by a shortcut doesn't have at all).
 func armCrash(dir string) {
-	f, err := os.Create(filepath.Join(dir, CrashFile))
+	stop, err := demibase.CaptureCrashes(filepath.Join(dir, CrashFile))
 	if err != nil {
 		return
 	}
 	debug.SetTraceback("all") // every goroutine, not only the one that died
-	if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
-		f.Close()
-		os.Remove(f.Name())
-		return
-	}
 	crash.mu.Lock()
-	crash.f, crash.dir = f, dir
+	crash.armed, crash.stop, crash.dir = true, stop, dir
 	crash.mu.Unlock()
 }
 
@@ -57,19 +55,14 @@ func armCrash(dir string) {
 func disarmCrash() {
 	crash.mu.Lock()
 	defer crash.mu.Unlock()
-	if crash.f == nil {
+	if !crash.armed {
 		return
 	}
-	debug.SetCrashOutput(nil, debug.CrashOptions{})
-	name := crash.f.Name()
-	crash.f.Close()
-	if fi, err := os.Stat(name); err == nil && fi.Size() == 0 {
-		os.Remove(name)
-	}
+	crash.stop()
 	if crash.core != nil {
 		crash.core.Close()
 	}
-	crash.f, crash.core, crash.size = nil, nil, 0
+	crash.armed, crash.stop, crash.core, crash.size = false, nil, nil, 0
 }
 
 // CoreLog appends a line of the core's log to the run's core.log, as
@@ -78,7 +71,7 @@ func disarmCrash() {
 func CoreLog(line string) {
 	crash.mu.Lock()
 	defer crash.mu.Unlock()
-	if crash.f == nil {
+	if !crash.armed {
 		return
 	}
 	if crash.core == nil {

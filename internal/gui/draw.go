@@ -2,23 +2,22 @@ package gui
 
 import (
 	"image"
-	"image/color"
 	"math"
 	"strings"
-	"unsafe"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
-	"golang.org/x/image/math/fixed"
 
-	"github.com/DemiCloud/doszer/internal/sdl"
+	"github.com/DemiCloud/DemiGlass/ui"
 )
 
 // rgba is a colour.
 type rgba struct{ r, g, b, a uint8 }
+
+func uiColor(c rgba) ui.RGBA { return ui.RGBA{R: c.r, G: c.g, B: c.b, A: c.a} }
 
 // The palette: dark, with one accent and a colour per boot model.
 var (
@@ -46,9 +45,10 @@ var (
 	colOS         = rgba{110, 170, 250, 255}
 )
 
-// texture is an SDL texture and its size in pixels.
+// texture is an image DemiGlass draws, and its size in pixels. The
+// toolkit keeps what it uploads by image identity until exit.
 type texture struct {
-	t    uintptr
+	img  image.Image
 	w, h int32
 	used int // frame it was last drawn in
 }
@@ -65,12 +65,8 @@ type faceKey struct {
 	mono bool
 }
 
-type textKey struct {
-	s string
-	faceKey
-}
-
-// face returns the font face of px pixels.
+// face returns the font face of px pixels. Fields measure with it; drawing
+// goes through the toolkit.
 func (a *app) face(px int, bold bool) font.Face { return a.faceOf(faceKey{px: px, bold: bold}) }
 
 func (a *app) faceOf(k faceKey) font.Face {
@@ -93,45 +89,36 @@ func (a *app) faceOf(k faceKey) font.Face {
 }
 
 // px is n logical pixels at the window's scale.
-func (a *app) px(n float64) int32 { return int32(math.Round(n * a.scale)) }
+func (a *app) px(n float64) int32 {
+	if a.cv != nil {
+		return a.cv.Px(n)
+	}
+	return int32(math.Round(n * a.scale))
+}
 
 // textWidth measures s in pixels.
 func (a *app) textWidth(s string, size float64, bold bool) int32 {
+	if a.cv != nil {
+		return a.cv.TextWidth(s, size, bold)
+	}
 	return int32(font.MeasureString(a.face(int(a.px(size)), bold), s).Ceil())
 }
 
 // text draws s with its top left at x, y, in size logical pixels, and
-// returns its width. Rendered strings are cached as textures.
+// returns its width.
 func (a *app) text(s string, x, y int32, size float64, bold bool, c rgba) int32 {
-	if s == "" {
+	if s == "" || a.cv == nil {
 		return 0
 	}
-	return a.drawText(textKey{s, faceKey{px: int(a.px(size)), bold: bold}}, x, y, c)
+	return a.cv.Text(s, x, y, size, bold, uiColor(c))
 }
 
-// monoText draws s in the monospaced face, 12 logical pixels.
+// monoText draws s in the monospaced face.
 func (a *app) monoText(s string, x, y int32, c rgba) int32 {
-	if s == "" {
+	if s == "" || a.cv == nil {
 		return 0
 	}
-	return a.drawText(textKey{s, faceKey{px: int(a.px(12)), mono: true}}, x, y, c)
-}
-
-func (a *app) drawText(k textKey, x, y int32, c rgba) int32 {
-	t, ok := a.texts[k]
-	if !ok {
-		t = a.renderText(k)
-		a.texts[k] = t
-	}
-	if t == nil {
-		return 0
-	}
-	t.used = a.frame
-	sdl.SetTextureColorMod(t.t, c.r, c.g, c.b)
-	sdl.SetTextureAlphaMod(t.t, c.a)
-	dst := sdl.Rect{X: x, Y: y, W: t.w, H: t.h}
-	sdl.RenderCopy(a.ren, t.t, nil, unsafe.Pointer(&dst))
-	return t.w
+	return a.cv.MonoText(s, x, y, uiColor(c))
 }
 
 // textRight draws s ending at x.
@@ -141,39 +128,17 @@ func (a *app) textRight(s string, x, y int32, size float64, bold bool, c rgba) {
 
 // lineHeight is a face's height in pixels.
 func (a *app) lineHeight(size float64, bold bool) int32 {
+	if a.cv != nil {
+		return a.cv.LineHeight(size, bold)
+	}
 	m := a.face(int(a.px(size)), bold).Metrics()
 	return int32((m.Ascent + m.Descent).Ceil())
 }
 
-func (a *app) renderText(k textKey) *texture {
-	face := a.faceOf(k.faceKey)
-	m := face.Metrics()
-	w := font.MeasureString(face, k.s).Ceil()
-	h := (m.Ascent + m.Descent).Ceil()
-	if w <= 0 || h <= 0 {
-		return nil
-	}
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	d := font.Drawer{Dst: img, Src: image.NewUniform(color.White), Face: face, Dot: fixed.Point26_6{Y: m.Ascent}}
-	d.DrawString(k.s)
-	return a.upload(img, false)
-}
-
-// upload makes a texture of img, scaled linearly if linear.
+// upload wraps img as a texture; scaling is the toolkit's choice.
 func (a *app) upload(img *image.NRGBA, linear bool) *texture {
 	b := img.Bounds()
-	t := sdl.CreateTexture(a.ren, sdl.PixelFormatABGR8888, 0, int32(b.Dx()), int32(b.Dy()))
-	if t == 0 {
-		return nil
-	}
-	sdl.UpdateTexture(t, nil, unsafe.Pointer(&img.Pix[0]), int32(img.Stride))
-	sdl.SetTextureBlendMode(t, sdl.BlendModeBlend)
-	mode := int32(sdl.ScaleModeNearest)
-	if linear {
-		mode = sdl.ScaleModeLinear
-	}
-	sdl.SetTextureScaleMode(t, mode)
-	return &texture{t: t, w: int32(b.Dx()), h: int32(b.Dy()), used: a.frame}
+	return &texture{img: img, w: int32(b.Dx()), h: int32(b.Dy()), used: a.frame}
 }
 
 // ellipsize shortens s with "…" to fit width pixels.
@@ -196,37 +161,18 @@ func (a *app) ellipsize(s string, width int32, size float64, bold bool) string {
 
 // fill fills a rectangle.
 func (a *app) fill(x, y, w, h int32, c rgba) {
-	if w <= 0 || h <= 0 {
+	if w <= 0 || h <= 0 || a.cv == nil {
 		return
 	}
-	sdl.SetRenderDrawColor(a.ren, c.r, c.g, c.b, c.a)
-	sdl.RenderFillRect(a.ren, &sdl.Rect{X: x, Y: y, W: w, H: h})
+	a.cv.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, uiColor(c))
 }
-
-// circleRadius is the radius of the circle texture rounded corners are
-// cut from.
-const circleRadius = 64
 
 // round fills a rectangle with corners of radius r pixels.
 func (a *app) round(x, y, w, h, r int32, c rgba) {
-	r = min(r, w/2, h/2)
-	if r <= 0 || a.circle == nil {
-		a.fill(x, y, w, h, c)
+	if w <= 0 || h <= 0 || a.cv == nil {
 		return
 	}
-	a.fill(x+r, y, w-2*r, h, c)
-	a.fill(x, y+r, r, h-2*r, c)
-	a.fill(x+w-r, y+r, r, h-2*r, c)
-	t := a.circle.t
-	sdl.SetTextureColorMod(t, c.r, c.g, c.b)
-	sdl.SetTextureAlphaMod(t, c.a)
-	const q = circleRadius
-	corners := [4][4]int32{{0, 0, x, y}, {q, 0, x + w - r, y}, {0, q, x, y + h - r}, {q, q, x + w - r, y + h - r}}
-	for _, k := range corners {
-		src := sdl.Rect{X: k[0], Y: k[1], W: q, H: q}
-		dst := sdl.Rect{X: k[2], Y: k[3], W: r, H: r}
-		sdl.RenderCopy(a.ren, t, unsafe.Pointer(&src), unsafe.Pointer(&dst))
-	}
+	a.cv.Round(ui.Rect{X: x, Y: y, W: w, H: h}, r, uiColor(c))
 }
 
 // outline draws a rounded rectangle's border, thickness t.
@@ -235,74 +181,30 @@ func (a *app) outline(x, y, w, h, r, t int32, c, inside rgba) {
 	a.round(x+t, y+t, w-2*t, h-2*t, max(r-t, 0), inside)
 }
 
-// makeCircle renders the white anti-aliased circle round cuts corners from.
-func (a *app) makeCircle() {
-	const d = 2 * circleRadius
-	img := image.NewNRGBA(image.Rect(0, 0, d, d))
-	for y := range d {
-		for x := range d {
-			dx, dy := float64(x)+0.5-circleRadius, float64(y)+0.5-circleRadius
-			cov := math.Max(0, math.Min(1, circleRadius-math.Hypot(dx, dy)+0.5))
-			o := img.PixOffset(x, y)
-			img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = 255, 255, 255, uint8(cov*255)
-		}
-	}
-	a.circle = a.upload(img, true)
-}
-
 // image draws t scaled to a size x size square at x, y, keeping its
-// aspect ratio: nearest-neighbour when enlarged (icons are pixel art),
-// linear when reduced.
-func (a *app) image(t *texture, x, y, size int32) {
-	if t == nil {
+// aspect ratio.
+func (a *app) image(t *texture, x, y, size int32) { a.imageTint(t, x, y, size, ui.RGBA{}) }
+
+// imageTint is image with t's alpha as a mask filled with tint (a zero
+// tint draws t as it is).
+func (a *app) imageTint(t *texture, x, y, size int32, tint ui.RGBA) {
+	if t == nil || a.cv == nil {
 		return
 	}
 	t.used = a.frame
-	mode := int32(sdl.ScaleModeLinear)
-	if t.w < size {
-		mode = sdl.ScaleModeNearest
-	}
-	sdl.SetTextureScaleMode(t.t, mode)
-	w, h := size, size
-	if t.w > t.h {
-		h = size * t.h / t.w
-	} else if t.h > t.w {
-		w = size * t.w / t.h
-	}
-	dst := sdl.Rect{X: x + (size-w)/2, Y: y + (size-h)/2, W: w, H: h}
-	sdl.RenderCopy(a.ren, t.t, nil, unsafe.Pointer(&dst))
+	a.cv.Image(t.img, x, y, size, tint)
 }
 
-// evict destroys cached text textures not drawn for a while.
-func (a *app) evict() {
-	for k, t := range a.texts {
-		if t == nil || a.frame-t.used > 600 {
-			if t != nil {
-				sdl.DestroyTexture(t.t)
-			}
-			delete(a.texts, k)
-		}
-	}
-}
-
-// clearCaches destroys every cached texture and face, after the scale
-// changes.
+// clearCaches drops the font faces, after the scale changes.
 func (a *app) clearCaches() {
-	for k, t := range a.texts {
-		if t != nil {
-			sdl.DestroyTexture(t.t)
-		}
-		delete(a.texts, k)
-	}
 	for k, f := range a.faces {
 		f.Close()
 		delete(a.faces, k)
 	}
 }
 
-func destroyTexture(t *texture) { sdl.DestroyTexture(t.t) }
-
-func raiseWindow(w uintptr) { sdl.RaiseWindow(w) }
+// destroyTexture is a no-op: DemiGlass keeps what it uploaded.
+func destroyTexture(*texture) {}
 
 // wrap breaks s into lines of at most width pixels, at spaces.
 func (a *app) wrap(s string, width int32, size float64) []string {
@@ -328,6 +230,9 @@ func (a *app) wrap(s string, width int32, size float64) []string {
 
 // monoWidth is the monospaced face's character width in pixels.
 func (a *app) monoWidth() int32 {
+	if a.cv != nil {
+		return max(1, a.cv.MonoWidth("M"))
+	}
 	return max(1, int32(font.MeasureString(a.faceOf(faceKey{px: int(a.px(12)), mono: true}), "M").Ceil()))
 }
 
@@ -370,9 +275,6 @@ func (a *app) checkMark() *texture {
 	if a.checkTex != nil && int(a.checkTex.w) == s {
 		return a.checkTex
 	}
-	if a.checkTex != nil {
-		sdl.DestroyTexture(a.checkTex.t)
-	}
 	img := image.NewNRGBA(image.Rect(0, 0, s, s))
 	f := float64(s)
 	// Two strokes: (0.25,0.52)-(0.42,0.70)-(0.76,0.32), in box fractions.
@@ -395,10 +297,4 @@ func (a *app) checkMark() *texture {
 	}
 	a.checkTex = a.upload(img, true)
 	return a.checkTex
-}
-
-func sdlColorMod(t *texture, c rgba) {
-	if t != nil {
-		sdl.SetTextureColorMod(t.t, c.r, c.g, c.b)
-	}
 }

@@ -1,11 +1,10 @@
 package gui
 
 import (
+	"github.com/DemiCloud/DemiGlass/ui"
 	"math"
 	"os"
 	"strings"
-
-	"unsafe"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -16,7 +15,6 @@ import (
 	"github.com/DemiCloud/doszer/internal/manifest"
 	"github.com/DemiCloud/doszer/internal/padmap"
 	"github.com/DemiCloud/doszer/internal/repack"
-	"github.com/DemiCloud/doszer/internal/sdl"
 )
 
 // The gamepad editor: a game's [[input.pad]] (spec §5.9), a port at a
@@ -747,8 +745,8 @@ func (a *app) drawController(e *padEditor, l *padLayout, x, y, w, h int32) {
 	live := a.livePad(e)
 	if t := a.padArtTexture(l, bw, bh, s); t != nil {
 		t.used = a.frame
-		dst := sdl.Rect{X: bx, Y: by, W: bw, H: bh}
-		sdl.RenderCopy(a.ren, t.t, nil, unsafe.Pointer(&dst))
+		sz := max(bw, bh)
+		a.imageTint(t, bx+(bw-sz)/2, by+(bh-sz)/2, sz, ui.RGBA{})
 	}
 	for key, c := range l.pos {
 		g := l.glyphs[key]
