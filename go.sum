@@ -2,6 +2,8 @@ github.com/DemiCloud/DemiBase v0.1.0 h1:OXZ5Qyrg5QY+75LVCAIb7ti+WBZu5TmVZqCyBJSy
 github.com/DemiCloud/DemiBase v0.1.0/go.mod h1:azpo2lC+1Lk/v0zTy+ksYipTQXVh+BwgDyePtH9Gj5Y=
 github.com/DemiCloud/DemiBase v0.5.0 h1:NGdhnXEwCoV9nasjRroaJ7ukiR7TOseePNYBbSwdP9U=
 github.com/DemiCloud/DemiBase v0.5.0/go.mod h1:U1AtFW1tryk10BXLjCZ8VWjqwsx91GMmGn/kDd6B/6k=
+github.com/DemiCloud/DemiBase v0.6.0 h1:wpKb/iGy/8mGycPlRqVLv6lXSOsfYoat1/qp5G86ykE=
+github.com/DemiCloud/DemiBase v0.6.0/go.mod h1:IBQs2YzGXNwsQBxPNL/4avb8h5iMby5BmkCzxGbHJ50=
 github.com/DemiCloud/DemiGlass v0.10.0 h1:BYUytQzW3W4j54mIDA27GeA/x21Bm4ehoG0MHh6+fh4=
 github.com/DemiCloud/DemiGlass v0.10.0/go.mod h1:u+qaOYZXPN++PeMz7yikd5C4i1hDqZb3mTB8TIC4QXU=
 github.com/DemiCloud/DemiGlass v0.11.0 h1:Wwcx4G2j9oUXsGyg1OoOO8ZdPkYOY+/s1hpHs8G1ZRE=
