@@ -33,7 +33,7 @@ func (a *app) top() int {
 	switch {
 	case a.menuUp:
 		return layerPopup
-	case a.modalOpen() || a.dialog != nil || a.exp != nil || a.add != nil || a.settingsOpen || a.edit != nil || a.padEd != nil || a.info != nil:
+	case a.modalOpen() || a.dialog != nil || a.add != nil || a.settingsOpen || a.edit != nil || a.padEd != nil || a.info != nil:
 		return layerModal
 	}
 	return layerPage

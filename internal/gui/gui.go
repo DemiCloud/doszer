@@ -411,10 +411,6 @@ func (a *app) keyed(sc int32, ctrl bool) {
 		a.editKey(sc, ctrl)
 		return
 	}
-	if a.exp != nil && a.dialog == nil {
-		a.exportKey(sc, ctrl)
-		return
-	}
 	if a.settingsOpen {
 		if sc == scEscape {
 			if a.focused() != nil {
@@ -544,7 +540,6 @@ func (a *app) render() {
 	a.drawSettingsDialog()
 	a.drawEditor()
 	a.drawPadEditor()
-	a.drawExport()
 	a.drawAddGame()
 	a.drawInfo()
 }

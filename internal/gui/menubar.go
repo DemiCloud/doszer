@@ -85,7 +85,7 @@ func (a *app) menus() []menu {
 // overlay reports whether a page of doszer's own (setup, import,
 // settings, a dialog...) covers the window: the menu bar then sleeps.
 func (a *app) overlay() bool {
-	return a.modalOpen() || a.dialog != nil || a.exp != nil || a.add != nil || a.settingsOpen || a.edit != nil || a.padEd != nil || a.info != nil
+	return a.modalOpen() || a.dialog != nil || a.add != nil || a.settingsOpen || a.edit != nil || a.padEd != nil || a.info != nil
 }
 
 func (a *app) drawMenuBar() {

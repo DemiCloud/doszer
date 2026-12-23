@@ -32,6 +32,7 @@ type exportDialog struct {
 	overwrite bool
 	saves     bool // export --saves
 	prune     bool // export --delete: folder, every game only
+	m         *pageModal
 }
 
 // openExport opens Export for files (nil: all games), on the layout and
@@ -60,7 +61,22 @@ func (a *app) openExport(title string, files []string) {
 	}
 	e.zipDir.Set(a.exportZipDir)
 	a.exp = e
-	a.focusOn(nil)
+	e.m = &pageModal{
+		title: title,
+		size:  ui.Size{W: 672, H: 280},
+		draw:  a.drawExport,
+		buttons: []ui.DialogButton{
+			{Label: "Cancel", Cancel: true},
+			{Label: "Export", Default: true, Keep: true, Do: a.runExport},
+		},
+		onClose: func() {
+			if a.exp == e {
+				a.exp = nil
+			}
+			a.focusOn(nil)
+		},
+	}
+	a.openModal(e.m)
 }
 
 // folder is the field of the folder the export writes into.
@@ -101,6 +117,9 @@ func (e *exportDialog) ready() bool { return e.folderOK() && len(e.chosen()) > 0
 
 func (a *app) runExport() {
 	e := a.exp
+	if e == nil || !e.ready() {
+		return
+	}
 	l := export.Layouts[e.layout]
 	dir := e.folder().Text
 	args := []string{"export", "--to", l.Name, "--dir", dir, "--systems", strings.Join(e.chosen(), ",")}
@@ -133,8 +152,7 @@ func (a *app) runExport() {
 	}
 	a.saveState()
 	run := func() {
-		a.exp = nil
-		a.focusOn(nil)
+		e.m.close()
 		a.runDoszer(e.title, args, nil)
 	}
 	if prune {
@@ -144,49 +162,24 @@ func (a *app) runExport() {
 	run()
 }
 
-func (a *app) exportKey(sc int32, ctrl bool) {
-	switch sc {
-	case scEscape:
-		if a.focused() != nil {
-			a.focusOn(nil)
-		} else {
-			a.exp = nil
-		}
-	case scReturn, scKPEnter:
-		if a.exp.ready() {
-			a.runExport()
-		}
-	}
-}
-
-func (a *app) drawExport() {
+func (a *app) drawExport(cv *ui.Canvas, r ui.Rect) {
 	e := a.exp
 	if e == nil {
 		return
 	}
-	a.layer = layerModal
-	defer func() { a.layer = layerPage }()
-	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 170})
-	a.onClick(0, 0, a.w, a.h, func(bool) { a.focusOn(nil) })
-	w, h := min(a.w-a.px(40), a.px(720)), min(a.h-a.px(40), a.px(418))
-	x, y := (a.w-w)/2, (a.h-h)/2
-	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
-	a.round(x, y, w, h, a.px(14), colPopup)
-	a.onClick(x, y, w, h, func(bool) { a.focusOn(nil) })
-	p := a.px(24)
-	a.text(a.ellipsize(e.title, w-2*p, 17, true), x+p, y+p, 17, true, colText)
-	fx := x + p + a.px(120)
-	fw := x + w - p - fx
-	ry := y + p + a.px(48)
+	x, w := r.X, r.W
+	fx := x + a.px(120)
+	fw := x + w - fx
+	ry := r.Y
 	row := func(label string) {
-		a.text(label, x+p, ry+a.px(7), 13, false, colText)
+		a.text(label, x, ry+a.px(7), 13, false, colText)
 	}
 
 	// dropdown draws a dropdown of items at the row, *cur the chosen.
 	dropdown := func(items []string, cur int, set func(int)) {
 		label := items[cur] + " ▼"
 		dx, dy := fx, ry // the closure keeps these
-		a.button(label, dx, dy, btnNormal, func() {
+		cv.Button(label, dx, dy, ui.ButtonNormal, func() {
 			a.openPopup(dx, dy, max(a.buttonW(label), a.px(160)), items, cur, func(i int) { set(i); a.focusOn(nil) })
 		})
 		ry += a.px(44)
@@ -212,8 +205,8 @@ func (a *app) drawExport() {
 	}
 	folder := e.folder()
 	bw := a.buttonW("Browse…")
-	a.drawField(folder, fx, ry, fw-bw-a.px(8))
-	a.button("Browse…", fx+fw-bw, ry, btnNormal, func() {
+	cv.Field(folder, fx, ry, fw-bw-a.px(8))
+	cv.Button("Browse…", fx+fw-bw, ry, ui.ButtonNormal, func() {
 		title := l.Label
 		if e.toZip {
 			title = "ZIP's"
@@ -248,7 +241,7 @@ func (a *app) drawExport() {
 	row("Systems")
 	cx := fx
 	for i, name := range exportSystems {
-		cx += a.checkbox(cx, ry, e.systems[i], name, func() { e.systems[i] = !e.systems[i] }) + a.px(24)
+		cx += cv.Checkbox(cx, ry, e.systems[i], name, func() { e.systems[i] = !e.systems[i] }) + a.px(24)
 	}
 	ry += a.px(44)
 
@@ -256,8 +249,8 @@ func (a *app) drawExport() {
 	row("Options")
 	ox := fx
 	option := func(on bool, label, tip string, fn func()) {
-		w := a.checkbox(ox, ry, on, label, fn)
-		a.tooltip(ox, ry, w, a.px(32), tip)
+		w := cv.Checkbox(ox, ry, on, label, fn)
+		cv.Tooltip(ui.Rect{X: ox, Y: ry, W: w, H: a.px(32)}, tip)
 		ox += w + a.px(24)
 	}
 	if !e.toZip { // a ZIP is a new file: nothing to overwrite or delete
@@ -271,14 +264,4 @@ func (a *app) drawExport() {
 		}
 		option(e.prune && toggle != nil, "Sync", "Delete games not in this library", toggle)
 	}
-
-	by := y + h - p - a.px(32)
-	bx := x + w - p - a.buttonW("Export")
-	var run func()
-	if e.ready() {
-		run = a.runExport
-	}
-	a.button("Export", bx, by, btnAccent, run)
-	bx -= a.buttonW("Cancel") + a.px(8)
-	a.button("Cancel", bx, by, btnNormal, func() { a.exp = nil; a.focusOn(nil) })
 }
