@@ -25,10 +25,11 @@ const Seconds = 25
 var launch = regexp.MustCompile(`(?i)^\s*(START\s+/W\s+|WIN\s+)\S`)
 
 // Instrument copies the archive src to dst with Cork's tracer on: a
-// CORK.TRC beside the batch file, and the last START or WIN line of
+// CORK.TRC beside the batch file (and CORK.SHT when shots, a list from
+// ParseShots, is set), and the last START or WIN line of
 // WINDOWS.BAT writing to C:\TRACE.TXT. An archive with no WINDOWS.BAT
 // isn't a Cork game: it is copied as it is and cork is false.
-func Instrument(src, dst string, seconds int) (cork bool, err error) {
+func Instrument(src, dst string, seconds int, shots string) (cork bool, err error) {
 	zr, err := zip.OpenReader(src)
 	if err != nil {
 		return false, err
@@ -42,7 +43,7 @@ func Instrument(src, dst string, seconds int) (cork bool, err error) {
 	found := false
 	for _, f := range zr.File {
 		switch strings.ToUpper(f.Name) {
-		case "CORK.TRC":
+		case "CORK.TRC", "CORK.SHT":
 			continue
 		case "WINDOWS.BAT":
 			found = true
@@ -76,6 +77,11 @@ func Instrument(src, dst string, seconds int) (cork bool, err error) {
 		var w io.Writer
 		if w, err = zw.Create("CORK.TRC"); err == nil {
 			_, err = fmt.Fprintf(w, "%d", seconds)
+		}
+		if err == nil && shots != "" {
+			if w, err = zw.Create("CORK.SHT"); err == nil {
+				_, err = io.WriteString(w, shots)
+			}
 		}
 	}
 	if err == nil {

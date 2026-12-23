@@ -1716,7 +1716,7 @@ func runTraced(archive, systemDir string, opts map[string]string) error {
 	name := strings.TrimSuffix(filepath.Base(archive), filepath.Ext(archive))
 	copyPath := filepath.Join(tmp, name+".dosz")
 	status.Step("Turning the tracer on")
-	cork, err := trace.Instrument(archive, copyPath, trace.Seconds)
+	cork, err := trace.Instrument(archive, copyPath, trace.Seconds, "")
 	if err != nil {
 		return fmt.Errorf("%s: %w", archive, err)
 	}
@@ -1757,6 +1757,8 @@ func runTrace(args []string) error {
 	frames := fs.Int("frames", 3600, "")
 	seconds := fs.Int("seconds", trace.Seconds, "")
 	raw := fs.String("raw", "", "")
+	shot := fs.String("shot", "", "")
+	shotDir := fs.String("shot-dir", ".", "")
 	const help = `doszer trace - run a game with call tracing on and summarise what it did
 
 Usage: doszer trace [options] ARCHIVE.dosz
@@ -1765,6 +1767,8 @@ Options:
       --frames N          frames to run, 60 a second (default 3600)
       --seconds N         Cork's watchdog limit (default 25)
       --raw FILE          also write Cork's whole trace to FILE
+      --shot LIST         save screenshots at present numbers, e.g. 10,200,e (e: at exit)
+      --shot-dir DIR      where to write the shot PNGs (default .)
 ` + flagSystemDir + flagHelp
 	if ok, err := parse(fs, args, help, 1, 1); !ok {
 		return err
@@ -1773,8 +1777,12 @@ Options:
 	if err != nil {
 		return err
 	}
+	shots, err := trace.ParseShots(*shot)
+	if err != nil {
+		return err
+	}
 	status.Step("Tracing %s", filepath.Base(fs.Arg(0)))
-	data, coreLog, err := trace.Headless(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), *frames, *seconds)
+	data, written, coreLog, err := trace.Headless(fs.Arg(0), stringOr(*systemDir, cfg.Paths.System), *frames, *seconds, shots, *shotDir)
 	endSteps(err)
 	if err != nil {
 		if coreLog != "" {
@@ -1786,6 +1794,9 @@ Options:
 		if err := os.WriteFile(*raw, data, 0o644); err != nil {
 			return err
 		}
+	}
+	for _, p := range written {
+		fmt.Fprintf(stdout, "Shot: %s\n", p)
 	}
 	_, err = fmt.Fprint(stdout, trace.Summary(data, coreLog))
 	return err

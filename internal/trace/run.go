@@ -1,6 +1,7 @@
 package trace
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,26 +13,27 @@ import (
 
 // Headless plays an archive with tracing on (the core's DOS trace, and
 // Cork's for a Cork game), with no window, for frames frames (60 a
-// second), and returns Cork's trace (nil if not a Cork game) and the core's log.
-func Headless(archive, systemDir string, frames, seconds int) (trace []byte, coreLog string, err error) {
+// second), and returns Cork's trace (nil if not a Cork game), the PNG files
+// written to shotDir for the shots list (see ParseShots), and the core's log.
+func Headless(archive, systemDir string, frames, seconds int, shots, shotDir string) (trace []byte, written []string, coreLog string, err error) {
 	core, sdlLibs, err := builtin.Extract()
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	tmp, err := os.MkdirTemp("", "doszer-trace-")
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	defer os.RemoveAll(tmp)
 	name := strings.TrimSuffix(filepath.Base(archive), filepath.Ext(archive))
 	content := filepath.Join(tmp, name+".dosz")
-	cork, err := Instrument(archive, content, seconds)
+	cork, err := Instrument(archive, content, seconds, shots)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	saves := filepath.Join(tmp, "saves")
 	if err := os.Mkdir(saves, 0o755); err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	os.Setenv("SDL_VIDEODRIVER", "dummy")
 	os.Setenv("SDL_AUDIODRIVER", "dummy")
@@ -43,11 +45,17 @@ func Headless(archive, systemDir string, frames, seconds int) (trace []byte, cor
 		Options: map[string]string{"dosbox_pure_menu_time": "0", "dosbox_pure_bootos_ramdisk": "diff", "dosbox_pure_trace": "true"}})
 	coreLog = log.String()
 	if err != nil {
-		return nil, coreLog, err
+		return nil, nil, coreLog, err
 	}
 	if !cork {
-		return nil, coreLog, nil
+		if shots != "" {
+			return nil, nil, coreLog, errors.New("--shot needs a Cork game (no WINDOWS.BAT)")
+		}
+		return nil, nil, coreLog, nil
 	}
 	trace, err = Read(saves, name)
-	return trace, coreLog, err
+	if err == nil && shots != "" {
+		written, err = WriteShots(saves, name, shotDir)
+	}
+	return trace, written, coreLog, err
 }
