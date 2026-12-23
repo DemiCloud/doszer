@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DemiCloud/DemiGlass/ui"
 	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/padmap"
 )
@@ -100,14 +101,13 @@ func TestScreenshot(t *testing.T) {
 			a.rightClick()
 		},
 		"menuhover.png": func(a *App) { // File open, the mouse moved onto View: View opens
-			m := a.menus()
-			x0 := a.px(8)
-			if a.customTitle {
-				x0 = a.px(10) + a.px(18) + a.px(10) // past the title bar's icon
+			a.render()
+			a.bar.Event(ui.Event{Kind: ui.EventKey, Key: ui.KeyF10}) // File opens
+			x := a.bar.EndX() + a.px(10)
+			for _, m := range a.menus()[1:] {
+				x -= a.textWidth(strings.ReplaceAll(m.title, "&", ""), 13, false) + a.px(20)
 			}
-			a.openBarMenu(0, x0, m[0].items)
-			a.mx = x0 + a.textWidth(m[0].title, 13, false) + a.px(20) + a.px(10)
-			a.my = a.menuH() / 2
+			a.mx, a.my = x, a.menuH()/2
 		},
 		"sources.png": func(a *App) { a.Show("sources") },
 		"saves.png":   func(a *App) { a.Show("saves") },

@@ -69,6 +69,9 @@ func (r *root) Event(e ui.Event) bool {
 func (a *app) uiEvent(e ui.Event) bool {
 	a.dirty = true
 	heldMods = modsOf(e)
+	if !a.overlay() && a.bar.Event(e) {
+		return true
+	}
 	if a.away && e.Kind != ui.EventFocusLost {
 		// Back from another program (a download, a file manager, a
 		// game): the folders may have changed.

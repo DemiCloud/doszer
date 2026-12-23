@@ -30,7 +30,7 @@ type menu struct {
 	items []menuItem
 }
 
-// menus are the menu bar's menus, as they are now. Every action is the
+// menus are the menu bar's menus ("&" marks a title's Alt key). Every action is the
 // doszer command that does it (runDoszer), or a dialog leading to one.
 func (a *app) menus() []menu {
 	file := []menuItem{
@@ -79,7 +79,13 @@ func (a *app) menus() []menu {
 		{label: "-"},
 		{label: "About doszer", fn: a.showAbout},
 	}
-	return []menu{{"File", file}, {"View", view}, {"Build", build}, {"Tools", tools}, {"Help", help}}
+	return []menu{{"&File", file}, {"&View", view}, {"&Build", build}, {"&Tools", tools}, {"&Help", help}}
+}
+
+// overlay reports whether a page of doszer's own (setup, import,
+// settings, a dialog...) covers the window: the menu bar then sleeps.
+func (a *app) overlay() bool {
+	return a.setup != nil || a.dialog != nil || a.add != nil || a.settingsOpen || a.edit != nil || a.padEd != nil || a.info != nil
 }
 
 func (a *app) drawMenuBar() {
@@ -89,45 +95,28 @@ func (a *app) drawMenuBar() {
 	if a.customTitle {
 		x = a.drawTitleIcon()
 	}
-	start := x
-	lh := a.lineHeight(13, false)
-	// With one of its menus open, the bar follows the mouse: another
-	// title hovered opens its menu instead, as in any desktop program.
 	menus := a.menus()
-	if !a.menuUp {
-		a.barOpen = 0
-	}
-	open := a.barOpen
-	if open > 0 && a.my >= 0 && a.my < mh {
-		tx := start
-		for i, m := range menus {
-			w := a.textWidth(m.title, 13, false) + a.px(20)
-			if a.mx >= tx && a.mx < tx+w && open != i+1 {
-				a.openBarMenu(i, tx, m.items)
-				open = i + 1
-			}
-			tx += w
+	if a.overlay() {
+		// Under a page of ours the bar is only drawn: DemiGlass's would
+		// still open its menus on a click.
+		lh := a.lineHeight(13, false)
+		x += a.px(6)
+		for _, m := range menus {
+			t := strings.ReplaceAll(m.title, "&", "")
+			a.text(t, x+a.px(10), (mh-lh)/2, 13, false, colText)
+			x += a.textWidth(t, 13, false) + a.px(20)
 		}
-	}
-	for i, m := range menus {
-		w := a.textWidth(m.title, 13, false) + a.px(20)
-		if open == i+1 || a.hovered(x, 0, w, mh) {
-			a.round(x, a.px(3), w, mh-a.px(6), a.px(5), colCardHover)
+	} else {
+		a.bar.Menus = a.bar.Menus[:0]
+		for _, m := range menus {
+			a.bar.Menus = append(a.bar.Menus, ui.Menu{Label: m.title, Items: uiItems(m.items)})
 		}
-		a.text(m.title, x+a.px(10), (mh-lh)/2, 13, false, colText)
-		items, mx, idx := m.items, x, i
-		a.onClick(x, 0, w, mh, func(bool) { a.openBarMenu(idx, mx, items) })
-		x += w
+		a.bar.Draw(a.cv, ui.Rect{X: x, Y: 0, W: a.w - x, H: mh})
+		x = a.bar.EndX()
 	}
 	if a.customTitle {
 		a.drawTitleRest(x)
 	}
-}
-
-// openBarMenu opens the menu bar's menu i, whose title is at x.
-func (a *app) openBarMenu(i int, x int32, items []menuItem) {
-	a.openMenuItems(x, a.menuH(), items)
-	a.barOpen = i + 1
 }
 
 // openFile asks for an archive and plays it (File > Open).

@@ -119,7 +119,7 @@ type app struct {
 	hits          []hit
 	clips         []clipRect
 	menuUp        bool // a DemiGlass menu or dropdown is open, as of the last frame
-	barOpen       int  // the menu bar menu open + 1, 0 for none
+	bar           ui.MenuBar
 	setup         *setupDialog
 	add           *addGame
 	driveCh       chan []drive // Import's drives with their media (driveMedia)
