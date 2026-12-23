@@ -235,6 +235,7 @@ func Run(o Options) error {
 		Root: &root{a}, Borderless: runtime.GOOS == "windows", HitTest: a.titleHit,
 		Hidden: o.Screenshot != "",
 	}
+	cfg.OnShow = func() { a.fitWorkArea() }
 	if img, err := png.Decode(bytes.NewReader(aboutIcon)); err == nil {
 		cfg.Icon = img
 	}
@@ -261,6 +262,23 @@ func Run(o Options) error {
 		a.finished(<-a.runCh)
 	}
 	return err
+}
+
+// fitWorkArea maximizes a window larger than the screen's usable area (a
+// saved size from a bigger monitor). Where the area is unknown (Wayland, a
+// terminal) the window keeps its size.
+func (a *app) fitWorkArea() {
+	if a.ui == nil || a.ui.Maximized() {
+		return
+	}
+	wa, ok := a.ui.WorkArea()
+	if !ok {
+		return
+	}
+	s, sc := a.ui.Size(), a.ui.Scale()
+	if int32(float64(s.W)*sc) > wa.W || int32(float64(s.H)*sc) > wa.H {
+		a.ui.Maximize()
+	}
 }
 
 // shoot saves the window as a PNG once the scans are done, drawn in a
