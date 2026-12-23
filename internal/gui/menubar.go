@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/DemiCloud/DemiGlass/ui"
 	"github.com/DemiCloud/doszer/internal/builtin"
 	"github.com/DemiCloud/doszer/internal/config"
 	"github.com/DemiCloud/doszer/internal/dump"
@@ -188,11 +189,11 @@ func (a *app) drop(p string) {
 // then built with a valid manifest. It can still be played as it is.
 func (a *app) offerImport(p, problem string) {
 	name := filepath.Base(p)
-	a.dialog = &dialog{title: name + " has " + problem, lines: []string{"Import it and build it with a valid manifest?"}, buttons: []dialogButton{
+	a.openDialog(&dialog{title: name + " has " + problem, lines: []string{"Import it and build it with a valid manifest?"}, buttons: []dialogButton{
 		{label: "Cancel"},
 		{label: "Play as it is", fn: func() { a.playFile(p) }},
 		{label: "Import", style: btnAccent, fn: func() { a.importFile(p) }},
-	}}
+	}})
 }
 
 // importFile opens Import with p among its files.
@@ -301,7 +302,7 @@ func (a *app) lintAll() {
 
 // showShortcuts lists the keyboard shortcuts as a table.
 func (a *app) showShortcuts() {
-	a.dialog = &dialog{title: "Keyboard shortcuts", rows: []dialogRow{
+	a.openDialog(&dialog{title: "Keyboard shortcuts", rows: []dialogRow{
 		{"Ctrl+O", "Open an archive and play it", ""},
 		{"Ctrl+N", "Import a disc", ""},
 		{"Ctrl+B", "Build a folder", ""},
@@ -314,7 +315,7 @@ func (a *app) showShortcuts() {
 		{"Arrows, Page Up/Down", "Move through the games", ""},
 		{"Enter, double click", "Play the selected game", ""},
 		{"Right click", "A game's menu", ""},
-	}, buttons: []dialogButton{{label: "Close", style: btnAccent}}}
+	}, buttons: []dialogButton{{label: "Close", style: btnAccent}}})
 }
 
 // showCredits lists doszer and the programs it embeds, linked.
@@ -328,8 +329,8 @@ func (a *app) showCredits() {
 		rows = append(rows, dialogRow{p.Name, v, p.URL})
 	}
 	rows = append(rows, dialogRow{"Go fonts", "", "https://go.dev/blog/go-fonts"})
-	a.dialog = &dialog{title: "Credits", rows: rows,
-		buttons: []dialogButton{{label: "Close", style: btnAccent}}}
+	a.openDialog(&dialog{title: "Credits", rows: rows,
+		buttons: []dialogButton{{label: "Close", style: btnAccent}}})
 }
 
 // aboutIcon is doszer's icon at 256 pixels (`make icon`).
@@ -341,7 +342,7 @@ var aboutIcon []byte
 // click on the icon saves it.
 func (a *app) showAbout() {
 	a.appIcon()
-	a.dialog = &dialog{
+	a.openDialog(&dialog{
 		title:  "doszer",
 		center: true,
 		image:  a.aboutTex,
@@ -353,8 +354,8 @@ func (a *app) showAbout() {
 			"A .dosz packer and player for DOSBox Pure: it dumps discs,",
 			"installs and builds games, and runs them.",
 		},
-		onImage: func() {
-			a.openMenu(a.mx, a.my, []string{"Save image…"}, func(int) {
+		imageMenu: func() []ui.MenuItem {
+			return []ui.MenuItem{{Label: "Save image…", Do: func() {
 				p, ok := pickSave("Save doszer's icon", "doszer.png")
 				if !ok {
 					return
@@ -364,8 +365,8 @@ func (a *app) showAbout() {
 					return
 				}
 				a.say("Saved "+p, false)
-			})
+			}}}
 		},
 		buttons: []dialogButton{{label: "Close", style: btnAccent}},
-	}
+	})
 }

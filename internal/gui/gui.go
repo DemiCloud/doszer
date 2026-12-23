@@ -366,9 +366,7 @@ func (a *app) scrollBy(d, contentH int32) {
 // wheel scrolls what is under the mouse; up is positive.
 func (a *app) wheel(w int32) {
 	a.dirty = true
-	if a.dialog != nil {
-		a.dialog.scroll = max(0, a.dialog.scroll+int(w)*3)
-	} else if a.info != nil && !a.menuUp {
+	if a.info != nil && !a.menuUp {
 		a.info.scroll = max(0, a.info.scroll-w*a.px(48))
 	} else if a.add != nil && a.add.page == 2 {
 		a.add.scroll = max(0, a.add.scroll+int(w)*3)
@@ -416,10 +414,6 @@ func (a *app) key(sc int32, mod uint16) bool {
 func (a *app) keyed(sc int32, ctrl bool) {
 	if ctrl && sc == scC && a.tsel.active {
 		a.copyText(a.selected_())
-		return
-	}
-	if a.dialog != nil {
-		a.dialogKey(sc)
 		return
 	}
 	if a.setup != nil {
@@ -587,7 +581,6 @@ func (a *app) render() {
 	a.drawSetup()
 	a.drawAddGame()
 	a.drawInfo()
-	a.drawDialog()
 	a.drawTooltip()
 }
 

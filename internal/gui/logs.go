@@ -647,7 +647,7 @@ func (a *app) deleteSelectedLogs() {
 			a.logMulti.clear()
 		})
 	}}}
-	a.dialog = d
+	a.openDialog(d)
 }
 
 // scrollLog scrolls the report, within its height.

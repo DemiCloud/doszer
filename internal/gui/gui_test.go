@@ -3,6 +3,7 @@ package gui
 import (
 	"archive/zip"
 	"github.com/DemiCloud/DemiGlass/ui"
+	"golang.org/x/image/font"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -299,5 +300,34 @@ func TestSameSizes(t *testing.T) {
 	}
 	if sameSizes(write([]byte("format = 1\nname = \"Game\"\n")), &ids, nil) {
 		t.Error("an unpadded archive kept the size")
+	}
+}
+
+func TestDialogModal(t *testing.T) {
+	a := &app{scale: 1, w: 800, h: 600, dirty: true, faces: map[faceKey]font.Face{}, icons: map[string]*texture{},
+		selText: map[string][]string{}, selSeps: map[string][]string{}}
+	sim := ui.NewSim(ui.Config{Title: "t", Root: &root{a}}, 800, 600)
+	defer sim.Close()
+	a.ui = sim.App()
+	sim.Frame()
+	pressed := false
+	a.openDialog(&dialog{title: "Sure", lines: []string{"Delete it?"}, buttons: []dialogButton{
+		{label: "Cancel"}, {label: "Delete", style: btnAccent, fn: func() { pressed = true }},
+	}})
+	sim.Frame()
+	if !sim.Has("Delete it?") {
+		t.Fatal("dialog text not shown")
+	}
+	sim.Key(scEscape)
+	if a.dialog != nil || sim.Has("Delete it?") || pressed {
+		t.Fatalf("Esc: dialog=%v pressed=%v", a.dialog, pressed)
+	}
+	a.openDialog(&dialog{title: "Sure", lines: []string{"Delete it?"}, buttons: []dialogButton{
+		{label: "Cancel"}, {label: "Delete", style: btnAccent, fn: func() { pressed = true }},
+	}})
+	sim.Frame()
+	sim.Key(scReturn)
+	if a.dialog != nil || !pressed {
+		t.Fatalf("Enter: dialog=%v pressed=%v", a.dialog, pressed)
 	}
 }

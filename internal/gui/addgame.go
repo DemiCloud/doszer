@@ -349,7 +349,7 @@ func (a *app) installed(plan *addPlan) func(error) {
 		if err != nil {
 			if r := install.ReadRetry(plan.result); r != nil {
 				a.add = &addGame{page: 3, plan: plan, retry: r, dests: []string{plan.root}, useFolder: plan.folder}
-				a.dialog = nil
+				a.closeDialog(a.dialog)
 				return
 			}
 			a.say("Kept in "+plan.src, true)
@@ -476,7 +476,10 @@ func (a *app) chooseStart(p *addPlan) {
 			g.choice = i
 		}
 	}
-	a.add, a.dialog = g, nil
+	a.add = g
+	if a.dialog != nil {
+		a.closeDialog(a.dialog)
+	}
 }
 
 // addGameFinish sets the chosen program (doszer start) and builds.

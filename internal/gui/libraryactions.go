@@ -260,7 +260,7 @@ func (a *app) deleteArchives(paths []string) {
 		a.parentMulti.clear()
 		a.rescan()
 	}}}
-	a.dialog = d
+	a.openDialog(d)
 }
 
 // deleteSystems deletes shells and OS images from the system folder,

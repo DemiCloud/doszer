@@ -433,9 +433,9 @@ func (a *app) prepare(f systemFile) {
 			a.rescanSystems()
 		})
 	}
-	out.OnEnter = func() { a.dialog = nil; run() }
+	out.OnEnter = func() { a.closeDialog(d); run() }
 	d.buttons = []dialogButton{{label: "Cancel"}, {label: "Prepare", style: btnAccent, fn: run}}
-	a.dialog = d
+	a.openDialog(d)
 	a.focusOn(out)
 }
 
