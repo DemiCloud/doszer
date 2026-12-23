@@ -194,8 +194,12 @@ the Windows one.
 make build   # -> build/doszer, with this host's DOSBox Pure core
 make core-all  # the core for every platform (make release runs it)
 make test
+make release # -> dist/: binaries, checksums, a CycloneDX SBOM per binary
 make help    # every target
 ```
+
+Each release binary has an SBOM (`.cdx.json`) listing its Go modules and
+the programs embedded in it.
 
 ## Status
 

@@ -13,6 +13,9 @@ RELEASE_LDFLAGS := $(LDFLAGS) -s -w
 # Target platforms for `make release`
 PLATFORMS := linux/amd64 linux/arm64 windows/amd64
 
+# Adds the embedded programs to each release binary's SBOM.
+SBOM_EXTRA := go run ./internal/builtin/sbom
+
 # The shared help, release and clean targets, from the DemiBase module
 # go.mod requires.
 .DEFAULT_GOAL := build

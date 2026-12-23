@@ -30,8 +30,10 @@ import (
 const DOSBoxPureVersion = "1.0-preview8"
 
 // coreName is the core's file name on this platform.
-func coreName() string {
-	switch runtime.GOOS {
+func coreName() string { return coreNameFor(runtime.GOOS) }
+
+func coreNameFor(goos string) string {
+	switch goos {
 	case "windows":
 		return "dosbox_pure_libretro.dll"
 	}
@@ -219,6 +221,13 @@ func extract(prefix string, names []string) (string, error) {
 // source repositories; Missing is set for one this build doesn't carry.
 func Programs() []bom.Component {
 	f, _ := files()
+	return ProgramsIn(runtime.GOOS, f)
+}
+
+// ProgramsIn is Programs for the platform goos, whose files (the core, SDL,
+// redumper) are in dir: the build's data directory for it. A nil dir
+// carries none of them. The guest programs are embedded on every platform.
+func ProgramsIn(goos string, f fs.FS) []bom.Component {
 	has := func(names ...string) bool {
 		for _, n := range names {
 			if f == nil {
@@ -231,7 +240,7 @@ func Programs() []bom.Component {
 		return false
 	}
 	progs := []bom.Component{
-		{Name: "DOSBox Pure", Version: DOSBoxPureVersion, URL: "https://codeberg.org/schelling/dosbox-pure", Missing: !has(coreName())},
+		{Name: "DOSBox Pure", Version: DOSBoxPureVersion, URL: "https://codeberg.org/schelling/dosbox-pure", Missing: !has(coreNameFor(goos))},
 		{Name: "redumper", Version: RedumperVersion, URL: "https://github.com/superg/redumper", Missing: !has("redumper", "redumper.exe")},
 	}
 	_, _, rerr := RunExit()
@@ -240,7 +249,7 @@ func Programs() []bom.Component {
 	progs = append(progs, bom.Component{Name: "PRESSKEY", Version: PresskeyVersion, URL: "https://github.com/DemiCloud/presskey", Missing: perr != nil})
 	_, _, werr := Waitexe()
 	progs = append(progs, bom.Component{Name: "WAITEXE", Version: WaitexeVersion, URL: "https://github.com/DemiCloud/waitexe", Missing: werr != nil})
-	if runtime.GOOS == "windows" {
+	if goos == "windows" {
 		for _, s := range []struct{ name, file, url string }{
 			{"SDL", "SDL3.dll", "https://github.com/libsdl-org/SDL"},
 			{"sdl2-compat", "SDL2.dll", "https://github.com/libsdl-org/sdl2-compat"},
