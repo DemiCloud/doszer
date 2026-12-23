@@ -22,6 +22,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+
+	"github.com/DemiCloud/DemiBase/bom"
 )
 
 // DOSBoxPureVersion is the DOSBox Pure release `make core` builds.
@@ -213,15 +215,9 @@ func extract(prefix string, names []string) (string, error) {
 	return dir, nil
 }
 
-// Program is a program embedded into doszer, for `doszer version`.
-type Program struct {
-	Name, Version, URL string
-	Embedded           bool // false: this build doesn't carry it
-}
-
 // Programs lists the programs doszer embeds, with their versions and
-// source repositories.
-func Programs() []Program {
+// source repositories; Missing is set for one this build doesn't carry.
+func Programs() []bom.Component {
 	f, _ := files()
 	has := func(names ...string) bool {
 		for _, n := range names {
@@ -234,23 +230,23 @@ func Programs() []Program {
 		}
 		return false
 	}
-	progs := []Program{
-		{"DOSBox Pure", DOSBoxPureVersion, "https://codeberg.org/schelling/dosbox-pure", has(coreName())},
-		{"redumper", RedumperVersion, "https://github.com/superg/redumper", has("redumper", "redumper.exe")},
+	progs := []bom.Component{
+		{Name: "DOSBox Pure", Version: DOSBoxPureVersion, URL: "https://codeberg.org/schelling/dosbox-pure", Missing: !has(coreName())},
+		{Name: "redumper", Version: RedumperVersion, URL: "https://github.com/superg/redumper", Missing: !has("redumper", "redumper.exe")},
 	}
 	_, _, rerr := RunExit()
-	progs = append(progs, Program{"RunExit", RunExitVersion, "https://github.com/andshrew/RunExit", rerr == nil})
+	progs = append(progs, bom.Component{Name: "RunExit", Version: RunExitVersion, URL: "https://github.com/andshrew/RunExit", Missing: rerr != nil})
 	_, _, perr := Presskey()
-	progs = append(progs, Program{"PRESSKEY", PresskeyVersion, "https://github.com/DemiCloud/presskey", perr == nil})
+	progs = append(progs, bom.Component{Name: "PRESSKEY", Version: PresskeyVersion, URL: "https://github.com/DemiCloud/presskey", Missing: perr != nil})
 	_, _, werr := Waitexe()
-	progs = append(progs, Program{"WAITEXE", WaitexeVersion, "https://github.com/DemiCloud/waitexe", werr == nil})
+	progs = append(progs, bom.Component{Name: "WAITEXE", Version: WaitexeVersion, URL: "https://github.com/DemiCloud/waitexe", Missing: werr != nil})
 	if runtime.GOOS == "windows" {
 		for _, s := range []struct{ name, file, url string }{
 			{"SDL", "SDL3.dll", "https://github.com/libsdl-org/SDL"},
 			{"sdl2-compat", "SDL2.dll", "https://github.com/libsdl-org/sdl2-compat"},
 		} {
-			p := Program{Name: s.name, URL: s.url, Embedded: has(s.file)}
-			if p.Embedded {
+			p := bom.Component{Name: s.name, URL: s.url, Missing: !has(s.file)}
+			if !p.Missing {
 				data, _ := fs.ReadFile(f, s.file)
 				p.Version = peVersion(data)
 			}

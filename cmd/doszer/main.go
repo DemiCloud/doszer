@@ -1578,21 +1578,21 @@ Options:
 	}
 	if format.Structured() {
 		type program struct {
-			Name     string `json:"name" yaml:"name" toml:"name"`
-			Version  string `json:"version,omitempty" yaml:"version,omitempty" toml:"version,omitempty"`
-			URL      string `json:"url" yaml:"url" toml:"url"`
-			Embedded bool   `json:"embedded" yaml:"embedded" toml:"embedded"`
+			Name    string `json:"name" yaml:"name" toml:"name"`
+			Version string `json:"version,omitempty" yaml:"version,omitempty" toml:"version,omitempty"`
+			URL     string `json:"url" yaml:"url" toml:"url"`
+			Missing bool   `json:"missing" yaml:"missing" toml:"missing"`
 		}
-		progs := []program{{"doszer", version, homepage, true}}
+		progs := []program{{"doszer", version, homepage, false}}
 		for _, p := range builtin.Programs() {
-			progs = append(progs, program{p.Name, p.Version, p.URL, p.Embedded})
+			progs = append(progs, program{p.Name, p.Version, p.URL, p.Missing})
 		}
 		if format == output.CSV {
 			rows := make([][]string, len(progs))
 			for i, p := range progs {
-				rows[i] = []string{p.Name, p.Version, p.URL, strconv.FormatBool(p.Embedded)}
+				rows[i] = []string{p.Name, p.Version, p.URL, strconv.FormatBool(p.Missing)}
 			}
-			return output.EncodeCSV(stdout, []string{"name", "version", "url", "embedded"}, rows)
+			return output.EncodeCSV(stdout, []string{"name", "version", "url", "missing"}, rows)
 		}
 		return output.Encode(stdout, format, struct {
 			Programs []program `json:"programs" yaml:"programs" toml:"programs"`
@@ -1601,7 +1601,7 @@ Options:
 	fmt.Fprintln(stdout, "doszer", version)
 	for _, p := range builtin.Programs() {
 		v := p.Version
-		if !p.Embedded {
+		if p.Missing {
 			v = "not embedded"
 		} else if v == "" {
 			v = "unknown version"

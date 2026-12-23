@@ -289,7 +289,7 @@ func (a *app) showCredits() {
 	rows := []dialogRow{{"doszer", a.o.Version, homepage}}
 	for _, p := range builtin.Programs() {
 		v := p.Version
-		if !p.Embedded {
+		if p.Missing {
 			v += " (not in this build)"
 		}
 		rows = append(rows, dialogRow{p.Name, v, p.URL})
