@@ -90,6 +90,7 @@ type infoDialog struct {
 	query      ui.Field
 	found      []wikidata.Game
 	findOnRead bool // open Find IDs once read (screenshots)
+	m          *pageModal
 }
 
 type infoResult struct {
@@ -100,7 +101,22 @@ type infoResult struct {
 
 // openInfo opens the Info dialog on g.
 func (a *app) openInfo(g *library.Game) {
-	a.info = &infoDialog{g: *g, reading: true}
+	d := &infoDialog{g: *g, reading: true}
+	a.info = d
+	d.m = &pageModal{
+		title: "Info",
+		size:  ui.Size{W: 720, H: 480},
+		draw:  a.drawInfo,
+		event: func(e ui.Event) bool { return a.infoEvent(d, e) },
+		onClose: func() {
+			if a.info == d {
+				a.info = nil
+			}
+			a.focusOn(nil)
+		},
+	}
+	a.infoButtons(d)
+	a.openModal(d.m)
 	p := g.Path
 	go func() {
 		r, err := info.Read(p)
@@ -115,31 +131,65 @@ func (a *app) infoRead(r infoResult) {
 		if d.findOnRead && d.rep != nil && d.rep.Manifest != nil {
 			a.startFind(d)
 		}
+		a.infoButtons(d)
+		a.dirty = true
 	}
 }
 
-func (a *app) infoKey(sc int32, ctrl bool) {
-	d := a.info
-	if d.finding {
-		switch {
-		case sc == scEscape:
+// infoButtons sets the footer: Back while finding IDs; else Save IDs when
+// the manifest has none and the built-in Wikidata snapshot has exactly
+// one game of this name, or Find IDs… where it can be searched; and Close.
+func (a *app) infoButtons(d *infoDialog) {
+	var bs []ui.DialogButton
+	switch found := d.foundIDs(); {
+	case d.finding:
+		bs = append(bs, ui.DialogButton{Label: "Back", Default: true, Keep: true, Do: func() { d.finding = false; a.infoButtons(d); a.focusOn(nil) }})
+	default:
+		if found != nil {
+			bs = append(bs, ui.DialogButton{Label: "Save IDs", Keep: true, Do: func() { a.saveIDs(d, *found, "") }})
+		} else if d.rep != nil && d.rep.Manifest != nil && len(d.rep.Manifest.IDs.URLs()) == 0 && wikidata.Loaded() {
+			bs = append(bs, ui.DialogButton{Label: "Find IDs…", Keep: true, Do: func() { a.startFind(d) }})
+		}
+		bs = append(bs, ui.DialogButton{Label: "Close", Default: true, Cancel: true})
+	}
+	d.m.buttons = bs
+	if d.m.ud != nil {
+		d.m.ud.Right = bs
+	}
+}
+
+// infoEvent is the page's own events: the wheel scrolls the report, and
+// Find IDs takes Esc (back) and Enter (save the first match).
+func (a *app) infoEvent(d *infoDialog, e ui.Event) bool {
+	switch e.Kind {
+	case ui.EventWheel:
+		d.scroll = max(0, d.scroll-e.Wheel*a.px(48))
+		a.dirty = true
+		return true
+	case ui.EventKey:
+		if !d.finding {
+			return false
+		}
+		switch e.Key {
+		case scEscape:
 			d.finding = false
+			a.infoButtons(d)
 			a.focusOn(nil)
-		case sc == scReturn || sc == scKPEnter:
+			return true
+		case scReturn, scKPEnter:
 			if len(d.found) > 0 {
 				a.saveIDs(d, d.found[0].IDs, d.found[0].Label)
 			}
+			return true
 		}
-		return
 	}
-	if sc == scEscape || sc == scReturn || sc == scKPEnter {
-		a.info = nil
-	}
+	return false
 }
 
 // startFind opens Find IDs, the search filled with the game's name.
 func (a *app) startFind(d *infoDialog) {
 	d.finding = true
+	a.infoButtons(d)
 	d.query = ui.Field{Placeholder: "Title", OnChange: func() { d.found = wikidata.Search(d.query.Text, 30) }}
 	d.query.Set(d.rep.Manifest.Name)
 	d.found = wikidata.Search(d.query.Text, 30)
@@ -148,8 +198,8 @@ func (a *app) startFind(d *infoDialog) {
 
 // drawFind draws Find IDs over the body: the search, then each game it
 // finds with its year and which sites know it; a click saves its IDs.
-func (a *app) drawFind(d *infoDialog, x, y, w, h int32) {
-	a.drawField(&d.query, x, y, w)
+func (a *app) drawFind(c *ui.Canvas, d *infoDialog, x, y, w, h int32) {
+	c.Field(&d.query, x, y, w)
 	y += a.px(44)
 	rh := a.px(34)
 	if len(d.found) == 0 {
@@ -159,7 +209,7 @@ func (a *app) drawFind(d *infoDialog, x, y, w, h int32) {
 	a.pushClip(x, y, w, h-a.px(44))
 	defer a.popClip()
 	for _, g := range d.found {
-		hover := a.hovered(x, y, w, rh)
+		hover := c.Hovered(ui.Rect{X: x, Y: y, W: w, H: rh})
 		if hover {
 			a.round(x, y, w, rh, a.px(6), colCardHover)
 		}
@@ -178,7 +228,7 @@ func (a *app) drawFind(d *infoDialog, x, y, w, h int32) {
 		a.text(a.ellipsize(title, w-mw-a.px(36), 13, false), x+a.px(10), y+(rh-a.lineHeight(13, false))/2, 13, false, colText)
 		a.textRight(meta, x+w-a.px(10), y+(rh-a.lineHeight(12, false))/2, 12, false, colMuted)
 		ids, label := g.IDs, g.Label
-		a.clipHit(x, y, w, rh, func(bool) { a.saveIDs(d, ids, label) })
+		c.OnClick(ui.Rect{X: x, Y: y, W: w, H: rh}, func(bool) { a.saveIDs(d, ids, label) })
 		y += rh + a.px(2)
 	}
 }
@@ -197,34 +247,26 @@ func igdbURL(name string) string {
 	return "https://www.igdb.com/search?type=1&q=" + url.QueryEscape(name)
 }
 
-func (a *app) drawInfo() {
+func (a *app) drawInfo(c *ui.Canvas, r ui.Rect) {
 	d := a.info
 	if d == nil {
 		return
 	}
-	a.layer = layerModal
-	defer func() { a.layer = layerPage }()
-	a.fill(0, 0, a.w, a.h, rgba{0, 0, 0, 160})
-	a.onClick(0, 0, a.w, a.h, func(bool) {})
-	w, h := min(a.w-a.px(40), a.px(760)), min(a.h-a.px(40), a.px(620))
-	x, y := (a.w-w)/2, (a.h-h)/2
-	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(14), colLine)
-	a.round(x, y, w, h, a.px(14), colPopup)
-	p := a.px(22)
+	x, y, w := r.X, r.Y, r.W
 	g := &d.g
 
 	// Header: the icon, the name, how it boots, the links.
 	is := a.px(96)
-	a.drawIcon(g, x+p, y+p, is)
-	tx, tw := x+p+is+a.px(18), w-2*p-is-a.px(18)
-	ty := y + p
+	a.drawIcon(g, x, y, is)
+	tx, tw := x+is+a.px(18), w-is-a.px(18)
+	ty := y
 	a.stext(infoRegion, a.ellipsize(g.Name, tw, 18, true), tx, ty, 18, true, colText)
 	ty += a.lineHeight(18, true) + a.px(2)
 	a.stext(infoRegion, a.ellipsize(g.Rel, tw, 13, false), tx, ty, 13, false, colMuted)
 	ty += a.lineHeight(13, false) + a.px(8)
 	bx := tx
-	label, c := kindLabel(g)
-	bx += a.badge(label, c, bx, ty) + a.px(6)
+	label, col := kindLabel(g)
+	bx += a.badge(label, col, bx, ty) + a.px(6)
 	if osl, bad := a.needBadge(g); osl != "" {
 		nc := colMuted
 		if bad {
@@ -241,13 +283,14 @@ func (a *app) drawInfo() {
 		lx := tx
 		link := func(label string, open func()) {
 			lw := a.textWidth(label, 13, false)
+			lr := ui.Rect{X: lx, Y: ty, W: lw, H: a.lineHeight(13, false) + a.px(4)}
 			lc := colAccent
-			if a.hovered(lx, ty, lw, a.lineHeight(13, false)+a.px(4)) {
+			if c.Hovered(lr) {
 				lc = colText
 			}
 			a.text(label, lx, ty, 13, false, lc)
 			a.fill(lx, ty+a.lineHeight(13, false)-a.px(1), lw, a.px(1), lc)
-			a.clipHit(lx, ty, lw, a.lineHeight(13, false)+a.px(4), func(bool) { open() })
+			c.OnClick(lr, func(bool) { open() })
 			lx += lw + a.px(18)
 		}
 		// Each disc links its own Redump page below; these find the game:
@@ -277,39 +320,34 @@ func (a *app) drawInfo() {
 	}
 
 	// Body: the report, scrolled.
-	top := y + p + is + a.px(16)
-	a.fill(x+p, top, w-2*p, a.px(1), colLine)
+	top := y + is + a.px(16)
+	a.fill(x, top, w, a.px(1), colLine)
 	top += a.px(1)
-	bottom := y + h - p - a.px(48)
+	bottom := r.Y + r.H
 	if d.finding {
-		a.drawFind(d, x+p, top+a.px(8), w-2*p, bottom-top-a.px(8))
-		cw := a.buttonW("Back")
-		a.button("Back", x+(w-cw)/2, y+h-p-a.px(34), btnNormal, func() { d.finding = false; a.focusOn(nil) })
+		a.drawFind(c, d, x, top+a.px(8), w, bottom-top-a.px(8))
 		return
 	}
 	a.pushClip(x, top, w, bottom-top)
 	d.scroll = max(0, min(d.scroll, d.bodyH-(bottom-top)))
-	rp := a.newReporter(x+p, top+a.px(8)-d.scroll, w-2*p)
+	rp := a.newReporter(x, top+a.px(8)-d.scroll, w)
 	rp.region = infoRegion
 	a.infoBody(rp, d)
 	d.bodyH = rp.y + d.scroll - top + a.px(8)
 	a.popClip()
-	if d.bodyH > bottom-top {
-		a.fill(x+p, bottom, w-2*p, a.px(1), colLine)
+	if a.foundChanged(d) {
+		a.infoButtons(d)
 	}
+}
 
-	// Footer: Close, and Save IDs when the manifest has none and the
-	// built-in Wikidata snapshot has exactly one game of this name.
-	cw := a.buttonW("Close")
-	by := y + h - p - a.px(34)
-	a.button("Close", x+(w-cw)/2, by, btnNormal, func() { a.info = nil })
-	if found := d.foundIDs(); found != nil {
-		label := "Save IDs"
-		a.button(label, x+w-p-a.buttonW(label), by, btnNormal, func() { a.saveIDs(d, *found, "") })
-	} else if d.rep != nil && d.rep.Manifest != nil && len(d.rep.Manifest.IDs.URLs()) == 0 && wikidata.Loaded() {
-		label := "Find IDs…"
-		a.button(label, x+w-p-a.buttonW(label), by, btnNormal, func() { a.startFind(d) })
+// foundChanged reports whether the Save IDs button's presence differs
+// from the footer's: foundIDs looks the snapshot up on first use.
+func (a *app) foundChanged(d *infoDialog) bool {
+	has := false
+	for _, b := range d.m.buttons {
+		has = has || b.Label == "Save IDs"
 	}
+	return has != (d.foundIDs() != nil)
 }
 
 // foundIDs are the [ids] the Wikidata snapshot has for the game, when its
@@ -370,8 +408,7 @@ func (a *app) saveIDs(d *infoDialog, ids manifest.IDs, name string) {
 	tmp.Write(data)
 	tmp.Close()
 	path, name := d.g.Path, d.g.Name
-	a.info = nil
-	a.focusOn(nil)
+	d.m.close()
 	title := m.Name
 	rename := title != d.g.Name && name != ""
 	a.runBackground("Saving "+name, path, done, []string{"repack", "--manifest", tmp.Name(), path, path}, func(err error) {
@@ -558,13 +595,14 @@ func (a *app) infoLinkRow(rp *reporter, label, value string, open func()) {
 	x := rp.x + rp.labelW()
 	v := a.ellipsize(value, rp.w-rp.labelW(), 13, false)
 	w := a.textWidth(v, 13, false)
+	lr := ui.Rect{X: x, Y: rp.y, W: w, H: rp.lh}
 	c := colAccent
-	if a.hovered(x, rp.y, w, rp.lh) {
+	if a.cv.Hovered(lr) {
 		c = colText
 	}
 	a.text(v, x, rp.y, 13, false, c)
 	a.fill(x, rp.y+a.lineHeight(13, false)-a.px(1), w, a.px(1), c)
-	a.clipHit(x, rp.y, w, rp.lh, func(bool) { open() })
+	a.cv.OnClick(lr, func(bool) { open() })
 	rp.y += rp.lh
 }
 

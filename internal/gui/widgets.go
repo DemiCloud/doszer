@@ -33,7 +33,7 @@ func (a *app) top() int {
 	switch {
 	case a.menuUp:
 		return layerPopup
-	case a.modalOpen() || a.dialog != nil || a.add != nil || a.settingsOpen || a.edit != nil || a.padEd != nil || a.info != nil:
+	case a.modalOpen() || a.dialog != nil || a.add != nil || a.settingsOpen || a.edit != nil || a.padEd != nil:
 		return layerModal
 	}
 	return layerPage
@@ -372,7 +372,7 @@ func (a *app) selNext(id string) int {
 
 // selOn reports whether text drawn now can take the mouse: not on a layer
 // below an open dialog of ours, which DemiGlass doesn't know of.
-func (a *app) selOn() bool { return a.cv != nil && a.layer >= a.top() }
+func (a *app) selOn() bool { return a.cv != nil && (a.layer >= a.top() || a.inModal) }
 
 // stext draws s like text and makes it selectable, as the next line of
 // region id.

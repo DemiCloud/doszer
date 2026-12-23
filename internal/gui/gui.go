@@ -116,6 +116,7 @@ type app struct {
 
 	page          page
 	layer         int
+	inModal       bool // a pageModal body is drawing
 	hits          []hit
 	clips         []clipRect
 	menuUp        bool // a DemiGlass menu or dropdown is open, as of the last frame
@@ -362,9 +363,7 @@ func (a *app) scrollBy(d, contentH int32) {
 // wheel scrolls what is under the mouse; up is positive.
 func (a *app) wheel(w int32) {
 	a.dirty = true
-	if a.info != nil && !a.menuUp {
-		a.info.scroll = max(0, a.info.scroll-w*a.px(48))
-	} else if a.add != nil && a.add.page == 2 {
+	if a.add != nil && a.add.page == 2 {
 		a.add.scroll = max(0, a.add.scroll+int(w)*3)
 	} else if pe := a.padEd; pe != nil && !a.menuUp && a.mx >= pe.wheelRect[0] && a.mx < pe.wheelRect[0]+pe.wheelRect[2] && a.my >= pe.wheelRect[1] && a.my < pe.wheelRect[1]+pe.wheelRect[3] {
 		pe.wheelTop -= int(w)
@@ -399,10 +398,6 @@ func (a *app) key(sc int32, mod uint16) bool {
 }
 
 func (a *app) keyed(sc int32, ctrl bool) {
-	if a.info != nil {
-		a.infoKey(sc, ctrl)
-		return
-	}
 	if a.padEd != nil && a.dialog == nil {
 		a.padKey(sc, ctrl)
 		return
@@ -541,7 +536,6 @@ func (a *app) render() {
 	a.drawEditor()
 	a.drawPadEditor()
 	a.drawAddGame()
-	a.drawInfo()
 }
 
 func (a *app) drawToolbar() {

@@ -59,6 +59,8 @@ type modalBody struct {
 // Draw implements ui.View.
 func (b *modalBody) Draw(c *ui.Canvas, r ui.Rect) {
 	b.a.cv = c
+	b.a.inModal = true // its text may be selected
+	defer func() { b.a.inModal = false }()
 	b.m.draw(c, r)
 }
 
