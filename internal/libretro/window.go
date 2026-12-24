@@ -130,7 +130,7 @@ func (w *window) Draw(c *ui.Canvas, r ui.Rect) {
 	w.scale = float64(c.Px(1000)) / 1000
 	w.mu.Unlock()
 	if f := w.frame.Load(); f != nil {
-		c.Frame(f, view, ui.FrameOpts{Prescale: true})
+		c.Frame(f, view, ui.FrameOpts{Prescale: true, Aspect: aspect})
 	}
 	if bar == 0 {
 		return
@@ -214,36 +214,14 @@ func (h *host) setFrame(pix []byte, fw, fh, pitch int) {
 	f.Update(pix, pitch, ui.FrameXRGB)
 }
 
-// show updates the window's picture with the core's frame, stretched to
-// the core's aspect ratio: ui.Frame fits its own pixel proportions, and
-// DOS modes like 320x200 are shown 4:3.
+// show updates the window's picture with the core's frame; Draw gives it
+// the core's aspect ratio (ui.FrameOpts.Aspect), so DOS modes like 320x200
+// are shown 4:3.
 func (h *host) show(pix []byte, width, height, pitch int) {
 	if h.win == nil {
 		return
 	}
-	a := aspect(h.av.geometry, uint32(height))
-	fw, fh := width, height
-	if v := int(math.Round(float64(height) * a)); v > width {
-		fw = v
-	} else if v := int(math.Round(float64(width) / a)); v > height {
-		fh = v
-	}
-	if fw == width && fh == height {
-		h.setFrame(pix, fw, fh, pitch)
-		return
-	}
-	if len(h.stretch) != fw*fh*4 {
-		h.stretch = make([]byte, fw*fh*4)
-	}
-	for y := 0; y < fh; y++ {
-		src := pix[(y*height/fh)*pitch:]
-		dst := h.stretch[y*fw*4 : (y+1)*fw*4]
-		for x := 0; x < fw; x++ {
-			s := (x * width / fw) * 4
-			copy(dst[x*4:x*4+4], src[s:s+4])
-		}
-	}
-	h.setFrame(h.stretch, fw, fh, fw*4)
+	h.setFrame(pix, width, height, pitch)
 }
 
 // poll handles the window's and the controllers' input, and a closed

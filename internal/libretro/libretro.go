@@ -202,9 +202,6 @@ type host struct {
 	win        *window // nil when Hidden
 	fullscreen bool
 	lastDraw   time.Time
-	frameW     int // the ui.Frame's size: the frame stretched to the core's aspect ratio
-	frameH     int
-	stretch    []byte // the stretched copy of the frame, when the sizes differ
 	xmap, ymap []int32
 	mods       uint16 // retroMods held, from the key events
 	lastX      int32  // the last pointer position, for a capture the window can't do
@@ -826,6 +823,15 @@ func (h *host) event(e ui.Event) {
 			}
 		}
 		mods := h.mods
+		// The lock keys' state rides on every key event.
+		for _, f := range []struct {
+			on bool
+			m  uint16
+		}{{e.Num, 0x10}, {e.Caps, 0x20}, {e.Scroll, 0x40}} {
+			if f.on {
+				mods |= f.m
+			}
+		}
 		if down {
 			// The event's own flags cover a modifier pressed before focus.
 			for _, f := range []struct {
