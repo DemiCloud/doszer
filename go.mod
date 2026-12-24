@@ -31,8 +31,8 @@ require (
 )
 
 require (
-	github.com/DemiCloud/DemiBase v0.11.0
-	github.com/DemiCloud/DemiGlass v0.24.1
+	github.com/DemiCloud/DemiBase v0.13.1
+	github.com/DemiCloud/DemiGlass v0.24.2
 	golang.org/x/image v0.49.0
 	golang.org/x/text v0.45.0 // indirect
 )
