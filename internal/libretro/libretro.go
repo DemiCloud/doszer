@@ -313,7 +313,11 @@ func Run(cfg Config) error {
 	if !cfg.Hidden {
 		h.pads = gamepad.Open()
 		defer h.pads.Close()
-		ww, wh := windowSize(h.av.geometry, ui.Rect{W: 1600, H: 1000 - barHeight})
+		area := ui.Rect{W: 1600, H: 1000 - barHeight}
+		if dw, dh, ok := ui.DisplaySize(); ok {
+			area = ui.Rect{W: dw, H: dh - barHeight}
+		}
+		ww, wh := windowSize(h.av.geometry, area)
 		win, err := openWindow(h, ww, wh)
 		if err != nil {
 			return err
