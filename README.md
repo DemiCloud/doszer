@@ -232,3 +232,8 @@ The built-in frontend also uses [DemiGlass](https://github.com/DemiCloud/DemiGla
 gamepads) and
 [purego](https://github.com/ebitengine/purego) (Apache 2.0), and follows
 the [libretro](https://www.libretro.com/) API.
+
+## Licence
+
+GPL-2.0-or-later (`LICENSE`). Embedded programs keep their own licences,
+listed under Credits.
